@@ -1,0 +1,497 @@
+import * as THREE from 'three';
+import { makeBloodSplatTexture, makeFlareTexture } from './artKit';
+import type { SurfaceKind } from './world/World';
+
+interface BloodDecal {
+  mesh: THREE.Mesh;
+  life: number;
+  maxLife: number;
+  baseScale: number;
+  grow: number;
+  active: boolean;
+}
+
+interface TracerSlot {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  life: number;
+  maxLife: number;
+  active: boolean;
+}
+
+interface FlashSlot {
+  sprite: THREE.Sprite;
+  life: number;
+  active: boolean;
+}
+
+interface ParticleArrays {
+  x: Float64Array;
+  y: Float64Array;
+  z: Float64Array;
+  vx: Float64Array;
+  vy: Float64Array;
+  vz: Float64Array;
+  life: Float64Array;
+  maxLife: Float64Array;
+  size0: Float64Array;
+  size1: Float64Array;
+  gravity: Float64Array;
+  drag: Float64Array;
+  active: Uint8Array;
+}
+
+const PARTICLE_CAPACITY = 560;
+const DECAL_CAPACITY = 64;
+const TRACER_CAPACITY = 24;
+const FLASH_CAPACITY = 16;
+
+const BLOOD_COLORS = ['#d21c2b', '#b5121f', '#960d18', '#e12d39', '#7e0a14'];
+const SNOW_COLORS = ['#f8fdff', '#e2f2ff', '#c9e8ff'];
+const WOOD_COLORS = ['#c1854e', '#a46638', '#79502f'];
+const ICE_COLORS = ['#a8edff', '#7fd8ff', '#e5fbff'];
+const ROCK_COLORS = ['#83a9cc', '#6a8fb4', '#d9efff'];
+
+export class Effects {
+  gore = true;
+  private scene: THREE.Scene;
+  private particles!: ParticleArrays;
+  private particleMesh!: THREE.InstancedMesh;
+  private particleDummy = new THREE.Object3D();
+  private particleCursor = 0;
+  private decals: BloodDecal[] = [];
+  private decalMat!: THREE.MeshBasicMaterial;
+  private tracers: TracerSlot[] = [];
+  private flashes: FlashSlot[] = [];
+  private flareTex: THREE.Texture;
+  private bloodTex: THREE.Texture;
+  private tracerGeo: THREE.BufferGeometry;
+  private spriteMat: THREE.SpriteMaterial;
+
+  constructor(scene: THREE.Scene) {
+    this.scene = scene;
+    this.flareTex = makeFlareTexture();
+    this.flareTex.userData.keep = true;
+    this.bloodTex = makeBloodSplatTexture();
+    this.bloodTex.userData.keep = true;
+
+    this.tracerGeo = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true);
+    this.tracerGeo.rotateX(Math.PI / 2); // align the cylinder's long axis to +Z
+    this.spriteMat = new THREE.SpriteMaterial({
+      map: this.flareTex,
+      color: '#ffe6a8',
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    });
+
+    this.buildParticles();
+    this.buildDecals();
+    this.buildTracers();
+    this.buildFlashes();
+  }
+
+  private buildParticles(): void {
+    const geo = new THREE.IcosahedronGeometry(1, 0);
+    const mat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
+    this.particleMesh = new THREE.InstancedMesh(geo, mat, PARTICLE_CAPACITY);
+    this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.particleMesh.frustumCulled = false;
+    this.particleMesh.castShadow = false;
+    this.particleMesh.renderOrder = 5;
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    const white = new THREE.Color('#ffffff');
+    for (let i = 0; i < PARTICLE_CAPACITY; i++) {
+      this.particleMesh.setMatrixAt(i, zero);
+      this.particleMesh.setColorAt(i, white);
+    }
+    this.particleMesh.instanceMatrix.needsUpdate = true;
+    if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
+    this.scene.add(this.particleMesh);
+
+    const n = PARTICLE_CAPACITY;
+    this.particles = {
+      x: new Float64Array(n),
+      y: new Float64Array(n),
+      z: new Float64Array(n),
+      vx: new Float64Array(n),
+      vy: new Float64Array(n),
+      vz: new Float64Array(n),
+      life: new Float64Array(n),
+      maxLife: new Float64Array(n),
+      size0: new Float64Array(n),
+      size1: new Float64Array(n),
+      gravity: new Float64Array(n),
+      drag: new Float64Array(n),
+      active: new Uint8Array(n),
+    };
+  }
+
+  private buildDecals(): void {
+    this.decalMat = new THREE.MeshBasicMaterial({
+      map: this.bloodTex,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+    });
+    const geo = new THREE.PlaneGeometry(1, 1);
+    for (let i = 0; i < DECAL_CAPACITY; i++) {
+      const mesh = new THREE.Mesh(geo, this.decalMat);
+      mesh.visible = false;
+      mesh.renderOrder = 3;
+      this.scene.add(mesh);
+      this.decals.push({ mesh, life: 0, maxLife: 1, baseScale: 1, grow: 0, active: false });
+    }
+  }
+
+  private buildTracers(): void {
+    for (let i = 0; i < TRACER_CAPACITY; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#ffe2a1',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const mesh = new THREE.Mesh(this.tracerGeo, mat);
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
+      this.tracers.push({ mesh, mat, life: 0, maxLife: 0.08, active: false });
+    }
+  }
+
+  private buildFlashes(): void {
+    for (let i = 0; i < FLASH_CAPACITY; i++) {
+      const sprite = new THREE.Sprite(this.spriteMat);
+      sprite.visible = false;
+      this.scene.add(sprite);
+      this.flashes.push({ sprite, life: 0, active: false });
+    }
+  }
+
+  private spawnParticle(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    life: number,
+    size0: number,
+    color: THREE.Color,
+    gravity = 9.5,
+    drag = 0.6,
+  ): void {
+    const p = this.particles;
+    let slot = -1;
+    for (let k = 0; k < 20; k++) {
+      const idx = (this.particleCursor + k) % PARTICLE_CAPACITY;
+      if (!p.active[idx]) {
+        slot = idx;
+        this.particleCursor = (idx + 1) % PARTICLE_CAPACITY;
+        break;
+      }
+    }
+    if (slot < 0) {
+      slot = this.particleCursor;
+      this.particleCursor = (this.particleCursor + 1) % PARTICLE_CAPACITY;
+    }
+    p.active[slot] = 1;
+    p.x[slot] = x;
+    p.y[slot] = y;
+    p.z[slot] = z;
+    p.vx[slot] = vx;
+    p.vy[slot] = vy;
+    p.vz[slot] = vz;
+    p.life[slot] = life;
+    p.maxLife[slot] = life;
+    p.size0[slot] = size0;
+    p.size1[slot] = size0 * 0.2;
+    p.gravity[slot] = gravity;
+    p.drag[slot] = drag;
+    this.particleMesh.setColorAt(slot, color);
+    if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
+  }
+
+  private randomDir(axis: THREE.Vector3, spread: number, upBias: number): THREE.Vector3 {
+    const out = axis
+      .clone()
+      .normalize()
+      .add(new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread + upBias, (Math.random() - 0.5) * spread));
+    return out.normalize();
+  }
+
+  spawnBloodBurst(point: THREE.Vector3, direction: THREE.Vector3, lethal: boolean, headshot: boolean, gore: boolean): void {
+    if (!gore) {
+      this.spawnDust(point, 5, '#eaf5ff');
+      return;
+    }
+    const chunks = lethal ? (headshot ? 5 : 3) : 0;
+    const drops = lethal ? (headshot ? 30 : 20) : headshot ? 12 : 8;
+    for (let i = 0; i < drops; i++) {
+      const dir = this.randomDir(direction, lethal ? 1.5 : 1.1, lethal ? 0.6 : 0.35);
+      const speed = (lethal ? 2.4 : 1.4) + Math.random() * (lethal ? 5.2 : 2.4);
+      const c = new THREE.Color(BLOOD_COLORS[Math.floor(Math.random() * BLOOD_COLORS.length)]);
+      this.spawnParticle(
+        point.x + (Math.random() - 0.5) * 0.12,
+        point.y + (Math.random() - 0.5) * 0.16,
+        point.z + (Math.random() - 0.5) * 0.12,
+        dir.x * speed + direction.x * 1.8,
+        dir.y * speed + 1.2,
+        dir.z * speed + direction.z * 1.8,
+        0.35 + Math.random() * 0.55,
+        0.02 + Math.random() * 0.04,
+        c,
+        10.5,
+        0.8,
+      );
+    }
+    for (let i = 0; i < chunks; i++) {
+      const dir = this.randomDir(direction, 1.2, 0.9);
+      const speed = 3 + Math.random() * 3.2;
+      const c = new THREE.Color(i % 2 === 0 ? '#6e0a12' : '#a10d18');
+      this.spawnParticle(
+        point.x,
+        point.y + 0.05,
+        point.z,
+        dir.x * speed,
+        dir.y * speed + 2.2,
+        dir.z * speed,
+        0.6 + Math.random() * 0.35,
+        0.055 + Math.random() * 0.045,
+        c,
+        12,
+        0.45,
+      );
+    }
+    // A fine mist right at the impact.
+    if (lethal || headshot) {
+      const mist = new THREE.Color('#c91826');
+      for (let i = 0; i < 5; i++) {
+        this.spawnParticle(
+          point.x,
+          point.y,
+          point.z,
+          (Math.random() - 0.5) * 1.8,
+          Math.random() * 1.2,
+          (Math.random() - 0.5) * 1.8,
+          0.28 + Math.random() * 0.25,
+          0.045 + Math.random() * 0.05,
+          mist,
+          2,
+          1.8,
+        );
+      }
+    }
+  }
+
+  spawnDust(point: THREE.Vector3, count: number, color = '#eef8ff', normal?: THREE.Vector3): void {
+    const n = normal ?? new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < count; i++) {
+      const dir = this.randomDir(n, 1.2, 0.25);
+      const speed = 0.6 + Math.random() * 1.8;
+      this.spawnParticle(
+        point.x,
+        point.y,
+        point.z,
+        dir.x * speed,
+        dir.y * speed + 0.4,
+        dir.z * speed,
+        0.3 + Math.random() * 0.4,
+        0.025 + Math.random() * 0.035,
+        new THREE.Color(color),
+        4.5,
+        1.2,
+      );
+    }
+  }
+
+  spawnWorldImpact(kind: SurfaceKind, point: THREE.Vector3, normal: THREE.Vector3, gore: boolean): void {
+    let colors: string[] = SNOW_COLORS;
+    if (kind === 'crate') colors = WOOD_COLORS;
+    else if (kind === 'ice' || kind === 'pillar' || kind === 'platform' || kind === 'ramp') colors = ICE_COLORS;
+    else if (kind === 'wall') colors = ROCK_COLORS;
+    else if (kind === 'snow' || kind === 'floor') colors = SNOW_COLORS;
+    const count = kind === 'floor' || kind === 'snow' ? 7 : 5;
+    for (let i = 0; i < count; i++) {
+      const dir = this.randomDir(normal, 1.3, 0.5);
+      const speed = 0.5 + Math.random() * 2;
+      const color = new THREE.Color(colors[Math.floor(Math.random() * colors.length)]);
+      this.spawnParticle(
+        point.x + normal.x * 0.03,
+        point.y + normal.y * 0.03,
+        point.z + normal.z * 0.03,
+        dir.x * speed,
+        dir.y * speed + 0.4,
+        dir.z * speed,
+        0.25 + Math.random() * 0.35,
+        0.025 + Math.random() * 0.04,
+        color,
+        7,
+        1.0,
+      );
+    }
+    // A short-lived puff for readability.
+    void gore;
+  }
+
+  spawnBloodPool(x: number, floorY: number, z: number, scale: number, gore: boolean, wallNormal?: THREE.Vector3): void {
+    if (!gore) return;
+    const slot = this.decals.find((d) => !d.active) ?? this.decals.reduce((a, b) => (a.life < b.life ? a : b));
+    slot.active = true;
+    slot.mesh.visible = true;
+    slot.life = 28;
+    slot.maxLife = 28;
+    slot.baseScale = scale;
+    slot.grow = 0.6;
+    const n = wallNormal ? wallNormal.clone().normalize() : new THREE.Vector3(0, 1, 0);
+    const pos = new THREE.Vector3(x, floorY + (wallNormal ? 0 : 0.018), z);
+    slot.mesh.position.copy(pos).addScaledVector(n, wallNormal ? 0.02 : 0.0);
+    slot.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+    slot.mesh.rotateZ(Math.random() * Math.PI * 2);
+    slot.mesh.scale.setScalar(scale * 0.25);
+    slot.mesh.renderOrder = 3;
+  }
+
+  spawnTracer(from: THREE.Vector3, to: THREE.Vector3, color = '#ffe2a1', thickness = 0.012, life = 0.075): void {
+    const dir = to.clone().sub(from);
+    const len = dir.length();
+    if (len < 0.15) return;
+    const slot = this.tracers.find((t) => !t.active);
+    if (!slot) return;
+    slot.active = true;
+    slot.life = life;
+    slot.maxLife = life;
+    slot.mesh.visible = true;
+    slot.mesh.position.copy(from).addScaledVector(dir, 0.5);
+    slot.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.clone().normalize());
+    slot.mesh.scale.set(thickness, thickness, len);
+    slot.mat.color.set(color);
+    slot.mat.opacity = 0.9;
+  }
+
+  spawnMuzzleFlash(position: THREE.Vector3, scale = 0.35): void {
+    const slot = this.flashes.find((f) => !f.active);
+    if (!slot) return;
+    slot.active = true;
+    slot.life = 0.055;
+    slot.sprite.visible = true;
+    slot.sprite.position.copy(position);
+    slot.sprite.scale.setScalar(scale);
+    slot.sprite.material.rotation = Math.random() * Math.PI * 2;
+  }
+
+  setGore(enabled: boolean): void {
+    this.gore = enabled;
+    if (!enabled) {
+      for (const d of this.decals) {
+        d.active = false;
+        d.mesh.visible = false;
+        d.life = 0;
+      }
+    }
+  }
+
+  clear(): void {
+    const p = this.particles;
+    p.active.fill(0);
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < PARTICLE_CAPACITY; i++) this.particleMesh.setMatrixAt(i, zero);
+    this.particleMesh.instanceMatrix.needsUpdate = true;
+    for (const d of this.decals) {
+      d.active = false;
+      d.mesh.visible = false;
+      d.life = 0;
+    }
+    for (const t of this.tracers) {
+      t.active = false;
+      t.life = 0;
+      t.mesh.visible = false;
+    }
+    for (const f of this.flashes) {
+      f.active = false;
+      f.sprite.visible = false;
+    }
+  }
+
+  update(dt: number): void {
+    const dummy = this.particleDummy;
+    const p = this.particles;
+    for (let i = 0; i < PARTICLE_CAPACITY; i++) {
+      if (!p.active[i]) continue;
+      p.life[i] -= dt;
+      if (p.life[i] <= 0) {
+        p.active[i] = 0;
+        dummy.position.set(0, -100, 0);
+        dummy.scale.setScalar(0);
+        dummy.updateMatrix();
+        this.particleMesh.setMatrixAt(i, dummy.matrix);
+        continue;
+      }
+      const drag = Math.exp(-p.drag[i] * dt);
+      p.vx[i] *= drag;
+      p.vz[i] *= drag;
+      p.vy[i] -= p.gravity[i] * dt;
+      p.x[i] += p.vx[i] * dt;
+      p.y[i] += p.vy[i] * dt;
+      p.z[i] += p.vz[i] * dt;
+      if (p.y[i] < 0.025) {
+        p.y[i] = 0.025;
+        p.vy[i] *= -0.32;
+        p.vx[i] *= 0.6;
+        p.vz[i] *= 0.6;
+        if (Math.abs(p.vy[i]) < 0.3) p.vy[i] = 0;
+      }
+      const t = p.life[i] / p.maxLife[i];
+      const size = p.size0[i] * (0.42 + 0.58 * t);
+      dummy.position.set(p.x[i], p.y[i], p.z[i]);
+      dummy.rotation.set(p.life[i] * 3.1, p.life[i] * 2.3, p.life[i] * 1.7);
+      dummy.scale.setScalar(size);
+      dummy.updateMatrix();
+      this.particleMesh.setMatrixAt(i, dummy.matrix);
+    }
+    this.particleMesh.instanceMatrix.needsUpdate = true;
+
+    for (const d of this.decals) {
+      if (!d.active) continue;
+      d.life -= dt;
+      if (d.life <= 0) {
+        d.active = false;
+        d.mesh.visible = false;
+        continue;
+      }
+      const appear = 1 - Math.min(1, (d.maxLife - d.life) / 0.35);
+      const fadeOut = Math.min(1, d.life / 1.4);
+      const s = d.baseScale * Math.min(1, 0.25 + 0.75 * appear) * Math.min(1, fadeOut);
+      d.mesh.scale.set(s, s, s);
+    }
+
+    for (const t of this.tracers) {
+      if (!t.active) continue;
+      t.life -= dt;
+      if (t.life <= 0) {
+        t.active = false;
+        t.mesh.visible = false;
+        continue;
+      }
+      t.mat.opacity = 0.88 * (t.life / t.maxLife);
+    }
+
+    for (const f of this.flashes) {
+      if (!f.active) continue;
+      f.life -= dt;
+      if (f.life <= 0) {
+        f.active = false;
+        f.sprite.visible = false;
+      }
+    }
+  }
+}

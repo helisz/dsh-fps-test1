@@ -1,0 +1,975 @@
+import * as THREE from 'three';
+import { NavGrid } from '../nav';
+import {
+  isClearOfBoxes,
+  makeBox,
+  rayBox,
+  rayPlaneY,
+  resolveCircleXZ,
+} from '../physics';
+import {
+  makeBannerTexture,
+  makeCrateTexture,
+  makeDotTexture,
+  makeIceTexture,
+  makeSnowTexture,
+  mulberry32,
+  toonMaterial,
+} from '../artKit';
+import {
+  ARENA_HALF_X,
+  ARENA_HALF_Z,
+  OBSTACLES,
+  PLATFORM_HALF,
+  PLATFORM_HEIGHT,
+  RAMP_HALF_WIDTH,
+  RAMP_OUTER,
+  RAMP_RUN,
+  TEAM_SPAWNS,
+  WALL_HEIGHT,
+  WALL_THICKNESS,
+  clampToArena,
+  groundHeightAt,
+  type ObstacleDef,
+} from './mapData';
+import type { ObstacleKind } from './mapData';
+
+export type SurfaceKind = ObstacleKind | 'wall' | 'platform' | 'floor' | 'ramp';
+
+export interface WorldRayHit {
+  distance: number;
+  point: THREE.Vector3;
+  normal: THREE.Vector3;
+  kind: SurfaceKind;
+}
+
+interface RaySolid {
+  box: THREE.Box3;
+  kind: SurfaceKind;
+}
+
+interface SnowFlake {
+  angle: number;
+  radius: number;
+  y: number;
+  speed: number;
+  phase: number;
+  drift: number;
+}
+
+const SKY_VERT = /* glsl */ `
+  varying vec3 vWorldDir;
+  void main() {
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorldDir = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const SKY_FRAG = /* glsl */ `
+  uniform vec3 topColor;
+  uniform vec3 horizonColor;
+  uniform vec3 lowColor;
+  varying vec3 vWorldDir;
+  void main() {
+    vec3 dir = normalize(vWorldDir);
+    float h = dir.y;
+    vec3 col = mix(horizonColor, topColor, smoothstep(0.0, 0.55, h));
+    col = mix(lowColor, col, smoothstep(-0.25, 0.02, h));
+    gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+export class World {
+  readonly scene = new THREE.Scene();
+  readonly interiorBoxes: THREE.Box3[] = [];
+  readonly nav: NavGrid;
+  readonly raySolids: RaySolid[] = [];
+  readonly materials: THREE.Material[] = [];
+  private snowPoints!: THREE.Points;
+  private snowFlakes: SnowFlake[] = [];
+  private snowPositions!: Float32Array;
+  private elapsed = 0;
+
+  constructor() {
+    this.scene.background = new THREE.Color('#bfe8ff');
+    this.scene.fog = new THREE.Fog(0xc7e9ff, 68, 195);
+
+    this.setupLights();
+    this.buildSky();
+    this.buildFloor();
+    this.buildWalls();
+    this.buildPlatform();
+    this.buildObstacles();
+    this.buildBanners();
+    this.buildSpawnPads();
+    this.buildScenery();
+    this.buildSnow();
+
+    this.addWallColliders();
+    const blockers = this.interiorBoxes;
+    this.nav = new NavGrid({ blockers });
+  }
+
+  dispose(): void {
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+    });
+    for (const mat of this.materials) mat.dispose();
+  }
+
+  private track<T extends THREE.Material>(mat: T): T {
+    this.materials.push(mat);
+    return mat;
+  }
+
+  private setupLights(): void {
+    const hemi = new THREE.HemisphereLight('#e8f7ff', '#6f90b8', 0.78);
+    this.scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight('#fff1d4', 1.38);
+    sun.position.set(26, 44, 30);
+    sun.target.position.set(0, 0, 0);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const cam = sun.shadow.camera;
+    cam.left = -38;
+    cam.right = 38;
+    cam.top = 36;
+    cam.bottom = -36;
+    cam.near = 1;
+    cam.far = 110;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.035;
+    this.scene.add(sun, sun.target);
+
+    const fill = new THREE.DirectionalLight('#83bdff', 0.26);
+    fill.position.set(-30, 18, -26);
+    this.scene.add(fill);
+  }
+
+  private buildSky(): void {
+    const geo = new THREE.SphereGeometry(320, 24, 12);
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        topColor: { value: new THREE.Color('#4e9ce8') },
+        horizonColor: { value: new THREE.Color('#c9edff') },
+        lowColor: { value: new THREE.Color('#eef9ff') },
+      },
+      vertexShader: SKY_VERT,
+      fragmentShader: SKY_FRAG,
+    });
+    const sky = new THREE.Mesh(geo, mat);
+    sky.renderOrder = -100;
+    sky.frustumCulled = false;
+    this.scene.add(sky);
+    this.materials.push(mat);
+  }
+
+  private buildFloor(): void {
+    const snowTex = makeSnowTexture();
+    snowTex.userData.keep = true;
+    const floorMat = this.track(
+      toonMaterial('#e9f6ff', {
+        map: snowTex,
+      }),
+    );
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 44), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    this.scene.add(floor);
+
+    // Icy approaches into the central "cross".
+    const icePathTex = makeIceTexture();
+    icePathTex.userData.keep = true;
+    icePathTex.repeat.set(1, 3.2);
+    icePathTex.wrapS = THREE.RepeatWrapping;
+    icePathTex.wrapT = THREE.RepeatWrapping;
+    const icePathMat = this.track(
+      new THREE.MeshBasicMaterial({
+        map: icePathTex,
+        transparent: true,
+        opacity: 0.8,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
+    );
+    for (const s of [1, -1]) {
+      const pathMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 11.2), icePathMat);
+      pathMesh.rotation.x = -Math.PI / 2;
+      pathMesh.position.set(0, 0.012, s * 14.2);
+      pathMesh.receiveShadow = false;
+      this.scene.add(pathMesh);
+    }
+
+    const haloMat = this.track(
+      new THREE.MeshBasicMaterial({
+        color: '#8fe4ff',
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const halo = new THREE.Mesh(new THREE.RingGeometry(5.4, 5.55, 72), haloMat);
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.y = 0.02;
+    this.scene.add(halo);
+
+    // Dark base under everything so no seam ever shows through.
+    const under = new THREE.Mesh(
+      new THREE.PlaneGeometry(400, 400),
+      this.track(toonMaterial('#b6dcf5')),
+    );
+    under.rotation.x = -Math.PI / 2;
+    under.position.y = -0.06;
+    this.scene.add(under);
+  }
+
+  private buildWalls(): void {
+    const rng = mulberry32(2025);
+    const rockMats = ['#6d97c1', '#84add4', '#5883af', '#79a4ce'].map((c) =>
+      this.track(toonMaterial(c, { flatShading: true })),
+    );
+    const capMat = this.track(toonMaterial('#f4fbff', { flatShading: true }));
+    const thinSnowMat = this.track(toonMaterial('#d8efff', { flatShading: true }));
+
+    const addSegment = (
+      x: number,
+      z: number,
+      sx: number,
+      sz: number,
+      h: number,
+      withCrystal = false,
+    ) => {
+      const mat = rockMats[Math.floor(rng() * rockMats.length)];
+      const rock = new THREE.Mesh(new THREE.BoxGeometry(sx, h, sz), mat);
+      rock.position.set(x, h / 2, z);
+      rock.castShadow = false;
+      rock.receiveShadow = true;
+      this.scene.add(rock);
+
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(sx * 1.015 + 0.08, 0.34, sz * 1.015 + 0.08),
+        rng() > 0.35 ? capMat : thinSnowMat,
+      );
+      cap.position.set(x + (rng() - 0.5) * 0.1, h + 0.13, z + (rng() - 0.5) * 0.08);
+      cap.rotation.y = (rng() - 0.5) * 0.03;
+      this.scene.add(cap);
+
+      if (withCrystal) {
+        const crystal = new THREE.Mesh(
+          new THREE.ConeGeometry(0.85 + rng() * 0.35, 2.6 + rng() * 1.2, 5),
+          this.track(
+            toonMaterial('#b8f1ff', {
+              flatShading: true,
+              transparent: true,
+              opacity: 0.92,
+              emissive: new THREE.Color('#1b6d98'),
+              emissiveIntensity: 0.25,
+            }),
+          ),
+        );
+        crystal.position.set(x + (rng() - 0.5) * 1.2, h + 1.2, z + (rng() - 0.5) * 0.7);
+        crystal.rotation.set((rng() - 0.5) * 0.35, rng() * Math.PI, (rng() - 0.5) * 0.35);
+        this.scene.add(crystal);
+      }
+    };
+
+    // East and west cliff walls.
+    const segLenNS = 44.8 / 12;
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const z = -22.4 + segLenNS * (i + 0.5);
+        const h = 6.3 + rng() * 1.1;
+        addSegment(side * (ARENA_HALF_X + WALL_THICKNESS / 2), z, WALL_THICKNESS, segLenNS + 0.04, h, i % 4 === 1);
+      }
+    }
+
+    // North and south cliff walls.
+    const segLenEW = 64.8 / 16;
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 16; i++) {
+        const x = -32.4 + segLenEW * (i + 0.5);
+        const h = 6.35 + rng() * 1.05;
+        addSegment(x, side * (ARENA_HALF_Z + WALL_THICKNESS / 2), segLenEW + 0.04, WALL_THICKNESS, h, i % 5 === 2);
+      }
+    }
+
+    // Chunky corner bastions.
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const h = 8.6;
+        const rock = new THREE.Mesh(
+          new THREE.BoxGeometry(4.4, h, 4.4),
+          rockMats[Math.floor(rng() * rockMats.length)],
+        );
+        rock.position.set(sx * 31.8, h / 2, sz * 22.2);
+        this.scene.add(rock);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.5, 4.6), capMat);
+        cap.position.set(sx * 31.8, h + 0.2, sz * 22.2);
+        this.scene.add(cap);
+        const crystal = new THREE.Mesh(
+          new THREE.ConeGeometry(1.1, 3.6, 5),
+          this.track(
+            toonMaterial('#a9ecff', {
+              flatShading: true,
+              transparent: true,
+              opacity: 0.94,
+              emissive: new THREE.Color('#1c6d98'),
+              emissiveIntensity: 0.3,
+            }),
+          ),
+        );
+        crystal.position.set(sx * 30.6, h + 1.7, sz * 21.0);
+        crystal.rotation.y = rng() * Math.PI;
+        this.scene.add(crystal);
+      }
+    }
+  }
+
+  private addWallColliders(): void {
+    const add = (minX: number, maxX: number, minZ: number, maxZ: number) => {
+      const box = makeBox(minX, maxX, 0, WALL_HEIGHT + 1.5, minZ, maxZ);
+      this.raySolids.push({ box, kind: 'wall' });
+    };
+    const t = WALL_THICKNESS;
+    add(ARENA_HALF_X, ARENA_HALF_X + t, -ARENA_HALF_Z - t, ARENA_HALF_Z + t);
+    add(-ARENA_HALF_X - t, -ARENA_HALF_X, -ARENA_HALF_Z - t, ARENA_HALF_Z + t);
+    add(-ARENA_HALF_X - t, ARENA_HALF_X + t, ARENA_HALF_Z, ARENA_HALF_Z + t);
+    add(-ARENA_HALF_X - t, ARENA_HALF_X + t, -ARENA_HALF_Z - t, -ARENA_HALF_Z);
+  }
+
+  private buildPlatform(): void {
+    const iceTex = makeIceTexture();
+    iceTex.userData.keep = true;
+    const topIceMat = this.track(
+      toonMaterial('#ffffff', {
+        map: iceTex,
+        emissive: new THREE.Color('#0a3c57'),
+        emissiveIntensity: 0.12,
+        flatShading: true,
+      }),
+    );
+    const sideIceMat = this.track(
+      toonMaterial('#64bce9', {
+        flatShading: true,
+        emissive: new THREE.Color('#0b3c59'),
+        emissiveIntensity: 0.15,
+      }),
+    );
+    const trimMat = this.track(toonMaterial('#d2f7ff', { emissive: new THREE.Color('#2b93bd'), emissiveIntensity: 0.3 }));
+    const trimGlow = this.track(
+      new THREE.MeshBasicMaterial({ color: '#98ebff', transparent: true, opacity: 0.75 }),
+    );
+
+    const base = new THREE.Mesh(new THREE.BoxGeometry(8, PLATFORM_HEIGHT, 8), sideIceMat);
+    base.position.y = PLATFORM_HEIGHT / 2;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    this.scene.add(base);
+
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(PLATFORM_HALF * 2, PLATFORM_HALF * 2), topIceMat);
+    top.rotation.x = -Math.PI / 2;
+    top.position.y = PLATFORM_HEIGHT + 0.006;
+    top.receiveShadow = true;
+    this.scene.add(top);
+
+    // Raised rim around the frozen top.
+    for (const s of [1, -1]) {
+      const r1 = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.1, 0.22), trimMat);
+      r1.position.set(0, PLATFORM_HEIGHT + 0.04, s * 3.95);
+      this.scene.add(r1);
+      const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 8.2), trimMat);
+      r2.position.set(s * 3.95, PLATFORM_HEIGHT + 0.04, 0);
+      this.scene.add(r2);
+    }
+
+    // Glowing seams on the sides.
+    for (const s of [1, -1]) {
+      const g1 = new THREE.Mesh(new THREE.PlaneGeometry(8.04, 0.08), trimGlow);
+      g1.position.set(0, PLATFORM_HEIGHT - 0.11, s * 4.01);
+      g1.rotation.y = s > 0 ? 0 : Math.PI;
+      this.scene.add(g1);
+      const g2 = new THREE.Mesh(new THREE.PlaneGeometry(8.04, 0.08), trimGlow);
+      g2.position.set(s * 4.01, PLATFORM_HEIGHT - 0.11, 0);
+      g2.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2;
+      this.scene.add(g2);
+    }
+
+    // Ramp wedge (south), then rotated for the north side.
+    const southRamp = new THREE.Group();
+    const slope = Math.atan2(PLATFORM_HEIGHT, RAMP_RUN);
+    const slopeLen = Math.hypot(RAMP_RUN, PLATFORM_HEIGHT);
+    const rampMat = sideIceMat;
+    const wedge = makeRampGeometry(RAMP_HALF_WIDTH * 2, RAMP_RUN, PLATFORM_HEIGHT);
+    const wedgeMesh = new THREE.Mesh(wedge, rampMat);
+    wedgeMesh.castShadow = true;
+    wedgeMesh.receiveShadow = true;
+    southRamp.add(wedgeMesh);
+
+    const rampTopMat = this.track(
+      toonMaterial('#b9f0ff', {
+        emissive: new THREE.Color('#124f6e'),
+        emissiveIntensity: 0.18,
+        flatShading: true,
+      }),
+    );
+    const rampTop = new THREE.Mesh(new THREE.PlaneGeometry(RAMP_HALF_WIDTH * 2, slopeLen), rampTopMat);
+    rampTop.rotation.x = slope - Math.PI / 2;
+    rampTop.position.y = PLATFORM_HEIGHT / 2 + 0.012;
+    rampTop.receiveShadow = true;
+    southRamp.add(rampTop);
+
+    // Snowy tread strips make the ramp readable from a distance.
+    for (let i = 1; i <= 3; i++) {
+      const t = i / 4;
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(RAMP_HALF_WIDTH * 1.86, 0.035, 0.16), trimMat);
+      strip.position.set(0, PLATFORM_HEIGHT * t + 0.035, RAMP_RUN * (0.5 - t));
+      strip.rotation.x = slope;
+      southRamp.add(strip);
+    }
+
+    southRamp.position.set(0, 0, PLATFORM_HALF + RAMP_RUN / 2);
+    this.scene.add(southRamp);
+
+    const northRamp = southRamp.clone(false);
+    northRamp.rotation.y = Math.PI;
+    northRamp.position.set(0, 0, -(PLATFORM_HALF + RAMP_RUN / 2));
+    this.scene.add(northRamp);
+
+    // Central emblem: a glowing snowflake-ish star under a ring of ice.
+    const ringMat = this.track(
+      new THREE.MeshBasicMaterial({
+        color: '#c6f6ff',
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.32, 48), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = PLATFORM_HEIGHT + 0.02;
+    this.scene.add(ring);
+    for (let i = 0; i < 6; i++) {
+      const spoke = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 1.2), ringMat);
+      spoke.rotation.x = -Math.PI / 2;
+      spoke.rotation.z = (i / 6) * Math.PI * 2;
+      spoke.position.set(
+        Math.sin((i / 6) * Math.PI * 2) * 0.55,
+        PLATFORM_HEIGHT + 0.02,
+        Math.cos((i / 6) * Math.PI * 2) * 0.55,
+      );
+      this.scene.add(spoke);
+    }
+
+    // Platform is a ray blocker (sides) and ground surface.
+    const platformBox = makeBox(-PLATFORM_HALF, PLATFORM_HALF, 0, PLATFORM_HEIGHT, -PLATFORM_HALF, PLATFORM_HALF);
+    this.raySolids.push({ box: platformBox, kind: 'platform' });
+  }
+
+  private buildObstacles(): void {
+    const crateTex = makeCrateTexture();
+    crateTex.userData.keep = true;
+    const crateMat = this.track(toonMaterial('#ffffff', { map: crateTex }));
+    const snowMat = this.track(toonMaterial('#e1f2ff'));
+    const snowDim = this.track(toonMaterial('#b9d9f2'));
+    const iceTex = makeIceTexture();
+    iceTex.userData.keep = true;
+    const iceMat = this.track(
+      toonMaterial('#ffffff', {
+        map: iceTex,
+        emissive: new THREE.Color('#0b3a57'),
+        emissiveIntensity: 0.16,
+      }),
+    );
+    const crystalMat = this.track(
+      toonMaterial('#93e4ff', {
+        flatShading: true,
+        transparent: true,
+        opacity: 0.94,
+        emissive: new THREE.Color('#17648f'),
+        emissiveIntensity: 0.32,
+      }),
+    );
+
+    for (const def of OBSTACLES) {
+      this.buildObstacle(def, { crateMat, snowMat, snowDim, iceMat, crystalMat });
+      this.interiorBoxes.push(
+        makeBox(def.x - def.w / 2, def.x + def.w / 2, 0, def.h, def.z - def.d / 2, def.z + def.d / 2),
+      );
+      this.raySolids.push({
+        box: makeBox(def.x - def.w / 2, def.x + def.w / 2, 0, def.h, def.z - def.d / 2, def.z + def.d / 2),
+        kind: def.kind,
+      });
+    }
+  }
+
+  private buildObstacle(
+    def: ObstacleDef,
+    mats: {
+      crateMat: THREE.Material;
+      snowMat: THREE.Material;
+      snowDim: THREE.Material;
+      iceMat: THREE.Material;
+      crystalMat: THREE.Material;
+    },
+  ): void {
+    const g = new THREE.Group();
+    g.position.set(def.x, 0, def.z);
+
+    if (def.kind === 'crate') {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), mats.crateMat);
+      body.position.y = def.h / 2;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      g.add(body);
+
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(def.w * 1.035, 0.13, def.d * 1.035),
+        mats.snowMat,
+      );
+      cap.position.y = def.h - 0.015;
+      g.add(cap);
+
+      // A small snow drift curling over one top edge.
+      const drift = new THREE.Mesh(new THREE.SphereGeometry(def.w * 0.22, 8, 5), mats.snowDim);
+      drift.scale.set(1.5, 0.28, 1);
+      drift.position.set(def.w * 0.24, def.h + 0.05, def.d * 0.38);
+      g.add(drift);
+    } else if (def.kind === 'ice') {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), mats.iceMat);
+      body.position.y = def.h / 2;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      g.add(body);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(def.w * 1.06, 0.12, def.d * 1.02), mats.snowMat);
+      cap.position.y = def.h - 0.02;
+      g.add(cap);
+
+      // A jagged ice crown.
+      for (let k = 0; k < 3; k++) {
+        const crystal = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.5 + k * 0.12, 5), mats.crystalMat);
+        crystal.position.set(def.w * 0.4, def.h + 0.14 + k * 0.04, (k - 1) * def.d * 0.28);
+        crystal.rotation.z = (k - 1) * 0.18;
+        g.add(crystal);
+      }
+    } else if (def.kind === 'snow') {
+      const radius = def.d / 2;
+      const baseH = Math.max(0.2, def.h - radius);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.97, baseH, def.d * 0.97), mats.snowMat);
+      base.position.y = baseH / 2;
+      base.castShadow = true;
+      base.receiveShadow = true;
+      g.add(base);
+
+      const ridge = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius, def.w * 1.01, 10, 1, false, 0, Math.PI * 2),
+        mats.snowMat,
+      );
+      ridge.rotation.z = Math.PI / 2;
+      ridge.position.y = def.h - radius;
+      ridge.castShadow = true;
+      ridge.receiveShadow = true;
+      g.add(ridge);
+
+      // Ice bricks pressed into the snow give the bank a colder, hand-built look.
+      for (let k = 0; k < 3; k++) {
+        const block = new THREE.Mesh(
+          new THREE.BoxGeometry(def.w * 0.17, 0.27, 0.05),
+          mats.crystalMat,
+        );
+        block.position.set(
+          -def.w * 0.28 + k * def.w * 0.28,
+          baseH * 0.44 + (k % 2) * 0.16,
+          def.d * 0.48,
+        );
+        g.add(block);
+      }
+      // A little blue ice sparkle embedded on top.
+      const sparkle = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), mats.crystalMat);
+      sparkle.scale.set(1, 1, 0.7);
+      sparkle.position.set(def.w * 0.18, def.h + 0.03, 0);
+      g.add(sparkle);
+    } else {
+      // Crystal pillar.
+      const radius = Math.min(def.w, def.d) * 0.42;
+      const crystal = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.62, radius, def.h * 0.9, 6, 1),
+        mats.crystalMat,
+      );
+      crystal.position.y = def.h * 0.54;
+      crystal.castShadow = true;
+      crystal.receiveShadow = true;
+      g.add(crystal);
+
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.62, def.h * 0.18, 6), mats.crystalMat);
+      tip.position.y = def.h * 0.985;
+      g.add(tip);
+
+      const shard = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.3, radius * 0.45, def.h * 0.62, 5, 1), mats.crystalMat);
+      shard.position.set(radius * 0.55, def.h * 0.34, radius * 0.22);
+      shard.rotation.z = -0.25;
+      g.add(shard);
+
+      const base = new THREE.Mesh(new THREE.SphereGeometry(def.w * 0.48, 10, 6), mats.snowMat);
+      base.scale.y = 0.34;
+      base.position.y = 0.12;
+      base.receiveShadow = true;
+      g.add(base);
+
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.5, 8, 4), mats.snowMat);
+      cap.scale.y = 0.35;
+      cap.position.y = def.h * 0.93;
+      g.add(cap);
+    }
+
+    this.scene.add(g);
+  }
+
+  private buildBanners(): void {
+    const blueTex = makeBannerTexture('#2769c8', '#0b2d6b', 'BLUE', '#a9dcff');
+    const redTex = makeBannerTexture('#e85335', '#7e1d1c', 'RED', '#ffd089');
+    blueTex.userData.keep = true;
+    redTex.userData.keep = true;
+    const blueMat = this.track(new THREE.MeshBasicMaterial({ map: blueTex, side: THREE.DoubleSide, toneMapped: false }));
+    const redMat = this.track(new THREE.MeshBasicMaterial({ map: redTex, side: THREE.DoubleSide, toneMapped: false }));
+
+    const addBanner = (
+      mat: THREE.Material,
+      x: number,
+      y: number,
+      z: number,
+      rotY: number,
+      w: number,
+      h: number,
+    ) => {
+      const banner = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      banner.position.set(x, y, z);
+      banner.rotation.y = rotY;
+      this.scene.add(banner);
+    };
+
+    // Back walls: team banners face into the arena.
+    addBanner(blueMat, 0, 4.7, ARENA_HALF_Z - 0.06, Math.PI, 7.2, 3.6);
+    addBanner(redMat, 0, 4.7, -ARENA_HALF_Z + 0.06, 0, 7.2, 3.6);
+
+    // Side walls near each team's spawn.
+    addBanner(blueMat, ARENA_HALF_X - 0.06, 4.45, 12.6, -Math.PI / 2, 5.6, 2.8);
+    addBanner(blueMat, -ARENA_HALF_X + 0.06, 4.45, 12.6, Math.PI / 2, 5.6, 2.8);
+    addBanner(redMat, ARENA_HALF_X - 0.06, 4.45, -12.6, -Math.PI / 2, 5.6, 2.8);
+    addBanner(redMat, -ARENA_HALF_X + 0.06, 4.45, -12.6, Math.PI / 2, 5.6, 2.8);
+  }
+
+  private buildSpawnPads(): void {
+    const blueMat = this.track(
+      new THREE.MeshBasicMaterial({
+        color: '#5db4ff',
+        transparent: true,
+        opacity: 0.82,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    const redMat = this.track(
+      new THREE.MeshBasicMaterial({
+        color: '#ff7a5c',
+        transparent: true,
+        opacity: 0.82,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    for (const team of ['blue', 'red'] as const) {
+      const mat = team === 'blue' ? blueMat : redMat;
+      for (const s of TEAM_SPAWNS[team]) {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.55, 22), mat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(s.x, 0.022, s.z);
+        this.scene.add(ring);
+        const dot = new THREE.Mesh(new THREE.CircleGeometry(0.1, 14), mat);
+        dot.rotation.x = -Math.PI / 2;
+        dot.position.set(s.x, 0.023, s.z);
+        this.scene.add(dot);
+      }
+    }
+  }
+
+  private buildScenery(): void {
+    const rng = mulberry32(77);
+
+    // Distant low-poly mountain ring.
+    const mountainMat = this.track(toonMaterial('#b8dcf5', { flatShading: true }));
+    const peakMat = this.track(toonMaterial('#eef9ff', { flatShading: true }));
+    for (let i = 0; i < 11; i++) {
+      const angle = (i / 11) * Math.PI * 2 + 0.3;
+      const dist = 112 + rng() * 38;
+      const h = 34 + rng() * 34;
+      const r = 26 + rng() * 16;
+      const x = Math.cos(angle) * dist;
+      const z = Math.sin(angle) * dist;
+      const mountain = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5 + Math.floor(rng() * 2)), mountainMat);
+      mountain.position.set(x, h / 2 - 5, z);
+      mountain.rotation.y = rng() * Math.PI;
+      this.scene.add(mountain);
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(r * 0.52, h * 0.48, 5), peakMat);
+      peak.position.set(x, h - 5 - h * 0.24 + 0.6, z);
+      peak.rotation.y = mountain.rotation.y;
+      this.scene.add(peak);
+    }
+
+    // Pine forest behind the cliffs, built with instancing.
+    const treePositions: Array<{ x: number; z: number; scale: number; rot: number }> = [];
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        treePositions.push({
+          x: -48 + i * 8.6 + (rng() - 0.5) * 2.4,
+          z: side * (26.4 + rng() * 6.5),
+          scale: 0.75 + rng() * 0.55,
+          rot: rng() * Math.PI,
+        });
+      }
+      for (let i = 0; i < 8; i++) {
+        treePositions.push({
+          x: side * (37.5 + rng() * 5.5),
+          z: -31 + i * 8.8 + (rng() - 0.5) * 2.5,
+          scale: 0.8 + rng() * 0.6,
+          rot: rng() * Math.PI,
+        });
+      }
+    }
+
+    const trunkGeo = new THREE.CylinderGeometry(0.2, 0.3, 2.2, 6);
+    const trunkMat = this.track(toonMaterial('#6a4428', { flatShading: true }));
+    const tierGeo = [
+      new THREE.ConeGeometry(2.35, 3.8, 8),
+      new THREE.ConeGeometry(1.85, 3.4, 8),
+      new THREE.ConeGeometry(1.35, 3.1, 8),
+    ];
+    const tierHeights = [3.35, 5.4, 7.25];
+    const tierMatA = this.track(toonMaterial('#1d7b6c', { flatShading: true }));
+    const tierMatB = this.track(toonMaterial('#2a9b82', { flatShading: true }));
+    const tierMats = [tierMatA, tierMatB, tierMatA];
+
+    const dummy = new THREE.Object3D();
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treePositions.length);
+    for (let i = 0; i < treePositions.length; i++) {
+      const p = treePositions[i];
+      dummy.position.set(p.x, 0.95, p.z);
+      dummy.rotation.set(0, p.rot, 0);
+      dummy.scale.setScalar(p.scale);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+    }
+    trunks.instanceMatrix.needsUpdate = true;
+    this.scene.add(trunks);
+
+    tierGeo.forEach((geo, tier) => {
+      const inst = new THREE.InstancedMesh(geo, tierMats[tier], treePositions.length);
+      for (let i = 0; i < treePositions.length; i++) {
+        const p = treePositions[i];
+        dummy.position.set(p.x, tierHeights[tier] * p.scale, p.z);
+        dummy.rotation.set(0, p.rot + tier * 0.6, 0);
+        dummy.scale.setScalar(p.scale);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      this.scene.add(inst);
+    });
+
+    // A handful of snowcaps / snowmen just inside the corners for charm (non-colliding, out of the lanes).
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const snowPile = new THREE.Mesh(
+          new THREE.SphereGeometry(1.15, 10, 6),
+          this.track(toonMaterial('#f0f9ff')),
+        );
+        snowPile.scale.set(1.6, 0.38, 1.15);
+        snowPile.position.set(sx * 28.7, 0.15, sz * 18.8);
+        snowPile.receiveShadow = true;
+        this.scene.add(snowPile);
+      }
+    }
+  }
+
+  private buildSnow(): void {
+    const count = 700;
+    const rng = mulberry32(8181);
+    this.snowPositions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const f: SnowFlake = {
+        angle: rng() * Math.PI * 2,
+        radius: 2.6 + rng() * 15.5,
+        y: rng() * 14,
+        speed: 0.55 + rng() * 1.05,
+        phase: rng() * Math.PI * 2,
+        drift: 0.25 + rng() * 0.5,
+      };
+      this.snowFlakes.push(f);
+      this.snowPositions[i * 3] = Math.cos(f.angle) * f.radius;
+      this.snowPositions[i * 3 + 1] = f.y;
+      this.snowPositions[i * 3 + 2] = Math.sin(f.angle) * f.radius;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.snowPositions, 3));
+    const dot = makeDotTexture();
+    dot.userData.keep = true;
+    const mat = new THREE.PointsMaterial({
+      map: dot,
+      size: 0.07,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      sizeAttenuation: true,
+      color: '#f7fdff',
+      alphaTest: 0.01,
+    });
+    mat.userData.keep = true;
+    this.snowPoints = new THREE.Points(geo, mat);
+    this.snowPoints.frustumCulled = false;
+    this.snowPoints.renderOrder = 10;
+    this.scene.add(this.snowPoints);
+  }
+
+  update(dt: number, cameraX: number, cameraZ: number): void {
+    this.elapsed += dt;
+    this.snowPoints.position.set(cameraX, 0, cameraZ);
+    const t = this.elapsed;
+    for (let i = 0; i < this.snowFlakes.length; i++) {
+      const f = this.snowFlakes[i];
+      f.y -= f.speed * dt;
+      if (f.y < 0) f.y += 14;
+      const drift = Math.sin(t * 0.7 + f.phase) * f.drift;
+      const drift2 = Math.cos(t * 0.45 + f.phase * 1.7) * f.drift * 0.6;
+      this.snowPositions[i * 3] = Math.cos(f.angle) * f.radius + drift;
+      this.snowPositions[i * 3 + 1] = f.y;
+      this.snowPositions[i * 3 + 2] = Math.sin(f.angle) * f.radius + drift2;
+    }
+    (this.snowPoints.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+  }
+
+  groundHeight(x: number, z: number): number {
+    return groundHeightAt(x, z);
+  }
+
+  /** Resolve a walking body against cover and arena bounds. */
+  collideMove(x: number, z: number, radius: number): { x: number; z: number; moved: boolean } {
+    const resolved = resolveCircleXZ({ x, z }, radius, this.interiorBoxes);
+    const clamped = clampToArena(resolved.x, resolved.z, radius);
+    const moved = Math.hypot(clamped.x - x, clamped.z - z) > 1e-5;
+    return { x: clamped.x, z: clamped.z, moved: moved || resolved.collided };
+  }
+
+  isPointClear(x: number, z: number, clearance = 0.46): boolean {
+    if (Math.abs(x) > 29.62 || Math.abs(z) > 19.2) return false;
+    return isClearOfBoxes(x, z, clearance, this.interiorBoxes);
+  }
+
+  raycast(origin: THREE.Vector3, direction: THREE.Vector3, maxDistance = 220): WorldRayHit | null {
+    let best: WorldRayHit | null = null;
+
+    const consider = (hit: { distance: number; point: THREE.Vector3; normal: THREE.Vector3 } | null, kind: SurfaceKind) => {
+      if (!hit || hit.distance > maxDistance) return;
+      if (!best || hit.distance < best.distance) {
+        best = { distance: hit.distance, point: hit.point, normal: hit.normal, kind };
+      }
+    };
+
+    for (const solid of this.raySolids) {
+      consider(rayBox(origin, direction, solid.box, maxDistance), solid.kind);
+    }
+
+    // Floor.
+    const floorHit = rayPlaneY(origin, direction, 0, maxDistance);
+    if (floorHit && Math.abs(floorHit.point.x) <= ARENA_HALF_X + 0.2 && Math.abs(floorHit.point.z) <= ARENA_HALF_Z + 0.2) {
+      consider(floorHit, 'floor');
+    }
+
+    // Plateau surface.
+    const topHit = rayPlaneY(origin, direction, PLATFORM_HEIGHT, maxDistance);
+    if (topHit && Math.abs(topHit.point.x) <= PLATFORM_HALF && Math.abs(topHit.point.z) <= PLATFORM_HALF) {
+      consider(topHit, 'platform');
+    }
+
+    // Ramp top planes.
+    const constC = PLATFORM_HEIGHT + PLATFORM_HALF / RAMP_RUN;
+    for (const s of [1, -1]) {
+      const n = new THREE.Vector3(0, 1, s / RAMP_RUN);
+      const denom = n.dot(direction);
+      if (Math.abs(denom) < 1e-6) continue;
+      const t = (constC - n.dot(origin)) / denom;
+      if (t < 0 || t > maxDistance) continue;
+      const point = origin.clone().addScaledVector(direction, t);
+      const zs = point.z * s;
+      if (zs >= PLATFORM_HALF - 0.001 && zs <= RAMP_OUTER + 0.001 && Math.abs(point.x) <= RAMP_HALF_WIDTH) {
+        consider({ distance: t, point, normal: n.clone().normalize() }, 'ramp');
+      }
+    }
+
+    return best;
+  }
+
+  lineBlocked(from: THREE.Vector3, to: THREE.Vector3): boolean {
+    const dir = to.clone().sub(from);
+    const len = dir.length();
+    if (len < 1e-5) return false;
+    dir.multiplyScalar(1 / len);
+    const hit = this.raycast(from, dir, len);
+    return !!hit && hit.distance < len - 0.05;
+  }
+}
+
+/** Triangular prism ramp: low edge at +Z, high edge at -Z. */
+export function makeRampGeometry(width: number, run: number, rise: number): THREE.BufferGeometry {
+  const hw = width / 2;
+  const hz = run / 2;
+  const hh = rise / 2;
+  // Low edge at z=+run/2 => local y=-hh, high edge z=-run/2 => y=+hh.
+  const positions = new Float32Array([
+    // top face
+    -hw, hh, -hz,
+    hw, hh, -hz,
+    hw, -hh, hz,
+    -hw, -hh, hz,
+    // bottom face
+    -hw, -hh, -hz,
+    hw, -hh, -hz,
+    hw, -hh, hz,
+    -hw, -hh, hz,
+    // left side (x=-hw)
+    -hw, -hh, -hz,
+    -hw, hh, -hz,
+    -hw, -hh, hz,
+    // right side (x=hw)
+    hw, -hh, -hz,
+    hw, -hh, hz,
+    hw, hh, -hz,
+    // high face (z=-hz)
+    -hw, -hh, -hz,
+    hw, -hh, -hz,
+    hw, hh, -hz,
+    -hw, hh, -hz,
+  ]);
+  const indices = [
+    0, 1, 2, 0, 2, 3,
+    4, 6, 5, 4, 7, 6,
+    8, 9, 10,
+    11, 12, 13,
+    14, 15, 16, 14, 16, 17,
+  ];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+

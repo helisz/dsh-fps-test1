@@ -1,0 +1,334 @@
+import type {
+  AppPreferences,
+  Difficulty,
+  DifficultyDef,
+  GameSettings,
+  MatchConfig,
+  Team,
+  WeaponDef,
+  WeaponId,
+} from './types';
+
+export const GAME_TITLE = 'FROSTBITE';
+export const GAME_SUBTITLE = 'ICE ARENA';
+
+export const PLAYER_MAX_HEALTH = 100;
+export const RESPAWN_TIME = 3;
+export const TEAM_SIZE_MIN = 1;
+export const TEAM_SIZE_MAX = 10;
+export const DEFAULT_SCORE_LIMIT = 30;
+export const DEFAULT_TIME_LIMIT = 300;
+
+export const SCORE_LIMIT_OPTIONS = [15, 30, 45, 60];
+export const TIME_LIMIT_OPTIONS = [180, 300, 480, 600];
+
+export const PLAYER_RADIUS = 0.38;
+export const PLAYER_EYE_HEIGHT = 1.64;
+export const PLAYER_WALK_SPEED = 5.2;
+export const PLAYER_SPRINT_SPEED = 7.3;
+export const PLAYER_JUMP_VELOCITY = 6.3;
+export const PLAYER_GRAVITY = 20;
+export const BOT_RADIUS = 0.38;
+export const BOT_EYE_HEIGHT = 1.56;
+export const BOT_WALK_SPEED = 4.25;
+export const BOT_HEAD_CENTER_HEIGHT = 1.62;
+export const BOT_HEAD_RADIUS = 0.235;
+export const BOT_BODY_LOWER = 0.25;
+export const BOT_BODY_UPPER = 1.38;
+export const BOT_BODY_RADIUS = 0.36;
+
+export const DEFAULT_SETTINGS: GameSettings = {
+  sensitivity: 1,
+  fov: 90,
+  volume: 0.7,
+  gore: true,
+};
+
+export const DEFAULT_MATCH_CONFIG: MatchConfig = {
+  blueSize: 5,
+  redSize: 5,
+  difficulty: 'normal',
+  scoreLimit: DEFAULT_SCORE_LIMIT,
+  timeLimit: DEFAULT_TIME_LIMIT,
+};
+
+export const DEFAULT_PREFERENCES: AppPreferences = {
+  settings: DEFAULT_SETTINGS,
+  config: DEFAULT_MATCH_CONFIG,
+};
+
+export const WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'sniper'];
+/** The player deploys holding the all-rounder primary rather than the sidearm. */
+export const DEFAULT_PRIMARY_WEAPON: WeaponId = 'smg';
+
+export const WEAPONS: Record<WeaponId, WeaponDef> = {
+  pistol: {
+    id: 'pistol',
+    name: 'P-9 Sidearm',
+    shortName: 'P-9',
+    blurb: 'Semi-auto. Crisp, accurate, always there when the mag runs dry.',
+    mode: 'semi',
+    damage: 30,
+    headMult: 2,
+    magSize: 12,
+    fireInterval: 0.175,
+    reloadTime: 1.25,
+    range: 90,
+    spreadStanding: 0.0032,
+    spreadMoving: 0.007,
+    spreadJumping: 0.018,
+    bloomPerShot: 0.0025,
+    maxBloom: 0.011,
+    bloomRecovery: 0.08,
+    scopedSpread: 0.0018,
+    scopedMovingSpread: 0.004,
+    scopeFov: 80,
+    scopeSens: 0.85,
+    scopedMoveMult: 0.9,
+    recoilPitch: 0.0105,
+    recoilYaw: 0.004,
+    recoilRecovery: 11,
+    crosshairMinPx: 4,
+    botAimErrorDeg: 1.35,
+    botRangeMin: 5,
+    botRangeMax: 24,
+    botBurstMin: 1,
+    botBurstMax: 1,
+    botPauseMin: 0.42,
+    botPauseMax: 0.78,
+    botFireIntervalMult: 1.55,
+  },
+  smg: {
+    id: 'smg',
+    name: 'Rattler SMG',
+    shortName: 'RATTLER',
+    blurb: 'Full-auto. A noisy blizzard of lead for close and mid range.',
+    mode: 'auto',
+    damage: 18,
+    headMult: 1.5,
+    magSize: 30,
+    fireInterval: 0.085,
+    reloadTime: 1.7,
+    range: 75,
+    spreadStanding: 0.0065,
+    spreadMoving: 0.011,
+    spreadJumping: 0.025,
+    bloomPerShot: 0.0022,
+    maxBloom: 0.019,
+    bloomRecovery: 0.085,
+    scopedSpread: 0.0038,
+    scopedMovingSpread: 0.0065,
+    scopeFov: 78,
+    scopeSens: 0.82,
+    scopedMoveMult: 0.87,
+    recoilPitch: 0.0062,
+    recoilYaw: 0.0035,
+    recoilRecovery: 10,
+    crosshairMinPx: 5,
+    botAimErrorDeg: 1.8,
+    botRangeMin: 3,
+    botRangeMax: 18,
+    botBurstMin: 4,
+    botBurstMax: 7,
+    botPauseMin: 0.34,
+    botPauseMax: 0.68,
+    botFireIntervalMult: 1.15,
+  },
+  sniper: {
+    id: 'sniper',
+    name: 'Longshot 90',
+    shortName: 'LONGSHOT',
+    blurb: 'Bolt-action. Right-click to scope. One shot, one snow angel.',
+    mode: 'bolt',
+    damage: 100,
+    headMult: 1.5,
+    magSize: 5,
+    fireInterval: 1.08,
+    reloadTime: 2.35,
+    range: 170,
+    spreadStanding: 0.028,
+    spreadMoving: 0.04,
+    spreadJumping: 0.07,
+    bloomPerShot: 0,
+    maxBloom: 0,
+    bloomRecovery: 0,
+    scopedSpread: 0.0003,
+    scopedMovingSpread: 0.006,
+    scopeFov: 26,
+    scopeSens: 0.32,
+    scopedMoveMult: 0.56,
+    recoilPitch: 0.055,
+    recoilYaw: 0.012,
+    recoilRecovery: 7,
+    crosshairMinPx: 3,
+    botAimErrorDeg: 0.95,
+    botRangeMin: 10,
+    botRangeMax: 70,
+    botBurstMin: 1,
+    botBurstMax: 1,
+    botPauseMin: 0.9,
+    botPauseMax: 1.5,
+    botFireIntervalMult: 1.65,
+  },
+};
+
+export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
+  easy: {
+    id: 'easy',
+    label: 'Easy',
+    blurb: 'Slow to react, sprays wide, gives you room to breathe.',
+    reactionMin: 0.7,
+    reactionMax: 1.05,
+    aimErrorMult: 2.0,
+    sightRange: 38,
+    sniperSightRange: 52,
+    burstLenMult: 0.7,
+    burstPauseMult: 1.35,
+    moveSpeedMult: 0.88,
+  },
+  normal: {
+    id: 'normal',
+    label: 'Normal',
+    blurb: 'Squads push their lanes, trade shots, and punish standing still.',
+    reactionMin: 0.42,
+    reactionMax: 0.7,
+    aimErrorMult: 1.3,
+    sightRange: 50,
+    sniperSightRange: 72,
+    burstLenMult: 1,
+    burstPauseMult: 1,
+    moveSpeedMult: 0.97,
+  },
+  hard: {
+    id: 'hard',
+    label: 'Hard',
+    blurb: 'Fast reactions, tight bursts, and very little mercy.',
+    reactionMin: 0.25,
+    reactionMax: 0.43,
+    aimErrorMult: 0.8,
+    sightRange: 64,
+    sniperSightRange: 95,
+    burstLenMult: 1.3,
+    burstPauseMult: 0.72,
+    moveSpeedMult: 1.03,
+  },
+};
+
+export const TEAM_COLORS: Record<
+  Team,
+  { main: number; light: number; dark: number; css: string; soft: string }
+> = {
+  blue: { main: 0x3d8bff, light: 0xa9dcff, dark: 0x1c4a9c, css: '#54a7ff', soft: '#a9dcff' },
+  red: { main: 0xff5a3c, light: 0xffc07a, dark: 0xa53229, css: '#ff7357', soft: '#ffc07a' },
+};
+
+export const BOT_NAME_POOL = [
+  'Frosty',
+  'Flurry',
+  'Sleet',
+  'Glacier',
+  'Icicle',
+  'Yeti',
+  'Tundra',
+  'Polar',
+  'Snowball',
+  'Blizzard',
+  'Rime',
+  'Boreal',
+  'Chill',
+  'Powder',
+  'Drift',
+  'Hail',
+  'Slush',
+  'Shiver',
+  'Floe',
+  'Crystal',
+  'Jingle',
+  'Cocoa',
+  'Puffin',
+  'Penguin',
+  'Walrus',
+  'Mittens',
+  'Snowcone',
+  'Frostbite',
+  'Avalanche',
+  'Squall',
+  'Iceberg',
+  'Nippy',
+  'Shovel',
+  'Thermos',
+  'Toboggan',
+  'Sled',
+];
+
+export const BOT_LANE_X: Record<'west' | 'mid' | 'east', [number, number]> = {
+  west: [-29, -10.5],
+  mid: [-7.5, 7.5],
+  east: [10.5, 29],
+};
+
+export const PREVIEW_CAMERA_START = { x: 15.5, y: 8.6, z: 17.5 };
+export const SPAWN_PROTECTION_TIME = 0.8;
+
+export function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+export function sanitizeSettings(input: Partial<GameSettings> | null | undefined): GameSettings {
+  const raw = input ?? {};
+  const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+  return {
+    sensitivity: clamp(num(raw.sensitivity, DEFAULT_SETTINGS.sensitivity), 0.2, 3),
+    fov: clamp(Math.round(num(raw.fov, DEFAULT_SETTINGS.fov) / 5) * 5, 60, 120),
+    volume: clamp(num(raw.volume, DEFAULT_SETTINGS.volume), 0, 1),
+    gore: typeof raw.gore === 'boolean' ? raw.gore : DEFAULT_SETTINGS.gore,
+  };
+}
+
+export function sanitizeConfig(input: Partial<MatchConfig> | null | undefined): MatchConfig {
+  const raw = input ?? {};
+  const clampTeam = (v: unknown, fallback: number) =>
+    Math.round(clamp(typeof v === 'number' && Number.isFinite(v) ? v : fallback, TEAM_SIZE_MIN, TEAM_SIZE_MAX));
+  const difficulty: Difficulty =
+    raw.difficulty === 'easy' || raw.difficulty === 'hard' || raw.difficulty === 'normal'
+      ? raw.difficulty
+      : DEFAULT_MATCH_CONFIG.difficulty;
+  const scoreLimit =
+    typeof raw.scoreLimit === 'number' && Number.isFinite(raw.scoreLimit)
+      ? Math.round(clamp(raw.scoreLimit, 10, 100))
+      : DEFAULT_MATCH_CONFIG.scoreLimit;
+  const timeLimit =
+    typeof raw.timeLimit === 'number' && Number.isFinite(raw.timeLimit)
+      ? Math.round(clamp(raw.timeLimit, 60, 1200))
+      : DEFAULT_MATCH_CONFIG.timeLimit;
+  return {
+    blueSize: clampTeam(raw.blueSize, DEFAULT_MATCH_CONFIG.blueSize),
+    redSize: clampTeam(raw.redSize, DEFAULT_MATCH_CONFIG.redSize),
+    difficulty,
+    scoreLimit,
+    timeLimit,
+  };
+}
+
+export function sanitizePreferences(input: unknown): AppPreferences {
+  const raw = (input && typeof input === 'object' ? input : {}) as Partial<AppPreferences>;
+  return {
+    settings: sanitizeSettings(raw.settings),
+    config: sanitizeConfig(raw.config),
+  };
+}
+
+export function formatTime(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export function accuracyPercent(hits: number, shots: number): number {
+  if (shots <= 0) return 0;
+  return Math.round((hits / shots) * 100);
+}
+
+export function botWeaponLabel(id: WeaponId | null): string {
+  if (!id) return '—';
+  return WEAPONS[id].shortName;
+}

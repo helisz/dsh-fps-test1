@@ -1,0 +1,1642 @@
+import * as THREE from 'three';
+import { AudioManager } from './audio';
+import { Bot } from './bot';
+import {
+  BOT_BODY_LOWER,
+  BOT_BODY_RADIUS,
+  BOT_BODY_UPPER,
+  BOT_HEAD_CENTER_HEIGHT,
+  BOT_HEAD_RADIUS,
+  BOT_NAME_POOL,
+  DEFAULT_MATCH_CONFIG,
+  DEFAULT_PRIMARY_WEAPON,
+  DIFFICULTIES,
+  PLAYER_EYE_HEIGHT,
+  PLAYER_GRAVITY,
+  PLAYER_JUMP_VELOCITY,
+  PLAYER_MAX_HEALTH,
+  PLAYER_RADIUS,
+  PLAYER_SPRINT_SPEED,
+  PLAYER_WALK_SPEED,
+  RESPAWN_TIME,
+  WEAPON_ORDER,
+  WEAPONS,
+  accuracyPercent,
+  clamp,
+  sanitizeConfig,
+  sanitizeSettings,
+} from './config';
+import { Effects } from './effects';
+import { InputManager } from './input';
+import {
+  damp,
+  rayCharacter,
+  spreadDirection,
+  type CharacterBox,
+} from './physics';
+import { buildWeaponSlots, GameStore } from './store';
+import {
+  PLAYER_ID,
+  PLAYER_NAME,
+  type BannerTone,
+  type BotLane,
+  type Combatant,
+  type DifficultyDef,
+  type FeedEntry,
+  type GamePhase,
+  type GameSettings,
+  type GameSnapshot,
+  type MatchConfig,
+  type MatchOutcome,
+  type MatchResult,
+  type PlayerSummary,
+  type ScoreRow,
+  type Team,
+  type WeaponId,
+} from './types';
+import { ViewModel, type ViewState } from './viewmodel';
+import { World } from './world/World';
+import { TEAM_SPAWNS, spawnYaw } from './world/mapData';
+
+type EndReason = 'score' | 'time';
+
+interface WeaponSwitchState {
+  target: WeaponId;
+  start: number;
+  swapped: boolean;
+}
+
+interface ShotResult {
+  hitCharacter: boolean;
+  kill: boolean;
+  headshot: boolean;
+  endPoint: THREE.Vector3;
+}
+
+const SWITCH_TIME = 0.34;
+const SWITCH_HALF = SWITCH_TIME / 2;
+const STEP_UP = 0.45;
+const DEG2RAD = Math.PI / 180;
+
+function shuffle<T>(input: T[]): T[] {
+  const arr = input.slice();
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/** Balanced-ish weapon mix for one team's bots; snipers are deliberately capped. */
+function pickSpecials(count: number): WeaponId[] {
+  if (count <= 0) return [];
+  const sniperCount = count >= 8 ? 2 : count >= 3 ? 1 : 0;
+  const rest = count - sniperCount;
+  const smgCount = Math.round(rest * 0.55);
+  const pistolCount = rest - smgCount;
+  const out: WeaponId[] = [
+    ...Array<WeaponId>(sniperCount).fill('sniper'),
+    ...Array<WeaponId>(smgCount).fill('smg'),
+    ...Array<WeaponId>(pistolCount).fill('pistol'),
+  ];
+  return shuffle(out);
+}
+
+function pickLanes(count: number): BotLane[] {
+  const lanes: BotLane[] = ['mid', 'west', 'east'];
+  const offset = Math.floor(Math.random() * 3);
+  return Array.from({ length: count }, (_, i) => lanes[(i + offset) % 3]);
+}
+
+export class Game {
+  readonly store: GameStore;
+  readonly canvas: HTMLCanvasElement;
+  readonly renderer: THREE.WebGLRenderer;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly world: World;
+  readonly effects: Effects;
+  readonly viewModel: ViewModel;
+  readonly input: InputManager;
+  readonly audio: AudioManager;
+
+  settings: GameSettings;
+  matchConfig: MatchConfig = sanitizeConfig(DEFAULT_MATCH_CONFIG);
+  difficultyDef: DifficultyDef = DIFFICULTIES.normal;
+  phase: GamePhase = 'menu';
+  pauseReason = '';
+  time = 0;
+  countdownRemaining = 0;
+  botAggroAt = 0;
+  score = { blue: 0, red: 0 };
+  bots: Bot[] = [];
+  readonly player: Combatant;
+  matchResult: MatchResult | null = null;
+
+  private raf = 0;
+  private lastFrame = 0;
+  private lastPublish = -999;
+  private destroyed = false;
+  private menuTime = 0;
+
+  // Pointer lock / pause state.
+  private touchMode = false;
+  private pointerLocked = false;
+  private hadPointerLock = false;
+  private resumeRequested = false;
+  private boundListeners: Array<[EventTarget, string, EventListener]> = [];
+
+  // Match state.
+  private matchRunning = false;
+  private feed: FeedEntry[] = [];
+  private feedId = 0;
+  private stats = new Map<string, { kills: number; deaths: number }>();
+  private firstBlood = false;
+  private warned30 = false;
+  private warned10 = false;
+
+  // Player simulation.
+  private yaw = 0;
+  private pitch = 0;
+  private velX = 0;
+  private velY = 0;
+  private velZ = 0;
+  private onGround = true;
+  private scoped = false;
+  private activeWeapon: WeaponId = DEFAULT_PRIMARY_WEAPON;
+  private mags: Record<WeaponId, number> = {
+    pistol: WEAPONS.pistol.magSize,
+    smg: WEAPONS.smg.magSize,
+    sniper: WEAPONS.sniper.magSize,
+  };
+  private reloading = false;
+  private reloadStart = 0;
+  private reloadEnd = 0;
+  private weaponSwitch: WeaponSwitchState | null = null;
+  private switchLower = 0;
+  private nextPlayerFireAt = 0;
+  private bloom = 0;
+  private recoilPitch = 0;
+  private recoilYaw = 0;
+  private bobPhase = 0;
+  private moveBob = 0;
+  private sprintAmount = 0;
+  private landKick = 0;
+  private lookDeltaX = 0;
+  private lookDeltaY = 0;
+  private playerRespawnAt = 0;
+  private playerProtectionUntil = 0;
+  private playerKillerName = '';
+  private playerKillerWeapon: WeaponId | null = null;
+  private playerKillerHeadshot = false;
+  private deathT = 0;
+  private shotsFired = 0;
+  private shotsHit = 0;
+  private playerDamage = 0;
+  private playerHeadshotKills = 0;
+
+  constructor(canvas: HTMLCanvasElement, store: GameStore, initialSettings: GameSettings) {
+    this.canvas = canvas;
+    this.store = store;
+    this.settings = sanitizeSettings(initialSettings);
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.autoClear = false;
+    this.renderer.setClearColor('#bfe8ff', 1);
+
+    this.camera = new THREE.PerspectiveCamera(this.settings.fov, 1, 0.05, 500);
+    this.camera.rotation.order = 'YXZ';
+
+    this.world = new World();
+    this.effects = new Effects(this.world.scene);
+    this.effects.setGore(this.settings.gore);
+    this.viewModel = new ViewModel();
+    this.input = new InputManager(canvas);
+    this.input.setLockChangeHandler(() => this.handlePauseKey());
+    this.audio = new AudioManager();
+    this.audio.setVolume(this.settings.volume);
+
+    this.player = {
+      id: PLAYER_ID,
+      name: PLAYER_NAME,
+      team: 'blue',
+      isPlayer: true,
+      alive: true,
+      health: PLAYER_MAX_HEALTH,
+      x: 0,
+      y: 0,
+      z: 18.2,
+      weaponId: DEFAULT_PRIMARY_WEAPON,
+    };
+
+    this.bindDom();
+    this.resize();
+    this.enterMenu();
+    this.lastFrame = performance.now();
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Lifecycle, pointer lock and app-level state
+  // ---------------------------------------------------------------------------
+
+  dispose(): void {
+    this.destroyed = true;
+    cancelAnimationFrame(this.raf);
+    for (const [target, type, listener] of this.boundListeners) {
+      target.removeEventListener(type, listener);
+    }
+    this.boundListeners = [];
+    try {
+      if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    } catch {
+      // ignore
+    }
+    this.clearBots();
+    this.input.dispose();
+    this.audio.dispose();
+    this.world.dispose();
+    this.viewModel.dispose();
+    this.renderer.dispose();
+  }
+
+  setSettings(settings: GameSettings): void {
+    this.settings = sanitizeSettings(settings);
+    this.audio.setVolume(this.settings.volume);
+    this.effects.setGore(this.settings.gore);
+    if (this.phase !== 'playing') {
+      // If paused or in the menu, show the new FOV immediately once simulation resumes.
+      if (this.phase === 'menu') {
+        this.camera.fov = 62;
+        this.camera.updateProjectionMatrix();
+      }
+    }
+  }
+
+  startMatch(config: MatchConfig, reason: 'new' | 'again' | 'restart' = 'new'): void {
+    void reason;
+    const cfg = sanitizeConfig(config);
+    this.clearBots();
+    this.matchConfig = cfg;
+    this.difficultyDef = DIFFICULTIES[cfg.difficulty];
+    this.score = { blue: 0, red: 0 };
+    this.time = 0;
+    this.countdownRemaining = 3;
+    this.botAggroAt = 1.25;
+    this.matchRunning = true;
+    this.matchResult = null;
+    this.feed = [];
+    this.feedId = 0;
+    this.firstBlood = false;
+    this.warned30 = false;
+    this.warned10 = false;
+    this.lastPublish = -999;
+    this.effects.clear();
+    this.store.clearPendingEvents();
+    this.input.clear();
+
+    this.shotsFired = 0;
+    this.shotsHit = 0;
+    this.playerDamage = 0;
+    this.playerHeadshotKills = 0;
+    this.deathT = 0;
+
+    this.player.alive = true;
+    this.player.health = PLAYER_MAX_HEALTH;
+    this.player.team = 'blue';
+    this.player.isPlayer = true;
+    this.stats = new Map();
+    this.stats.set(this.player.id, { kills: 0, deaths: 0 });
+
+    // Place the player first, then build squads from the remaining spawn pads.
+    const playerSpawn = this.pickFreeSpawn('blue', this.player.id);
+    this.resetPlayerAt(playerSpawn);
+    this.playerProtectionUntil = this.time + 1.0;
+
+    const names = shuffle(BOT_NAME_POOL);
+    let nameCursor = 0;
+    const blueCount = cfg.blueSize - 1;
+    const blueWeapons = pickSpecials(blueCount);
+    const blueLanes = pickLanes(blueCount);
+    const redCount = cfg.redSize;
+    const redWeapons = pickSpecials(redCount);
+    const redLanes = pickLanes(redCount);
+
+    for (const team of ['blue', 'red'] as const) {
+      const count = team === 'blue' ? blueCount : redCount;
+      const weapons = team === 'blue' ? blueWeapons : redWeapons;
+      const lanes = team === 'blue' ? blueLanes : redLanes;
+      for (let i = 0; i < count; i++) {
+        const id = `${team}-bot-${i}`;
+        const spawn = this.pickFreeSpawn(team, id);
+        const name = names[nameCursor % names.length] ?? `Snowbot ${nameCursor + 1}`;
+        nameCursor++;
+        const bot = new Bot(this, id, name, team, weapons[i], lanes[i], spawn, spawnYaw(team));
+        this.stats.set(id, { kills: 0, deaths: 0 });
+        this.bots.push(bot);
+      }
+    }
+
+    this.resetWeaponState();
+    this.audio.unlock();
+    this.audio.setVolume(this.settings.volume);
+    this.audio.matchStart();
+    this.camera.fov = this.settings.fov;
+    this.camera.updateProjectionMatrix();
+
+    this.phase = 'playing';
+    this.pauseReason = '';
+    this.resumeRequested = false;
+    this.pointerLocked = document.pointerLockElement === this.canvas;
+    this.hadPointerLock = this.pointerLocked;
+    this.input.setEnabled(true);
+    this.viewModel.reset();
+    if (!this.touchMode) this.requestPointerLock();
+
+    this.publishNow();
+    this.store.emit({
+      type: 'banner',
+      text: 'MATCH START',
+      sub: `FIRST TO ${cfg.scoreLimit}  ·  ${Math.round(cfg.timeLimit / 60)} MIN`,
+      tone: 'info',
+      duration: 2600,
+    });
+  }
+
+  requestResume(): void {
+    if (this.phase !== 'paused') return;
+    this.audio.unlock();
+    if (this.touchMode) {
+      this.resumeRequested = false;
+      this.phase = 'playing';
+      this.pauseReason = '';
+      this.input.setEnabled(true);
+      this.publishNow();
+      return;
+    }
+    if (document.pointerLockElement === this.canvas) {
+      this.resumeRequested = false;
+      this.phase = 'playing';
+      this.pointerLocked = true;
+      this.hadPointerLock = true;
+      this.input.setEnabled(true);
+      this.pauseReason = '';
+      this.publishNow();
+      return;
+    }
+    this.resumeRequested = true;
+    this.requestPointerLock();
+  }
+
+  /** Touch mode plays without pointer lock; the overlay controls provide look and movement. */
+  setTouchMode(enabled: boolean): void {
+    this.touchMode = enabled;
+    if (enabled) {
+      this.hadPointerLock = false;
+      this.pointerLocked = false;
+      this.resumeRequested = false;
+      this.releasePointerLock();
+    }
+  }
+
+  pause(reason: string): void {
+    if (this.phase !== 'playing') return;
+    this.phase = 'paused';
+    this.pauseReason = reason;
+    this.input.setEnabled(false);
+    this.resumeRequested = false;
+    this.publishNow();
+  }
+
+  quitToMenu(): void {
+    this.enterMenu();
+  }
+
+  private enterMenu(): void {
+    this.clearBots();
+    this.phase = 'menu';
+    this.matchRunning = false;
+    this.matchResult = null;
+    this.pauseReason = '';
+    this.resumeRequested = false;
+    this.score = { blue: 0, red: 0 };
+    this.feed = [];
+    this.stats = new Map();
+    this.time = 0;
+    this.countdownRemaining = 0;
+    this.warned30 = false;
+    this.warned10 = false;
+    this.input.setEnabled(false);
+    this.input.clear();
+    this.effects.clear();
+    this.store.clearPendingEvents();
+    this.viewModel.reset();
+    this.hadPointerLock = false;
+    this.pointerLocked = false;
+    this.releasePointerLock();
+    this.camera.fov = 62;
+    this.camera.updateProjectionMatrix();
+    this.audio.setListener(0, 1.6, 18, 0);
+    this.updateMenuCamera(0);
+    this.publishNow();
+  }
+
+  private bindDom(): void {
+    const add = (target: EventTarget, type: string, listener: EventListener) => {
+      target.addEventListener(type, listener);
+      this.boundListeners.push([target, type, listener]);
+    };
+    add(window, 'resize', this.handleResize as EventListener);
+    add(document, 'pointerlockchange', this.handlePointerLockChange as EventListener);
+    add(document, 'pointerlockerror', this.handlePointerLockError as EventListener);
+    add(document, 'visibilitychange', this.handleVisibilityChange as EventListener);
+  }
+
+  private handleResize = (): void => {
+    this.resize();
+  };
+
+  /** Explicit Escape handling makes pausing work even when the browser does not release pointer lock itself. */
+  private handlePauseKey(): void {
+    if (this.phase !== 'playing') return;
+    this.hadPointerLock = false;
+    this.pointerLocked = false;
+    this.releasePointerLock();
+    this.pause('Paused. Click RESUME to jump back in.');
+  }
+
+  private handleVisibilityChange = (): void => {
+    if (document.hidden && this.phase === 'playing' && this.touchMode) {
+      this.pause('Game paused — tab hidden.');
+      return;
+    }
+    if (document.hidden && this.phase === 'playing' && this.hadPointerLock) {
+      this.hadPointerLock = false;
+      try {
+        document.exitPointerLock();
+      } catch {
+        // ignore
+      }
+      this.pause('Game paused — tab hidden.');
+    }
+  };
+
+  private handlePointerLockChange = (): void => {
+    if (this.touchMode) return;
+    const locked = document.pointerLockElement === this.canvas;
+    this.pointerLocked = locked;
+    if (locked) {
+      this.hadPointerLock = true;
+      if (this.phase === 'paused' && this.resumeRequested) {
+        this.resumeRequested = false;
+        this.phase = 'playing';
+        this.pauseReason = '';
+        this.input.setEnabled(true);
+        this.publishNow();
+      }
+      return;
+    }
+
+    const wasHad = this.hadPointerLock;
+    this.hadPointerLock = false;
+    if (this.phase === 'playing' && wasHad) {
+      this.pause('Mouse released. Click RESUME to jump back in.');
+    } else if (this.phase === 'paused') {
+      this.resumeRequested = false;
+    }
+  };
+
+  private handlePointerLockError = (): void => {
+    if (this.touchMode) return;
+    this.onPointerLockFailed();
+  };
+
+  private onPointerLockFailed(): void {
+    if (this.phase === 'playing' && !this.pointerLocked && !this.hadPointerLock) {
+      this.pause('Click RESUME to capture your mouse and continue.');
+    } else if (this.phase === 'paused') {
+      this.resumeRequested = false;
+      this.pauseReason = 'Pointer lock was blocked. Click RESUME again to continue.';
+      this.publishNow();
+    }
+  }
+
+  private requestPointerLock(): void {
+    if (this.touchMode) return;
+    if (document.pointerLockElement === this.canvas) return;
+    try {
+      const result = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => this.onPointerLockFailed());
+      }
+    } catch {
+      this.onPointerLockFailed();
+    }
+  }
+
+  private releasePointerLock(): void {
+    try {
+      if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    } catch {
+      // ignore
+    }
+  }
+
+  resize(): void {
+    const width = Math.max(1, this.canvas.clientWidth || window.innerWidth);
+    const height = Math.max(1, this.canvas.clientHeight || window.innerHeight);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.viewModel.setAspect(width / height);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Bots, spawning and stats
+  // ---------------------------------------------------------------------------
+
+  getCombatants(): Combatant[] {
+    return [this.player, ...this.bots];
+  }
+
+  private clearBots(): void {
+    for (const bot of this.bots) bot.dispose();
+    this.bots = [];
+  }
+
+  private pickFreeSpawn(team: Team, excludeId?: string): { x: number; z: number } {
+    const spawns = TEAM_SPAWNS[team];
+    const occupied = this.getCombatants().filter((c) => c.alive && c.id !== excludeId);
+    let best = spawns[0];
+    let bestMinDist = -Infinity;
+    for (const spawn of spawns) {
+      let minDist = Infinity;
+      for (const c of occupied) {
+        const d = Math.hypot(c.x - spawn.x, c.z - spawn.z);
+        if (d < minDist) minDist = d;
+      }
+      // Small random tie-breaker keeps spawns from being deterministic.
+      const score = minDist + Math.random() * 0.25;
+      if (score > bestMinDist) {
+        bestMinDist = score;
+        best = spawn;
+      }
+    }
+    return { x: best.x, z: best.z };
+  }
+
+  private resetPlayerAt(spawn: { x: number; z: number }): void {
+    this.player.x = spawn.x;
+    this.player.z = spawn.z;
+    this.player.y = this.world.groundHeight(spawn.x, spawn.z);
+    this.player.alive = true;
+    this.player.health = PLAYER_MAX_HEALTH;
+    this.player.weaponId = DEFAULT_PRIMARY_WEAPON;
+    this.yaw = 0;
+    this.pitch = 0;
+    this.velX = 0;
+    this.velY = 0;
+    this.velZ = 0;
+    this.onGround = true;
+    this.bobPhase = 0;
+    this.moveBob = 0;
+    this.sprintAmount = 0;
+    this.landKick = 0;
+    this.recoilPitch = 0;
+    this.recoilYaw = 0;
+    this.deathT = 0;
+    this.playerKillerName = '';
+    this.playerKillerWeapon = null;
+    this.playerKillerHeadshot = false;
+    this.playerRespawnAt = 0;
+  }
+
+  private resetWeaponState(): void {
+    this.activeWeapon = DEFAULT_PRIMARY_WEAPON;
+    this.mags = {
+      pistol: WEAPONS.pistol.magSize,
+      smg: WEAPONS.smg.magSize,
+      sniper: WEAPONS.sniper.magSize,
+    };
+    this.reloading = false;
+    this.reloadStart = 0;
+    this.reloadEnd = 0;
+    this.weaponSwitch = null;
+    this.switchLower = 0;
+    this.nextPlayerFireAt = 0;
+    this.bloom = 0;
+    this.scoped = false;
+    this.viewModel.setActive(DEFAULT_PRIMARY_WEAPON);
+    this.player.weaponId = DEFAULT_PRIMARY_WEAPON;
+  }
+
+  private respawnPlayer(): void {
+    const spawn = this.pickFreeSpawn('blue', this.player.id);
+    this.resetPlayerAt(spawn);
+    this.resetWeaponState();
+    this.playerProtectionUntil = this.time + 1.0;
+    this.input.clear();
+    this.viewModel.reset();
+    this.camera.fov = this.settings.fov;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private respawnBot(bot: Bot): void {
+    const spawn = this.pickFreeSpawn(bot.team, bot.id);
+    bot.respawn(spawn, spawnYaw(bot.team));
+  }
+
+  private bumpStat(id: string, key: 'kills' | 'deaths'): void {
+    const row = this.stats.get(id);
+    if (row) row[key]++;
+  }
+
+  private buildScoreRows(): ScoreRow[] {
+    const rows: ScoreRow[] = [];
+    const playerStat = this.stats.get(this.player.id);
+    rows.push({
+      id: this.player.id,
+      name: this.player.name,
+      team: 'blue',
+      isPlayer: true,
+      kills: playerStat?.kills ?? 0,
+      deaths: playerStat?.deaths ?? 0,
+      weaponId: this.activeWeapon,
+      alive: this.player.alive,
+    });
+    for (const bot of this.bots) {
+      const st = this.stats.get(bot.id);
+      rows.push({
+        id: bot.id,
+        name: bot.name,
+        team: bot.team,
+        isPlayer: false,
+        kills: st?.kills ?? 0,
+        deaths: st?.deaths ?? 0,
+        weaponId: bot.weaponId,
+        alive: bot.alive,
+      });
+    }
+    rows.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.name.localeCompare(b.name));
+    return rows;
+  }
+
+  private computeResult(endReason: EndReason): MatchResult {
+    const rows = this.buildScoreRows();
+    const st = this.stats.get(this.player.id) ?? { kills: 0, deaths: 0 };
+    const playerSummary: PlayerSummary = {
+      kills: st.kills,
+      deaths: st.deaths,
+      headshots: this.playerHeadshotKills,
+      shotsFired: this.shotsFired,
+      shotsHit: this.shotsHit,
+      accuracy: accuracyPercent(this.shotsHit, this.shotsFired),
+      damage: Math.round(this.playerDamage),
+      kd: st.deaths > 0 ? Math.round((st.kills / st.deaths) * 100) / 100 : st.kills,
+    };
+    let outcome: MatchOutcome = 'draw';
+    if (this.score.blue > this.score.red) outcome = 'victory';
+    else if (this.score.blue < this.score.red) outcome = 'defeat';
+    const mvp = rows.find((r) => r.kills > 0) ?? null;
+    return {
+      outcome,
+      blueScore: this.score.blue,
+      redScore: this.score.red,
+      scoreLimit: this.matchConfig.scoreLimit,
+      durationSeconds: Math.round(Math.min(this.time, this.matchConfig.timeLimit)),
+      scoreboard: rows,
+      player: playerSummary,
+      mvp,
+      endReason,
+    };
+  }
+
+  private endMatch(reason: EndReason): void {
+    if (this.phase !== 'playing' || !this.matchRunning) return;
+    this.matchResult = this.computeResult(reason);
+    this.matchRunning = false;
+    this.phase = 'ended';
+    this.input.setEnabled(false);
+    this.input.clear();
+    this.weaponSwitch = null;
+    this.reloading = false;
+    this.scoped = false;
+    this.hadPointerLock = false;
+    this.pointerLocked = false;
+    this.releasePointerLock();
+    this.audio.matchEnd(this.matchResult.outcome === 'victory');
+    this.publishNow();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Main loop
+  // ---------------------------------------------------------------------------
+
+  private loop = (timestamp: number): void => {
+    if (this.destroyed) return;
+    this.raf = requestAnimationFrame(this.loop);
+    const dt = Math.max(0, Math.min(0.05, (timestamp - this.lastFrame) / 1000));
+    this.lastFrame = timestamp;
+
+    if (this.phase === 'playing') {
+      this.tick(dt);
+      this.world.update(dt, this.camera.position.x, this.camera.position.z);
+      this.effects.update(dt);
+      if (this.phase === 'playing') this.updateViewModel(dt);
+      this.publishIfDue();
+    } else if (this.phase === 'menu') {
+      this.menuTime += dt;
+      this.updateMenuCamera(dt);
+      this.world.update(dt, this.camera.position.x, this.camera.position.z);
+      this.effects.update(dt);
+    } else if (this.phase === 'paused') {
+      this.world.update(dt, this.camera.position.x, this.camera.position.z);
+    } else {
+      this.world.update(dt, this.camera.position.x, this.camera.position.z);
+      this.effects.update(dt);
+    }
+
+    this.render();
+    this.input.endFrame();
+  };
+
+  private tick(dt: number): void {
+    // Advance simulation time only while the match is actually running.
+    if (!this.matchRunning) return;
+    if (this.countdownRemaining > 0) {
+      this.updateCountdown(dt);
+      return;
+    }
+    this.time += dt;
+
+    this.checkTimeWarnings();
+
+    if (!this.player.alive && this.time >= this.playerRespawnAt) {
+      this.respawnPlayer();
+    }
+
+    if (this.player.alive) {
+      this.updatePlayerMovement(dt);
+      if (this.phase === 'playing') {
+        // The camera must be current before firing: shots are traced from the camera.
+        this.updateActiveCamera(dt);
+        this.updatePlayerCombat();
+      }
+    } else {
+      this.updateDeathCamera(dt);
+    }
+
+    if (this.phase === 'playing') {
+      for (const bot of this.bots) {
+        if (this.phase !== 'playing') break;
+        if (!bot.alive && this.time >= bot.respawnAt) {
+          this.respawnBot(bot);
+        }
+        bot.update(dt);
+      }
+      if (this.phase === 'playing') this.separateActors();
+    }
+
+    if (this.phase === 'playing' && !this.player.alive) {
+      // A bot may have ended the player's life this frame; settle the death camera before rendering.
+      this.updateDeathCamera(dt);
+    }
+
+    if (this.phase === 'playing' && this.time >= this.matchConfig.timeLimit) {
+      this.endMatch('time');
+    }
+  }
+
+  /**
+   * Three-second pre-match countdown: the camera can look around, but movement,
+   * weapons, bots and the match clock stay frozen until it reaches zero.
+   */
+  private updateCountdown(dt: number): void {
+    const previous = Math.ceil(this.countdownRemaining);
+    this.countdownRemaining = Math.max(0, this.countdownRemaining - dt);
+    const current = Math.ceil(this.countdownRemaining);
+
+    const look = this.input.consumeLook();
+    const sens = 0.0021 * this.settings.sensitivity;
+    this.lookDeltaX = -look.dx * sens;
+    this.lookDeltaY = -look.dy * sens;
+    this.yaw += this.lookDeltaX;
+    this.pitch = clamp(this.pitch + this.lookDeltaY, -1.45, 1.45);
+    this.recoilPitch = damp(this.recoilPitch, 0, 12, dt);
+    this.recoilYaw = damp(this.recoilYaw, 0, 12, dt);
+    this.input.consumeWheel();
+    this.updateActiveCamera(dt);
+
+    if (current > 0 && current !== previous) this.audio.countdownBeep(false);
+    if (this.countdownRemaining <= 0) {
+      this.audio.countdownBeep(true);
+      this.emitBanner('FIGHT!', 'Squads are live.', 'warn', 1100);
+    }
+  }
+
+  private checkTimeWarnings(): void {
+    const left = this.timeLeft();
+    if (!this.warned30 && left <= 30 && left > 10) {
+      this.warned30 = true;
+      this.emitBanner('30 SECONDS REMAINING', 'The ice is getting thin.', 'warn', 2000);
+    }
+    if (!this.warned10 && left <= 10 && left > 0) {
+      this.warned10 = true;
+      this.emitBanner('FINAL SECONDS', 'Leave it all on the ice.', 'warn', 1800);
+    }
+  }
+
+  private timeLeft(): number {
+    return Math.max(0, this.matchConfig.timeLimit - this.time);
+  }
+
+  private emitBanner(text: string, sub: string | undefined, tone: BannerTone, duration = 2000): void {
+    this.store.emit({ type: 'banner', text, sub, tone, duration });
+  }
+
+  private updateMenuCamera(dt: number): void {
+    void dt;
+    const ang = 0.68 + Math.sin(this.menuTime * 0.045) * 0.24;
+    const radius = 25.4;
+    this.camera.position.set(
+      Math.sin(ang) * radius,
+      8.7 + Math.sin(this.menuTime * 0.07) * 0.45,
+      Math.cos(ang) * radius + 1.3,
+    );
+    this.camera.lookAt(0.7, 1.15, -1.2);
+    this.camera.fov = 62;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private updateViewModel(dt: number): void {
+    const def = WEAPONS[this.activeWeapon];
+    const reloadProgress = this.reloading
+      ? clamp((this.time - this.reloadStart) / Math.max(0.001, this.reloadEnd - this.reloadStart), 0, 1)
+      : 0;
+    const state: ViewState = {
+      visible: this.player.alive && this.phase === 'playing',
+      weaponId: this.activeWeapon,
+      scoped: this.scoped,
+      moveAmount: this.moveBob,
+      sprintAmount: this.sprintAmount,
+      grounded: this.onGround,
+      reloading: this.reloading,
+      reloadProgress,
+      switchLower: this.switchLower,
+      bobPhase: this.bobPhase,
+      lookDeltaX: this.lookDeltaX,
+      lookDeltaY: this.lookDeltaY,
+      elapsed: this.time,
+    };
+    void def;
+    this.viewModel.update(dt, state);
+  }
+
+  private render(): void {
+    this.renderer.clear();
+    this.renderer.render(this.world.scene, this.camera);
+    const sniperScoped = this.scoped && this.activeWeapon === 'sniper';
+    if (this.phase === 'playing' && this.player.alive && !sniperScoped) {
+      this.renderer.clearDepth();
+      this.renderer.render(this.viewModel.scene, this.viewModel.camera);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Player movement, camera and weapons
+  // ---------------------------------------------------------------------------
+
+  private updatePlayerMovement(dt: number): void {
+    const look = this.input.consumeLook();
+
+    this.updateWeaponState(dt);
+
+    const sens = 0.0021 * this.settings.sensitivity * (this.scoped ? WEAPONS[this.activeWeapon].scopeSens : 1);
+    this.lookDeltaX = -look.dx * sens;
+    this.lookDeltaY = -look.dy * sens;
+    this.yaw += this.lookDeltaX;
+    this.pitch += this.lookDeltaY;
+    this.pitch = clamp(this.pitch, -1.45, 1.45);
+
+    // Recoil recovery.
+    const def = WEAPONS[this.activeWeapon];
+    this.recoilPitch = damp(this.recoilPitch, 0, def.recoilRecovery, dt);
+    this.recoilYaw = damp(this.recoilYaw, 0, def.recoilRecovery, dt);
+    this.bloom = Math.max(0, this.bloom - def.bloomRecovery * dt);
+
+    const axes = this.input.getMoveAxes();
+    const forwardInput = axes.forward;
+    const rightInput = axes.right;
+    const inputLen = Math.hypot(forwardInput, rightInput);
+    const forwardX = -Math.sin(this.yaw);
+    const forwardZ = -Math.cos(this.yaw);
+    const rightX = Math.cos(this.yaw);
+    const rightZ = -Math.sin(this.yaw);
+
+    let wishX = 0;
+    let wishZ = 0;
+    if (inputLen > 0) {
+      wishX = (forwardX * forwardInput + rightX * rightInput) / inputLen;
+      wishZ = (forwardZ * forwardInput + rightZ * rightInput) / inputLen;
+    }
+
+    const wantsSprint =
+      (this.input.isDown('ShiftLeft') || this.input.isDown('ShiftRight') || this.input.isVirtualSprinting()) &&
+      forwardInput > 0.35 &&
+      inputLen > 0 &&
+      this.onGround &&
+      !this.scoped &&
+      !this.reloading &&
+      !this.weaponSwitch;
+
+    let maxSpeed = wantsSprint ? PLAYER_SPRINT_SPEED : PLAYER_WALK_SPEED;
+    if (this.scoped) maxSpeed *= def.scopedMoveMult;
+    if (this.reloading) maxSpeed *= 0.92;
+    if (this.weaponSwitch) maxSpeed *= 0.95;
+
+    const accel = this.onGround ? 14 : 3.6;
+    this.velX = damp(this.velX, wishX * maxSpeed, accel, dt);
+    this.velZ = damp(this.velZ, wishZ * maxSpeed, accel, dt);
+    if (inputLen === 0) {
+      // A little extra braking so stopping feels crisp.
+      this.velX = damp(this.velX, 0, this.onGround ? 22 : 2, dt);
+      this.velZ = damp(this.velZ, 0, this.onGround ? 22 : 2, dt);
+    }
+
+    if (this.input.wasPressed('Space') && this.onGround) {
+      this.velY = PLAYER_JUMP_VELOCITY;
+      this.onGround = false;
+    }
+
+    if (!this.onGround) {
+      this.velY -= PLAYER_GRAVITY * dt;
+    }
+
+    this.movePlayerHorizontal(this.velX * dt, this.velZ * dt);
+
+    const ground = this.world.groundHeight(this.player.x, this.player.z);
+    if (this.onGround) {
+      if (ground >= this.player.y - 0.36) {
+        this.player.y = ground;
+        this.velY = 0;
+      } else {
+        // Walked off a ledge.
+        this.onGround = false;
+      }
+    } else {
+      this.player.y += this.velY * dt;
+      if (this.player.y <= ground) {
+        const impact = this.velY;
+        this.player.y = ground;
+        this.velY = 0;
+        this.onGround = true;
+        if (impact < -3.5) this.landKick = Math.min(0.16, -impact * 0.018);
+      }
+    }
+
+    const horizSpeed = Math.hypot(this.velX, this.velZ);
+    const moving = horizSpeed > 0.35 && this.onGround;
+    this.moveBob = damp(this.moveBob, moving ? 1 : 0, 9, dt);
+    this.sprintAmount = damp(this.sprintAmount, wantsSprint ? 1 : 0, 8, dt);
+    this.landKick *= Math.exp(-12 * dt);
+    if (moving) {
+      this.bobPhase += dt * (wantsSprint ? 12.8 : 9.6) * (0.55 + 0.45 * Math.min(1, horizSpeed / PLAYER_WALK_SPEED));
+    }
+
+    this.player.weaponId = this.activeWeapon;
+    this.player.team = 'blue';
+    this.player.isPlayer = true;
+    this.scoped = this.isScopeRequested();
+  }
+
+  private movePlayerHorizontal(dx: number, dz: number): void {
+    if (Math.abs(dx) + Math.abs(dz) < 1e-7) return;
+    const world = this.world;
+    const tryMove = (nx: number, nz: number) => {
+      const resolved = world.collideMove(nx, nz, PLAYER_RADIUS);
+      const g = world.groundHeight(resolved.x, resolved.z);
+      return { x: resolved.x, z: resolved.z, blocked: g - this.player.y > STEP_UP + 0.001 };
+    };
+    let result = tryMove(this.player.x + dx, this.player.z + dz);
+    if (result.blocked) {
+      const onlyX = tryMove(this.player.x + dx, this.player.z + 0);
+      const onlyZ = tryMove(this.player.x + 0, this.player.z + dz);
+      const xMoved = Math.abs(onlyX.x - this.player.x) > 0.0005;
+      const zMoved = Math.abs(onlyZ.z - this.player.z) > 0.0005;
+      if (!onlyX.blocked && xMoved) result = onlyX;
+      else if (!onlyZ.blocked && zMoved) result = onlyZ;
+      else result = { x: this.player.x, z: this.player.z, blocked: true };
+    }
+    if (result.blocked) {
+      // Kill the component that tried to walk up a wall/ledge.
+      if (Math.abs(result.x - this.player.x) < 0.0005) this.velX = 0;
+      if (Math.abs(result.z - this.player.z) < 0.0005) this.velZ = 0;
+    }
+    this.player.x = result.x;
+    this.player.z = result.z;
+  }
+
+  private isScopeRequested(): boolean {
+    return this.player.alive && this.input.isMouseDown(2) && !this.reloading && !this.weaponSwitch;
+  }
+
+  private updateWeaponState(dt: number): void {
+    void dt;
+    const now = this.time;
+    const inp = this.input;
+    const wheel = inp.consumeWheel();
+    let requested: WeaponId | null = null;
+    if (!this.weaponSwitch) {
+      if (inp.wasPressed('Digit1')) requested = 'pistol';
+      else if (inp.wasPressed('Digit2')) requested = 'smg';
+      else if (inp.wasPressed('Digit3')) requested = 'sniper';
+      else if (wheel !== 0) {
+        const idx = WEAPON_ORDER.indexOf(this.activeWeapon);
+        const next = (idx + (wheel > 0 ? 1 : WEAPON_ORDER.length - 1)) % WEAPON_ORDER.length;
+        requested = WEAPON_ORDER[next];
+      }
+      if (requested && requested !== this.activeWeapon) this.startWeaponSwitch(requested);
+    }
+
+    if (this.weaponSwitch) {
+      const elapsed = now - this.weaponSwitch.start;
+      if (!this.weaponSwitch.swapped && elapsed >= SWITCH_HALF) {
+        this.activeWeapon = this.weaponSwitch.target;
+        this.weaponSwitch.swapped = true;
+        this.player.weaponId = this.activeWeapon;
+        this.viewModel.setActive(this.activeWeapon);
+        this.audio.weaponReady();
+      }
+      if (elapsed >= SWITCH_TIME) {
+        this.weaponSwitch = null;
+      }
+      this.switchLower = elapsed < SWITCH_HALF ? clamp(elapsed / SWITCH_HALF, 0, 1) : clamp(1 - (elapsed - SWITCH_HALF) / SWITCH_HALF, 0, 1);
+    } else {
+      this.switchLower = 0;
+    }
+
+    if (inp.wasPressed('KeyR') && !this.weaponSwitch) {
+      this.startReload();
+    }
+
+    if (this.reloading && now >= this.reloadEnd) {
+      this.mags[this.activeWeapon] = WEAPON_ORDER.includes(this.activeWeapon) ? WEAPONS[this.activeWeapon].magSize : this.mags[this.activeWeapon];
+      this.reloading = false;
+    }
+
+    this.scoped = this.isScopeRequested();
+  }
+
+  private startWeaponSwitch(target: WeaponId): void {
+    if (this.weaponSwitch) return;
+    this.reloading = false;
+    this.scoped = false;
+    this.bloom = 0;
+    this.weaponSwitch = { target, start: this.time, swapped: false };
+    this.switchLower = 0;
+    this.audio.switchWeapon();
+  }
+
+  private startReload(): void {
+    if (this.reloading || this.weaponSwitch || !this.player.alive) return;
+    const def = WEAPONS[this.activeWeapon];
+    if (this.mags[this.activeWeapon] >= def.magSize) return;
+    this.reloading = true;
+    this.reloadStart = this.time;
+    this.reloadEnd = this.time + def.reloadTime;
+    this.scoped = false;
+    this.audio.reload(def.id);
+  }
+
+  private updatePlayerCombat(): void {
+    const def = WEAPONS[this.activeWeapon];
+    const wantsFire = def.mode === 'auto' ? this.input.isMouseDown(0) : this.input.wasMousePressed(0);
+    if (!wantsFire) return;
+    if (this.weaponSwitch || this.reloading) return;
+    if (this.time < this.nextPlayerFireAt) return;
+    if (this.mags[this.activeWeapon] <= 0) {
+      this.handleEmptyMagazine();
+      return;
+    }
+    this.firePlayerWeapon();
+  }
+
+  /**
+   * When a magazine runs dry, cycle to the next weapon that still has rounds.
+   * If every magazine is empty, the current weapon starts reloading instead.
+   */
+  private handleEmptyMagazine(): void {
+    if (!this.player.alive || this.phase !== 'playing') return;
+    if (this.reloading || this.weaponSwitch) return;
+    const currentIndex = WEAPON_ORDER.indexOf(this.activeWeapon);
+    for (let offset = 1; offset < WEAPON_ORDER.length; offset++) {
+      const id = WEAPON_ORDER[(currentIndex + offset) % WEAPON_ORDER.length];
+      if (this.mags[id] > 0) {
+        this.startWeaponSwitch(id);
+        return;
+      }
+    }
+    this.startReload();
+  }
+
+  private currentSpreadRadians(): number {
+    const def = WEAPONS[this.activeWeapon];
+    if (this.scoped) {
+      const speed = Math.hypot(this.velX, this.velZ);
+      return (speed > 0.6 ? def.scopedMovingSpread : def.scopedSpread) + this.bloom;
+    }
+    let base: number;
+    if (!this.onGround) base = def.spreadJumping;
+    else if (Math.hypot(this.velX, this.velZ) > 0.5) base = def.spreadMoving * (this.sprintAmount > 0.5 ? 1.18 : 1);
+    else base = def.spreadStanding;
+    return base + this.bloom;
+  }
+
+  private spreadPx(): number {
+    const spread = this.currentSpreadRadians();
+    const def = WEAPONS[this.activeWeapon];
+    const halfFov = (this.camera.fov * Math.PI) / 360;
+    const height = this.renderer.domElement.clientHeight || 900;
+    const px = (Math.tan(spread) / Math.tan(halfFov)) * (height / 2) + def.crosshairMinPx;
+    return Math.max(def.crosshairMinPx, Math.min(80, px));
+  }
+
+  private firePlayerWeapon(): void {
+    const def = WEAPONS[this.activeWeapon];
+    const now = this.time;
+    const origin = this.camera.position.clone();
+    const baseDir = new THREE.Vector3();
+    this.camera.getWorldDirection(baseDir);
+    const spread = this.currentSpreadRadians();
+    const dir = spreadDirection(baseDir, spread);
+
+    this.mags[this.activeWeapon] -= 1;
+    this.shotsFired++;
+    this.nextPlayerFireAt = now + def.fireInterval;
+    this.bloom = Math.min(def.maxBloom, this.bloom + def.bloomPerShot);
+
+    const scopedRecoil = this.scoped ? 0.82 : 1;
+    this.recoilPitch += def.recoilPitch * scopedRecoil;
+    this.recoilYaw += (Math.random() * 2 - 1) * def.recoilYaw;
+    if (this.activeWeapon === 'sniper') {
+      // A bolt-action sniper gives a bigger visual shove.
+      this.recoilPitch += 0.012;
+    }
+
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    const muzzle = origin
+      .clone()
+      .addScaledVector(baseDir, 1.1)
+      .addScaledVector(right, 0.17)
+      .addScaledVector(up, -0.13);
+
+    const result = this.resolveBallistic(
+      this.player,
+      origin,
+      dir,
+      def.range,
+      def.damage,
+      def.headMult,
+      this.activeWeapon,
+    );
+
+    this.effects.spawnTracer(
+      muzzle,
+      result.endPoint,
+      this.activeWeapon === 'sniper' ? '#fff0c2' : '#ffe2a1',
+      this.activeWeapon === 'sniper' ? 0.016 : 0.011,
+      this.activeWeapon === 'sniper' ? 0.11 : 0.07,
+    );
+    this.viewModel.fire(this.activeWeapon, 1);
+    this.audio.shot(this.activeWeapon);
+    if (this.mags[this.activeWeapon] <= 0) {
+      this.handleEmptyMagazine();
+    }
+  }
+
+  private updateActiveCamera(dt: number): void {
+    const bobY = Math.sin(this.bobPhase * 2) * 0.022 * this.moveBob;
+    const bobRoll = Math.sin(this.bobPhase) * 0.0065 * this.moveBob;
+    const speed = Math.hypot(this.velX, this.velZ);
+    const strafe = this.velX * Math.cos(this.yaw) - this.velZ * Math.sin(this.yaw);
+    const strafeRoll = clamp(-strafe * 0.0028, -0.02, 0.02);
+    const baseFov = this.settings.fov + this.sprintAmount * 4;
+    // Iron-sight ADS keeps a constant 1.125x / 1.154x zoom relative to the chosen base FOV;
+    // the sniper scope stays at its fixed narrow FOV.
+    const targetFov = this.scoped
+      ? this.activeWeapon === 'sniper'
+        ? WEAPONS.sniper.scopeFov
+        : baseFov * (WEAPONS[this.activeWeapon].scopeFov / 90)
+      : baseFov;
+    this.camera.position.set(this.player.x, this.player.y + PLAYER_EYE_HEIGHT + bobY - this.landKick, this.player.z);
+    this.camera.rotation.set(
+      this.pitch + this.recoilPitch,
+      this.yaw + this.recoilYaw,
+      bobRoll + strafeRoll + this.landKick * 0.3,
+      'YXZ',
+    );
+    this.camera.fov = damp(this.camera.fov, targetFov, 14, dt);
+    this.camera.updateProjectionMatrix();
+    void speed;
+  }
+
+  private updateDeathCamera(dt: number): void {
+    this.deathT = Math.min(1, this.deathT + dt * 2.4);
+    const e = 1 - Math.pow(1 - this.deathT, 3);
+    this.camera.position.set(this.player.x, this.player.y + PLAYER_EYE_HEIGHT - 0.85 * e, this.player.z);
+    this.camera.rotation.set(this.pitch * (1 - 0.4 * e) + 0.06 * e, this.yaw, 0.3 * e, 'YXZ');
+    this.camera.fov = damp(this.camera.fov, this.settings.fov, 8, dt);
+    this.camera.updateProjectionMatrix();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Shooting resolution, damage, kills
+  // ---------------------------------------------------------------------------
+
+  fireBotShot(bot: Bot, target: Combatant): void {
+    if (this.phase !== 'playing' || !this.matchRunning) return;
+    if (!target.alive) return;
+    const eye = new THREE.Vector3(bot.x, bot.y + 1.56, bot.z);
+    const targetPoint = new THREE.Vector3(
+      target.x,
+      target.y + 1.1 + (Math.random() - 0.5) * 0.16,
+      target.z,
+    );
+    const baseDir = targetPoint.sub(eye).normalize();
+    // Bots are most dangerous inside their weapon's intended range. Outside it, their cone opens up.
+    const targetDistance = Math.hypot(target.x - bot.x, target.z - bot.z);
+    const distanceError =
+      bot.weaponId === 'sniper'
+        ? clamp(targetDistance / 40, 0.45, 0.95)
+        : clamp(targetDistance / bot.def.botRangeMax, 0.62, 1.9);
+    const spread = bot.def.botAimErrorDeg * DEG2RAD * this.difficultyDef.aimErrorMult * distanceError;
+    const dir = spreadDirection(baseDir, Math.max(0.002, spread));
+    const muzzle = bot.getMuzzlePosition();
+    const result = this.resolveBallistic(bot, eye, dir, bot.def.range, bot.def.damage, bot.def.headMult, bot.weaponId);
+    this.effects.spawnTracer(
+      muzzle,
+      result.endPoint,
+      bot.team === 'blue' ? '#bfe8ff' : '#ffbe7a',
+      bot.weaponId === 'sniper' ? 0.014 : 0.011,
+      0.075,
+    );
+    this.effects.spawnMuzzleFlash(muzzle, bot.weaponId === 'sniper' ? 0.58 : bot.weaponId === 'smg' ? 0.33 : 0.28);
+    this.audio.shot(bot.weaponId, { x: bot.x, y: bot.y + 1.1, z: bot.z });
+  }
+
+  private buildCharacterBox(actor: Combatant): CharacterBox {
+    return {
+      id: actor.id,
+      feetX: actor.x,
+      feetY: actor.y,
+      feetZ: actor.z,
+      headshotHeight: 0,
+      bodyHalfWidth: BOT_BODY_RADIUS,
+      bodyTop: BOT_BODY_UPPER,
+      bodyBottom: BOT_BODY_LOWER,
+      headRadius: BOT_HEAD_RADIUS,
+      headOffsetY: BOT_HEAD_CENTER_HEIGHT,
+    };
+  }
+
+  private resolveBallistic(
+    shooter: Combatant,
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    maxDistance: number,
+    baseDamage: number,
+    headMult: number,
+    weaponId: WeaponId,
+  ): ShotResult {
+    let nearestHit: { hit: ReturnType<typeof rayCharacter> & object; actor: Combatant } | null = null;
+    const combatants = this.getCombatants();
+    for (const actor of combatants) {
+      if (!actor.alive || actor.id === shooter.id || actor.team === shooter.team) continue;
+      if (actor.isPlayer && this.time < this.playerProtectionUntil) continue;
+      const hit = rayCharacter(origin, dir, this.buildCharacterBox(actor), maxDistance);
+      if (!hit) continue;
+      if (!nearestHit || hit.distance < nearestHit.hit.distance) {
+        nearestHit = { hit, actor };
+      }
+    }
+
+    const worldHit = this.world.raycast(origin, dir, maxDistance);
+    const characterIsFirst =
+      nearestHit !== null && (worldHit === null || nearestHit.hit.distance < worldHit.distance - 0.01);
+
+    if (characterIsFirst && nearestHit) {
+      const { actor, hit } = nearestHit;
+      const headshot = hit.headshot;
+      const damage = baseDamage * (headshot ? headMult : 1);
+      const lethal = actor.health - damage <= 0;
+      const gore = this.effects.gore;
+
+      this.effects.spawnBloodBurst(hit.point, dir, lethal, headshot, gore);
+      if (gore && !lethal && Math.random() < (headshot ? 0.45 : 0.18)) {
+        const sx = actor.x + (Math.random() - 0.5) * 0.9;
+        const sz = actor.z + (Math.random() - 0.5) * 0.9;
+        this.effects.spawnBloodPool(sx, this.world.groundHeight(sx, sz), sz, 0.45 + Math.random() * 0.45, true);
+      }
+
+      if (shooter.isPlayer) {
+        this.shotsHit++;
+        this.playerDamage += damage;
+      }
+
+      if (lethal) {
+        actor.health = 0;
+        if (actor.isPlayer) {
+          this.audio.playerHit(true);
+          this.store.emit({ type: 'player-hit', damage, health: 0, lethal: true });
+        }
+        this.registerKill(shooter, actor, weaponId, headshot, dir, hit.point);
+        return { hitCharacter: true, kill: true, headshot, endPoint: hit.point };
+      }
+
+      actor.health = Math.max(0, actor.health - damage);
+      if (actor.isPlayer) {
+        this.audio.playerHit(false);
+        this.store.emit({ type: 'player-hit', damage, health: actor.health, lethal: false });
+        this.recoilPitch += Math.min(0.035, 0.012 + damage * 0.0007);
+        this.recoilYaw += (Math.random() - 0.5) * 0.025;
+      }
+      if (shooter.isPlayer) {
+        this.audio.hitmarker(headshot ? 'headshot' : 'hit');
+        this.store.emit({ type: 'hitmarker', kill: false, headshot });
+      }
+      return { hitCharacter: true, kill: false, headshot, endPoint: hit.point };
+    }
+
+    if (worldHit) {
+      this.effects.spawnWorldImpact(worldHit.kind, worldHit.point, worldHit.normal, this.effects.gore);
+      return { hitCharacter: false, kill: false, headshot: false, endPoint: worldHit.point };
+    }
+
+    return {
+      hitCharacter: false,
+      kill: false,
+      headshot: false,
+      endPoint: origin.clone().addScaledVector(dir, maxDistance),
+    };
+  }
+
+  private registerKill(
+    killer: Combatant,
+    victim: Combatant,
+    weaponId: WeaponId,
+    headshot: boolean,
+    dir: THREE.Vector3,
+    hitPoint: THREE.Vector3,
+  ): void {
+    if (!this.matchRunning) return;
+    if (!killer || killer.team === victim.team) return;
+    void hitPoint;
+
+    this.score[killer.team] += 1;
+    this.bumpStat(killer.id, 'kills');
+    this.bumpStat(victim.id, 'deaths');
+    if (killer.isPlayer && headshot) this.playerHeadshotKills++;
+
+    this.feedId++;
+    const entry: FeedEntry = {
+      id: this.feedId,
+      killer: killer.name,
+      killerTeam: killer.team,
+      victim: victim.name,
+      victimTeam: victim.team,
+      weaponId,
+      headshot,
+      playerKill: killer.isPlayer,
+      playerDeath: victim.isPlayer,
+    };
+    this.feed.push(entry);
+    if (this.feed.length > 6) this.feed.shift();
+
+    if (!this.firstBlood) {
+      this.firstBlood = true;
+      this.store.emit({
+        type: 'banner',
+        text: 'FIRST BLOOD',
+        sub: `${killer.name} draws first blood`,
+        tone: killer.isPlayer ? 'info' : 'danger',
+        duration: 1700,
+      });
+    }
+
+    if (killer.isPlayer) {
+      const points = 100 + (headshot ? 50 : 0);
+      this.audio.hitmarker('kill');
+      this.store.emit({ type: 'hitmarker', kill: true, headshot });
+      this.store.emit({
+        type: 'kill-popup',
+        text: `${headshot ? 'HEADSHOT' : 'ELIMINATED'}  +${points}`,
+        headshot,
+        kill: true,
+      });
+    }
+
+    if (victim.isPlayer) {
+      this.player.alive = false;
+      this.player.health = 0;
+      this.playerRespawnAt = this.time + RESPAWN_TIME;
+      this.playerKillerName = killer.name;
+      this.playerKillerWeapon = weaponId;
+      this.playerKillerHeadshot = headshot;
+      this.reloading = false;
+      this.weaponSwitch = null;
+      this.switchLower = 0;
+      this.scoped = false;
+      this.deathT = 0;
+      this.velX = 0;
+      this.velZ = 0;
+      this.landKick = 0;
+      this.setScoped(false);
+      if (this.effects.gore) {
+        this.effects.spawnBloodPool(
+          this.player.x,
+          this.world.groundHeight(this.player.x, this.player.z),
+          this.player.z,
+          headshot ? 2.1 : 1.7,
+          true,
+        );
+      }
+    } else {
+      const bot = victim as Bot;
+      bot.die({ x: dir.x, z: dir.z });
+      if (this.effects.gore) {
+        this.effects.spawnBloodPool(
+          victim.x,
+          this.world.groundHeight(victim.x, victim.z),
+          victim.z,
+          (headshot ? 2.0 : 1.55) + Math.random() * 0.35,
+          true,
+        );
+      }
+    }
+
+    if (this.score.blue >= this.matchConfig.scoreLimit || this.score.red >= this.matchConfig.scoreLimit) {
+      this.endMatch('score');
+    }
+  }
+
+  private setScoped(value: boolean): void {
+    this.scoped = value;
+  }
+
+  private separateActors(): void {
+    const aliveBots = this.bots.filter((b) => b.alive);
+    const world = this.world;
+    // Bot-to-bot personal space.
+    for (let i = 0; i < aliveBots.length; i++) {
+      for (let j = i + 1; j < aliveBots.length; j++) {
+        const a = aliveBots[i];
+        const b = aliveBots[j];
+        let dx = b.x - a.x;
+        let dz = b.z - a.z;
+        let dist = Math.hypot(dx, dz);
+        if (dist >= 0.72) continue;
+        if (dist < 1e-4) {
+          dx = 1;
+          dz = 0;
+          dist = 1;
+        }
+        const push = (0.72 - dist) * 0.5;
+        const nx = (dx / dist) * push;
+        const nz = (dz / dist) * push;
+        const ra = world.collideMove(a.x - nx, a.z - nz, 0.38);
+        const rb = world.collideMove(b.x + nx, b.z + nz, 0.38);
+        if (Math.abs(world.groundHeight(ra.x, ra.z) - a.y) < 0.34) {
+          a.x = ra.x;
+          a.z = ra.z;
+          a.rig.root.position.set(a.x, a.y, a.z);
+        }
+        if (Math.abs(world.groundHeight(rb.x, rb.z) - b.y) < 0.34) {
+          b.x = rb.x;
+          b.z = rb.z;
+          b.rig.root.position.set(b.x, b.y, b.z);
+        }
+      }
+    }
+    // Don't let bodies stand inside the player.
+    if (this.player.alive) {
+      for (const bot of aliveBots) {
+        let dx = bot.x - this.player.x;
+        let dz = bot.z - this.player.z;
+        let dist = Math.hypot(dx, dz);
+        if (dist >= 0.68) continue;
+        if (dist < 1e-4) {
+          dx = 1;
+          dz = 0;
+          dist = 1;
+        }
+        const push = 0.7 - dist;
+        const nx = bot.x + (dx / dist) * push;
+        const nz = bot.z + (dz / dist) * push;
+        const r = world.collideMove(nx, nz, 0.38);
+        if (Math.abs(world.groundHeight(r.x, r.z) - bot.y) < 0.34) {
+          bot.x = r.x;
+          bot.z = r.z;
+          bot.rig.root.position.set(bot.x, bot.y, bot.z);
+        }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // UI snapshots
+  // ---------------------------------------------------------------------------
+
+  private publishIfDue(): void {
+    const now = performance.now();
+    if (now - this.lastPublish >= 48) {
+      this.publishNow();
+    }
+  }
+
+  private publishNow(): void {
+    this.lastPublish = performance.now();
+    const def = WEAPONS[this.activeWeapon];
+    const reloadProgress = this.reloading
+      ? clamp((this.time - this.reloadStart) / Math.max(0.001, this.reloadEnd - this.reloadStart), 0, 1)
+      : 0;
+    const snapshot: GameSnapshot = {
+      phase: this.phase,
+      pauseReason: this.pauseReason,
+      blueScore: this.score.blue,
+      redScore: this.score.red,
+      scoreLimit: this.matchConfig.scoreLimit,
+      timeLeft: this.timeLeft(),
+      countdown: this.countdownRemaining,
+      teamBlueSize: this.matchConfig.blueSize,
+      teamRedSize: this.matchConfig.redSize,
+      player: {
+        health: Math.max(0, Math.ceil(this.player.health)),
+        maxHealth: PLAYER_MAX_HEALTH,
+        alive: this.player.alive,
+        respawnIn: this.player.alive ? 0 : Math.max(0, this.playerRespawnAt - this.time),
+        killerName: this.playerKillerName,
+        killerWeapon: this.playerKillerWeapon,
+        killerHeadshot: this.playerKillerHeadshot,
+        weaponId: this.activeWeapon,
+        ammo: this.mags[this.activeWeapon],
+        magSize: def.magSize,
+        reloading: this.reloading,
+        reloadProgress,
+        scoped: this.scoped,
+        spreadPx: this.spreadPx(),
+        switching: this.weaponSwitch !== null,
+      },
+      weapons: buildWeaponSlots(this.mags, this.activeWeapon),
+      feed: this.feed.slice(),
+      scoreRows: this.buildScoreRows(),
+      result: this.matchResult,
+    };
+    this.store.setSnapshot(snapshot);
+  }
+
+  /** Optional hook for tests and debugging; returns a screenshot-safe state summary. */
+  getDebugState(): {
+    phase: GamePhase;
+    time: number;
+    blue: number;
+    red: number;
+    player: { x: number; y: number; z: number; health: number; alive: boolean; weapon: WeaponId };
+    bots: Array<{ id: string; name: string; team: Team; weapon: WeaponId; alive: boolean; x: number; z: number; health: number }>;
+  } {
+    return {
+      phase: this.phase,
+      time: this.time,
+      blue: this.score.blue,
+      red: this.score.red,
+      player: {
+        x: this.player.x,
+        y: this.player.y,
+        z: this.player.z,
+        health: this.player.health,
+        alive: this.player.alive,
+        weapon: this.activeWeapon,
+      },
+      bots: this.bots.map((b) => ({
+        id: b.id,
+        name: b.name,
+        team: b.team,
+        weapon: b.weaponId,
+        alive: b.alive,
+        x: b.x,
+        z: b.z,
+        health: b.health,
+      })),
+    };
+  }
+}

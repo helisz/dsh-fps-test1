@@ -1,0 +1,698 @@
+import * as THREE from 'three';
+import type { Game } from './Game';
+import {
+  BOT_EYE_HEIGHT,
+  BOT_LANE_X,
+  BOT_RADIUS,
+  BOT_WALK_SPEED,
+  RESPAWN_TIME,
+  WEAPONS,
+} from './config';
+import { angleDelta } from './physics';
+import type {
+  BotLane,
+  Combatant,
+  DifficultyDef,
+  NavPoint,
+  Team,
+  WeaponDef,
+  WeaponId,
+} from './types';
+import type { BotRig } from './characterModel';
+import { createBotRig } from './characterModel';
+
+type BotMode = 'advance' | 'investigate' | 'chase' | 'strafe' | 'hold';
+
+interface AdvanceGoal {
+  x: number;
+  z: number;
+}
+
+const BOT_THINK_MIN = 0.15;
+const BOT_THINK_MAX = 0.23;
+const LAST_SEEN_MEMORY = 2.7;
+
+export class Bot implements Combatant {
+  readonly game: Game;
+  readonly id: string;
+  readonly name: string;
+  readonly team: Team;
+  readonly isPlayer = false;
+  readonly weaponId: WeaponId;
+  readonly def: WeaponDef;
+  readonly lane: BotLane;
+  readonly rig: BotRig;
+
+  x: number;
+  y = 0;
+  z: number;
+  yaw: number;
+  health = 100;
+  alive = true;
+  respawnAt = 0;
+
+  // Weapon state.
+  mag: number;
+  reloading = false;
+  reloadUntil = 0;
+  private nextShotAt = 0;
+  private reactionUntil = 0;
+  private burstRemaining = 0;
+  private burstPauseUntil = 0;
+
+  // Target state.
+  private targetActor: Combatant | null = null;
+  targetId: string | null = null;
+  private targetVisible = false;
+  private lastSeenTime = -999;
+  private lastSeenX = 0;
+  private lastSeenZ = 0;
+  private nextThinkAt = 0;
+
+  // Navigation state.
+  private mode: BotMode = 'advance';
+  private path: NavPoint[] | null = null;
+  private pathIndex = 0;
+  private advanceGoal: AdvanceGoal | null = null;
+  private arrivedAtGoal = false;
+  private holdUntil = 0;
+  private nextPathRefreshAt = 0;
+  private strafeDir = 1;
+  private strafeUntil = 0;
+  private speedRatio = 0;
+  private stepDistance = 0;
+  private stuckTime = 0;
+  private scanSeed: number;
+
+  constructor(
+    game: Game,
+    id: string,
+    name: string,
+    team: Team,
+    weaponId: WeaponId,
+    lane: BotLane,
+    spawn: { x: number; z: number },
+    yaw: number,
+  ) {
+    this.game = game;
+    this.id = id;
+    this.name = name;
+    this.team = team;
+    this.weaponId = weaponId;
+    this.def = WEAPONS[weaponId];
+    this.lane = lane;
+    this.mag = this.def.magSize;
+    this.x = spawn.x;
+    this.z = spawn.z;
+    this.y = game.world.groundHeight(spawn.x, spawn.z);
+    this.yaw = yaw;
+    this.scanSeed = Math.random() * 10;
+    this.rig = createBotRig(team, weaponId);
+    this.rig.root.position.set(this.x, this.y, this.z);
+    this.rig.root.rotation.y = this.yaw;
+    game.world.scene.add(this.rig.root);
+    this.nextThinkAt = game.time + 0.05 + Math.random() * 0.12;
+  }
+
+  get difficultyDef(): DifficultyDef {
+    return this.game.difficultyDef;
+  }
+
+  get isSniper(): boolean {
+    return this.weaponId === 'sniper';
+  }
+
+  dispose(): void {
+    this.rig.root.parent?.remove(this.rig.root);
+    // Shared materials stay alive for the next match; per-rig geometries can be freed.
+    this.rig.root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+    });
+  }
+
+  /** Called by the game on respawn. */
+  respawn(spawn: { x: number; z: number }, yaw: number): void {
+    this.x = spawn.x;
+    this.z = spawn.z;
+    this.y = this.game.world.groundHeight(spawn.x, spawn.z);
+    this.yaw = yaw;
+    this.health = 100;
+    this.alive = true;
+    this.respawnAt = 0;
+    this.mag = this.def.magSize;
+    this.reloading = false;
+    this.reloadUntil = 0;
+    this.nextShotAt = this.game.time + 0.35;
+    this.reactionUntil = 0;
+    this.burstRemaining = 0;
+    this.burstPauseUntil = 0;
+    this.targetActor = null;
+    this.targetId = null;
+    this.targetVisible = false;
+    this.lastSeenTime = -999;
+    this.path = null;
+    this.pathIndex = 0;
+    this.advanceGoal = null;
+    this.arrivedAtGoal = false;
+    this.holdUntil = 0;
+    this.mode = 'advance';
+    this.nextThinkAt = this.game.time + 0.12 + Math.random() * 0.15;
+    this.stuckTime = 0;
+    this.speedRatio = 0;
+    this.nextPathRefreshAt = 0;
+    this.rig.reset();
+    this.rig.root.visible = true;
+    this.rig.root.position.set(this.x, this.y, this.z);
+    this.rig.root.rotation.y = this.yaw;
+  }
+
+  /** Called by the game once health reaches zero. */
+  die(fromDirection?: { x: number; z: number }): void {
+    this.alive = false;
+    this.respawnAt = this.game.time + RESPAWN_TIME;
+    this.targetVisible = false;
+    this.burstRemaining = 0;
+    let sign = Math.random() > 0.5 ? 1 : -1;
+    if (fromDirection) {
+      // Fall away from the shot using the local forward vector.
+      const fx = -Math.sin(this.yaw);
+      const fz = -Math.cos(this.yaw);
+      const dot = fx * fromDirection.x + fz * fromDirection.z;
+      sign = dot >= 0 ? -1 : 1;
+    }
+    this.rig.root.position.set(this.x, this.y, this.z);
+    this.rig.root.rotation.y = this.yaw;
+    this.rig.startDeath(sign);
+  }
+
+  get eyePosition(): THREE.Vector3 {
+    return new THREE.Vector3(this.x, this.y + BOT_EYE_HEIGHT, this.z);
+  }
+
+  getAimChest(): THREE.Vector3 {
+    return new THREE.Vector3(this.x, this.y + 1.06, this.z);
+  }
+
+  getHeadPosition(): THREE.Vector3 {
+    return new THREE.Vector3(this.x, this.y + 1.6, this.z);
+  }
+
+  getMuzzlePosition(): THREE.Vector3 {
+    const muzzle = this.rig.gun.userData.muzzle as THREE.Object3D | undefined;
+    const group = this.rig.root;
+    group.updateMatrixWorld(true);
+    if (muzzle) {
+      const v = new THREE.Vector3();
+      muzzle.getWorldPosition(v);
+      return v;
+    }
+    return new THREE.Vector3(this.x, this.y + 1.1, this.z);
+  }
+
+  private eyeVec(): THREE.Vector3 {
+    return new THREE.Vector3(this.x, this.y + BOT_EYE_HEIGHT, this.z);
+  }
+
+  private chestOf(target: Combatant): THREE.Vector3 {
+    return new THREE.Vector3(target.x, target.y + 1.12, target.z);
+  }
+
+  private canSee(target: Combatant): boolean {
+    if (!target.alive) return false;
+    // Give the human a beat to read the HUD before the bots start trading shots.
+    if (this.game.time < this.game.botAggroAt) return false;
+    const diff = this.difficultyDef;
+    const dx = target.x - this.x;
+    const dz = target.z - this.z;
+    const dist = Math.hypot(dx, dz);
+    const sight = Math.min(this.isSniper ? diff.sniperSightRange : diff.sightRange, this.def.range + 4);
+    if (dist > sight) return false;
+    if (dist < 0.65) return true;
+    const eye = this.eyeVec();
+    const chest = this.chestOf(target);
+    if (this.game.world.lineBlocked(eye, chest)) return false;
+    // Also allow spotting someone whose head is peeking over a low crate.
+    const head = new THREE.Vector3(target.x, target.y + 1.58, target.z);
+    return !this.game.world.lineBlocked(eye, head);
+  }
+
+  private chooseTarget(now: number): void {
+    const enemies = this.game.getCombatants().filter((c) => c.alive && c.team !== this.team);
+    const current = this.targetActor;
+    let chosen: Combatant | null = null;
+
+    if (current && current.alive) {
+      if (this.canSee(current)) {
+        chosen = current;
+      } else if (this.targetVisible) {
+        // The target just slipped behind cover: remember where it was.
+        this.lastSeenTime = now;
+        this.lastSeenX = current.x;
+        this.lastSeenZ = current.z;
+      }
+    }
+
+    if (!chosen) {
+      let bestVisible: Combatant | null = null;
+      let bestScore = Infinity;
+      for (const enemy of enemies) {
+        if (!this.canSee(enemy)) continue;
+        const d = Math.hypot(enemy.x - this.x, enemy.z - this.z);
+        if (d < bestScore) {
+          bestScore = d;
+          bestVisible = enemy;
+        }
+      }
+      if (bestVisible) {
+        chosen = bestVisible;
+      }
+    }
+
+    const previousId = this.targetId;
+    const wasVisible = this.targetVisible;
+
+    if (chosen) {
+      if (chosen.id !== previousId) {
+        this.targetId = chosen.id;
+        this.reactionUntil = now + (this.isSniper ? 0.1 : 0) + this.randomReaction();
+        this.burstRemaining = 0;
+        this.burstPauseUntil = now + 0.2;
+      } else if (!wasVisible) {
+        // Reacquired the same target after losing it: not a full new reaction.
+        this.reactionUntil = Math.max(this.reactionUntil, now + this.randomReaction() * 0.55);
+        this.burstRemaining = 0;
+      }
+      this.targetActor = chosen;
+      this.targetVisible = true;
+      this.lastSeenTime = now;
+      this.lastSeenX = chosen.x;
+      this.lastSeenZ = chosen.z;
+    } else {
+      this.targetActor = current && current.alive ? current : null;
+      this.targetVisible = false;
+      if (current && !current.alive) {
+        this.targetId = null;
+        this.targetActor = null;
+        this.lastSeenTime = -999;
+      }
+      if (current && now - this.lastSeenTime > LAST_SEEN_MEMORY) {
+        // Forgotten; free to pick someone else next think.
+        this.targetId = null;
+        this.targetActor = null;
+      }
+    }
+  }
+
+  private randomReaction(): number {
+    const diff = this.difficultyDef;
+    return diff.reactionMin + Math.random() * (diff.reactionMax - diff.reactionMin);
+  }
+
+  private pickAdvanceGoal(now: number): void {
+    const nav = this.game.world.nav;
+    const teamSign = this.team === 'blue' ? 1 : -1;
+    const [minX, maxX] = BOT_LANE_X[this.lane];
+    let z1: number;
+    let z2: number;
+    if (this.isSniper) {
+      // Snipers hold their own half and look for long lanes.
+      z1 = teamSign * 2.5;
+      z2 = teamSign * 16;
+    } else {
+      // Rifle bots push across the middle into enemy territory.
+      z1 = teamSign * -17;
+      z2 = teamSign * 0.5;
+    }
+    if (z1 > z2) [z1, z2] = [z2, z1];
+    const cur = this.advanceGoal;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const p = nav.randomPointInRect(minX, maxX, z1, z2);
+      if (!p) continue;
+      if (cur && Math.hypot(p.x - cur.x, p.z - cur.z) < 4) continue;
+      if (Math.hypot(p.x - this.x, p.z - this.z) < 2.5) continue;
+      this.advanceGoal = { x: p.x, z: p.z };
+      this.planPathTo(p.x, p.z, now);
+      return;
+    }
+    const fallback = nav.randomPointInRect(-27, 27, -17, 17);
+    if (fallback) {
+      this.advanceGoal = { x: fallback.x, z: fallback.z };
+      this.planPathTo(fallback.x, fallback.z, now);
+    } else {
+      this.advanceGoal = { x: this.x, z: this.z };
+      this.path = null;
+    }
+  }
+
+  private planPathTo(x: number, z: number, now: number): void {
+    this.path = this.game.world.nav.findPath(this.x, this.z, x, z);
+    this.pathIndex = 0;
+    this.nextPathRefreshAt = now + 0.65;
+    this.stuckTime = 0;
+  }
+
+  private startReload(now: number): void {
+    if (this.reloading) return;
+    this.reloading = true;
+    this.reloadUntil = now + this.def.reloadTime;
+    this.burstRemaining = 0;
+  }
+
+  private think(now: number): void {
+    this.chooseTarget(now);
+
+    if (!this.reloading && this.mag <= 0) {
+      this.startReload(now);
+    }
+
+    const target = this.targetActor;
+    if (this.targetVisible && target) {
+      const dist = Math.hypot(target.x - this.x, target.z - this.z);
+      const chaseThreshold = this.def.botRangeMax + (this.isSniper ? 6 : 2);
+      if (dist > chaseThreshold) {
+        this.mode = 'chase';
+        this.arrivedAtGoal = false;
+        this.advanceGoal = null;
+        if (!this.path || now >= this.nextPathRefreshAt) {
+          this.planPathTo(target.x, target.z, now);
+        }
+      } else if (this.isSniper) {
+        this.mode = 'hold';
+        this.path = null;
+        this.advanceGoal = null;
+      } else {
+        this.mode = 'strafe';
+        this.path = null;
+        this.advanceGoal = null;
+        if (now >= this.strafeUntil) {
+          this.strafeDir = Math.random() > 0.5 ? 1 : -1;
+          this.strafeUntil = now + 0.55 + Math.random() * 0.9;
+        }
+      }
+      return;
+    }
+
+    // No visible target.
+    this.burstRemaining = 0;
+    if (this.mode === 'strafe' || this.mode === 'hold' || this.mode === 'chase') {
+      this.mode = 'advance';
+      this.path = null;
+      this.advanceGoal = null;
+      this.arrivedAtGoal = false;
+    }
+
+    if (
+      this.targetId &&
+      this.lastSeenTime > now - LAST_SEEN_MEMORY &&
+      (Math.abs(this.lastSeenX - this.x) > 0.8 || Math.abs(this.lastSeenZ - this.z) > 0.8)
+    ) {
+      this.mode = 'investigate';
+      const movedGoal =
+        !this.advanceGoal ||
+        Math.hypot(this.advanceGoal.x - this.lastSeenX, this.advanceGoal.z - this.lastSeenZ) > 1.0;
+      this.arrivedAtGoal = false;
+      if (!this.path || movedGoal || now >= this.nextPathRefreshAt) {
+        this.advanceGoal = { x: this.lastSeenX, z: this.lastSeenZ };
+        this.planPathTo(this.lastSeenX, this.lastSeenZ, now);
+      }
+      return;
+    }
+
+    if (this.mode === 'investigate' && this.arrivedAtGoal) {
+      this.holdUntil = Math.min(this.holdUntil, now);
+    }
+
+    if (this.mode !== 'advance') {
+      this.mode = 'advance';
+      this.path = null;
+      this.advanceGoal = null;
+      this.arrivedAtGoal = false;
+    }
+
+    if (!this.advanceGoal || (this.arrivedAtGoal && now >= this.holdUntil)) {
+      this.arrivedAtGoal = false;
+      this.pickAdvanceGoal(now);
+    } else if (!this.path && !this.arrivedAtGoal) {
+      // Retry a failed plan.
+      this.planPathTo(this.advanceGoal.x, this.advanceGoal.z, now);
+    }
+  }
+
+  private faceYaw(targetYaw: number, dt: number, rate = 10.5): void {
+    const diff = angleDelta(this.yaw, targetYaw);
+    const maxStep = rate * dt;
+    this.yaw += Math.abs(diff) <= maxStep ? diff : Math.sign(diff) * maxStep;
+  }
+
+  private yawToFace(tx: number, tz: number): number {
+    return Math.atan2(-(tx - this.x), -(tz - this.z));
+  }
+
+  /** Move toward a destination cell while respecting cover and step limits. */
+  private moveToward(tx: number, tz: number, speed: number, dt: number): { moved: number; arrived: boolean } {
+    const dx = tx - this.x;
+    const dz = tz - this.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 1e-4) return { moved: 0, arrived: true };
+    const step = Math.min(dist, speed * dt);
+    const ux = dx / dist;
+    const uz = dz / dist;
+    const nx = this.x + ux * step;
+    const nz = this.z + uz * step;
+    const world = this.game.world;
+    const resolved = world.collideMove(nx, nz, BOT_RADIUS);
+    let targetX = resolved.x;
+    let targetZ = resolved.z;
+    let g = world.groundHeight(targetX, targetZ);
+    if (g - this.y > 0.36) {
+      // Can't climb here (for example a plateau edge). Try sliding on one axis.
+      const rx = world.collideMove(this.x + ux * step, this.z, BOT_RADIUS);
+      const rz = world.collideMove(this.x, this.z + uz * step, BOT_RADIUS);
+      const gx = world.groundHeight(rx.x, this.z);
+      const gz = world.groundHeight(this.x, rz.z);
+      if (gx - this.y <= 0.36 && Math.hypot(rx.x - this.x, 0) > 0.002) {
+        targetX = rx.x;
+        targetZ = this.z;
+      } else if (gz - this.y <= 0.36) {
+        targetX = this.x;
+        targetZ = rz.z;
+      } else {
+        return { moved: 0, arrived: false };
+      }
+      g = world.groundHeight(targetX, targetZ);
+      if (g - this.y > 0.36) return { moved: 0, arrived: false };
+    }
+    const moved = Math.hypot(targetX - this.x, targetZ - this.z);
+    this.x = targetX;
+    this.z = targetZ;
+    this.y = g;
+    return { moved, arrived: dist <= step + 0.001 };
+  }
+
+  private followPath(now: number, dt: number, speed: number): { moved: number; arrived: boolean } {
+    if (!this.path || this.pathIndex >= this.path.length) {
+      this.arrivedAtGoal = true;
+      if (this.mode === 'advance') {
+        this.holdUntil = Math.max(this.holdUntil, now + (this.isSniper ? 2.2 + Math.random() * 2.6 : 0.45 + Math.random() * 0.8));
+      }
+      return { moved: 0, arrived: true };
+    }
+    let totalMoved = 0;
+    let target = this.path[this.pathIndex];
+    let remainingStep = speed * dt;
+    let guard = 0;
+    while (guard++ < 3) {
+      const d = Math.hypot(target.x - this.x, target.z - this.z);
+      if (d < 0.28) {
+        this.pathIndex++;
+        if (this.pathIndex >= this.path.length) {
+          this.arrivedAtGoal = true;
+          if (this.mode === 'advance') {
+            this.holdUntil = Math.max(
+              this.holdUntil,
+              now + (this.isSniper ? 2.2 + Math.random() * 2.6 : 0.45 + Math.random() * 0.8),
+            );
+          }
+          return { moved: totalMoved, arrived: true };
+        }
+        target = this.path[this.pathIndex];
+        continue;
+      }
+      const res = this.moveToward(target.x, target.z, remainingStep / Math.max(dt, 1e-4), dt);
+      totalMoved += res.moved;
+      if (res.moved < 0.001) break;
+      if (res.arrived) {
+        this.pathIndex++;
+        if (this.pathIndex >= this.path.length) {
+          this.arrivedAtGoal = true;
+          if (this.mode === 'advance') {
+            this.holdUntil = Math.max(
+              this.holdUntil,
+              now + (this.isSniper ? 2.2 + Math.random() * 2.6 : 0.45 + Math.random() * 0.8),
+            );
+          }
+          return { moved: totalMoved, arrived: true };
+        }
+        target = this.path[this.pathIndex];
+      }
+      remainingStep = 0;
+      break;
+    }
+    return { moved: totalMoved, arrived: false };
+  }
+
+  private updateFiring(now: number): void {
+    const target = this.targetActor;
+    if (!this.targetVisible || !target || !target.alive) return;
+    if (this.reloading || this.mag <= 0) return;
+    if (now < this.reactionUntil) return;
+    if (this.mode === 'advance' || this.mode === 'investigate') return;
+
+    const facing = angleDelta(this.yaw, this.yawToFace(target.x, target.z));
+    if (Math.abs(facing) > (this.isSniper ? 0.06 : 0.16)) return;
+
+    const mode = this.def.mode;
+    if (mode === 'auto') {
+      if (this.burstRemaining <= 0) {
+        if (now < this.burstPauseUntil) return;
+        const diff = this.difficultyDef;
+        const len = this.def.botBurstMin + Math.random() * (this.def.botBurstMax - this.def.botBurstMin);
+        this.burstRemaining = Math.max(1, Math.round(len * diff.burstLenMult));
+      }
+      if (now < this.nextShotAt) return;
+      this.fireOne(now, target);
+      this.burstRemaining--;
+      const interval = this.def.fireInterval * this.def.botFireIntervalMult;
+      this.nextShotAt = now + interval;
+      if (this.burstRemaining <= 0) {
+        const diff = this.difficultyDef;
+        this.burstPauseUntil =
+          now + (this.def.botPauseMin + Math.random() * (this.def.botPauseMax - this.def.botPauseMin)) * diff.burstPauseMult;
+      }
+    } else {
+      if (now < this.nextShotAt) return;
+      this.fireOne(now, target);
+      const diff = this.difficultyDef;
+      const pause = (this.def.botPauseMin + Math.random() * (this.def.botPauseMax - this.def.botPauseMin)) * diff.burstPauseMult;
+      this.nextShotAt = now + Math.max(pause, this.def.fireInterval * this.def.botFireIntervalMult);
+    }
+  }
+
+  private fireOne(now: number, target: Combatant): void {
+    this.mag -= 1;
+    void now;
+    this.game.fireBotShot(this, target);
+    if (this.mag <= 0) {
+      // Reload on the next update, after this shot has resolved.
+      this.reloading = true;
+      this.reloadUntil = now + this.def.reloadTime;
+      this.burstRemaining = 0;
+    }
+  }
+
+  update(dt: number): void {
+    const now = this.game.time;
+    if (!this.alive) {
+      this.rig.updateDeath(dt);
+      this.speedRatio = 0;
+      return;
+    }
+
+    if (this.reloading && now >= this.reloadUntil) {
+      this.mag = this.def.magSize;
+      this.reloading = false;
+    }
+
+    if (now >= this.nextThinkAt) {
+      this.think(now);
+      this.nextThinkAt = now + BOT_THINK_MIN + Math.random() * (BOT_THINK_MAX - BOT_THINK_MIN);
+    }
+
+    let speed = BOT_WALK_SPEED * this.difficultyDef.moveSpeedMult;
+    if (this.reloading) speed *= 0.9;
+    if (this.isSniper) speed *= 0.9;
+    let desiredYaw: number | null = null;
+    let moved = 0;
+    const target = this.targetActor;
+
+    if (this.mode === 'strafe' && this.targetVisible && target) {
+      // Strafe perpendicular to the target and keep the gun pointed at it.
+      const dx = target.x - this.x;
+      const dz = target.z - this.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const ux = dx / len;
+      const uz = dz / len;
+      const px = -uz * this.strafeDir;
+      const pz = ux * this.strafeDir;
+      const strafeSpeed = speed * (this.weaponId === 'smg' ? 0.58 : 0.44);
+      const res = this.moveToward(this.x + px * 2.5, this.z + pz * 2.5, strafeSpeed, dt);
+      moved = res.moved;
+      desiredYaw = this.yawToFace(target.x, target.z);
+      if (res.moved < 0.002) {
+        this.strafeDir *= -1;
+        this.strafeUntil = now + 0.4;
+      }
+    } else if (this.mode === 'hold' || this.mode === 'strafe') {
+      desiredYaw = target ? this.yawToFace(target.x, target.z) : this.team === 'blue' ? 0 : Math.PI;
+    } else if (this.path && this.path.length > 0 && !this.arrivedAtGoal) {
+      const res = this.followPath(now, dt, speed);
+      moved = res.moved;
+      this.speedRatio = moved / Math.max(dt, 1e-4) / BOT_WALK_SPEED;
+      if (this.path && this.pathIndex < this.path.length) {
+        const nxt = this.path[this.pathIndex];
+        desiredYaw = this.yawToFace(nxt.x, nxt.z);
+      } else if (this.path && this.path.length > 0) {
+        const last = this.path[this.path.length - 1];
+        desiredYaw = this.yawToFace(last.x, last.z);
+      }
+      if (moved < 0.25 * speed * dt) {
+        this.stuckTime += dt;
+        if (this.stuckTime > 0.7) {
+          this.stuckTime = 0;
+          // Re-plan; if we're in a weird state, drop the goal.
+          if (this.advanceGoal) this.planPathTo(this.advanceGoal.x, this.advanceGoal.z, now);
+          else this.path = null;
+          if (Math.random() < 0.35) {
+            this.strafeDir *= -1;
+            const nudge = this.moveToward(this.x + this.strafeDir * 0.8, this.z, 1.5, dt);
+            moved = Math.max(moved, nudge.moved);
+          }
+        }
+      } else {
+        this.stuckTime = 0;
+      }
+    } else {
+      // Standing at a goal or scanning for targets.
+      this.speedRatio = 0;
+      if (target && this.targetVisible) {
+        desiredYaw = this.yawToFace(target.x, target.z);
+      } else if (this.mode === 'investigate' || this.mode === 'advance') {
+        const teamYaw = this.team === 'blue' ? 0 : Math.PI;
+        desiredYaw = teamYaw + Math.sin(now * 0.7 + this.scanSeed) * 0.5;
+      }
+    }
+
+    if (this.targetVisible && target && (this.mode === 'strafe' || this.mode === 'hold' || this.mode === 'chase')) {
+      desiredYaw = this.yawToFace(target.x, target.z);
+    }
+    if (desiredYaw !== null) {
+      this.faceYaw(desiredYaw, dt, this.isSniper ? 7.5 : 10.5);
+    }
+
+    this.updateFiring(now);
+
+    if (!this.targetVisible) {
+      this.burstRemaining = 0;
+    }
+
+    if (!(this.mode === 'strafe' && this.targetVisible && target)) {
+      this.speedRatio = moved > 0 ? Math.min(1, moved / Math.max(dt, 1e-4) / BOT_WALK_SPEED) : 0;
+    }
+
+    this.rig.root.position.set(this.x, this.y, this.z);
+    this.rig.root.rotation.y = this.yaw;
+    this.rig.update(dt, this.speedRatio);
+    this.stepDistance += moved;
+  }
+}

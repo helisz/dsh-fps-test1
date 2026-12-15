@@ -1,0 +1,217 @@
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { DEFAULT_PREFERENCES, GAME_SUBTITLE, GAME_TITLE, sanitizeConfig, sanitizePreferences, sanitizeSettings } from './game/config';
+import { Game } from './game/Game';
+import { GameStore } from './game/store';
+import type { AppPreferences, GameSettings, MatchConfig } from './game/types';
+import { Hud } from './ui/Hud';
+import { MainMenu } from './ui/MainMenu';
+import { PauseMenu } from './ui/PauseMenu';
+import { ResultsScreen } from './ui/ResultsScreen';
+import { TouchControls } from './ui/TouchControls';
+import { SnowflakeIcon } from './ui/icons';
+
+const STORAGE_KEY = 'frostbite:prefs:v1';
+
+function loadPreferences(): AppPreferences {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_PREFERENCES;
+    return sanitizePreferences(JSON.parse(raw));
+  } catch {
+    return DEFAULT_PREFERENCES;
+  }
+}
+
+function detectTouchMode(): boolean {
+  try {
+    const forced = new URLSearchParams(window.location.search).get('touch');
+    if (forced === '1') return true;
+    if (forced === '0') return false;
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    const noHover = window.matchMedia('(hover: none)').matches;
+    return coarse || (noHover && navigator.maxTouchPoints > 0);
+  } catch {
+    return false;
+  }
+}
+
+interface WebkitWindow {
+  __frostbite?: Game;
+  __frostbiteStore?: GameStore;
+}
+
+export default function App() {
+  const store = useMemo(() => new GameStore(), []);
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const gameRef = useRef<Game | null>(null);
+  const touchMode = useMemo(() => detectTouchMode(), []);
+
+  const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences());
+  const [ready, setReady] = useState(false);
+  const [fatal, setFatal] = useState<string | null>(null);
+
+  // Engine lives for the lifetime of the page; React only mounts/unmounts overlays.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let game: Game | null = null;
+    try {
+      game = new Game(canvas, store, preferences.settings);
+      game.setTouchMode(touchMode);
+      gameRef.current = game;
+      setReady(true);
+      if (import.meta.env.DEV) {
+        const w = window as unknown as WebkitWindow;
+        w.__frostbite = game;
+        w.__frostbiteStore = store;
+      }
+    } catch (error) {
+      console.error('FROSTBITE failed to start', error);
+      setFatal(
+        'The 3D renderer could not start. Use a recent Chrome or Edge browser with hardware acceleration enabled, then reload.',
+      );
+    }
+    return () => {
+      gameRef.current = null;
+      game?.dispose();
+    };
+    // preferences are intentionally read once; later changes are applied through setSettings.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store]);
+
+  // Persist setup + settings so the next visit remembers the squad and controls.
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+    } catch {
+      // Storage can be unavailable in private windows; the game still works.
+    }
+  }, [preferences]);
+
+  useEffect(() => {
+    gameRef.current?.setSettings(preferences.settings);
+  }, [preferences.settings]);
+
+  const updateConfig = useCallback((config: MatchConfig) => {
+    setPreferences((prev) => ({ ...prev, config: sanitizeConfig(config) }));
+  }, []);
+
+  const updateSettings = useCallback((settings: GameSettings) => {
+    setPreferences((prev) => ({ ...prev, settings: sanitizeSettings(settings) }));
+  }, []);
+
+  const handleDeploy = useCallback(() => {
+    gameRef.current?.startMatch(preferences.config);
+  }, [preferences.config]);
+
+  const handleResume = useCallback(() => {
+    gameRef.current?.requestResume();
+  }, []);
+
+  const handleRestart = useCallback(() => {
+    gameRef.current?.startMatch(preferences.config, 'restart');
+  }, [preferences.config]);
+
+  const handleQuit = useCallback(() => {
+    gameRef.current?.quitToMenu();
+  }, []);
+
+  const handlePlayAgain = useCallback(() => {
+    gameRef.current?.startMatch(preferences.config, 'again');
+  }, [preferences.config]);
+
+  const handleVirtualMove = useCallback((x: number, y: number, force: number) => {
+    gameRef.current?.input.setVirtualMove(x, y, force);
+  }, []);
+
+  const handleVirtualLook = useCallback((dx: number, dy: number) => {
+    gameRef.current?.input.addVirtualLook(dx, dy);
+  }, []);
+
+  const handleVirtualMouse = useCallback((button: number, down: boolean) => {
+    gameRef.current?.input.setVirtualMouse(button, down);
+  }, []);
+
+  const handleVirtualKey = useCallback((code: string) => {
+    gameRef.current?.input.pressVirtualKey(code);
+  }, []);
+
+  const handleTouchPause = useCallback(() => {
+    gameRef.current?.pause('Paused. Tap RESUME to jump back in.');
+  }, []);
+
+  const phase = snapshot.phase;
+  const gameVisible = ready && !fatal;
+
+  return (
+    <div className={`app app--${phase}${touchMode ? ' is-touch' : ''}`}>
+      <canvas ref={canvasRef} className="game-canvas" aria-label="FROSTBITE game world" />
+
+      {!fatal && (
+        <div className={`boot-curtain${ready ? ' is-hidden' : ''}`} aria-hidden={ready}>
+          <SnowflakeIcon size={46} className="boot-flake" />
+          <div className="boot-wordmark">{GAME_TITLE}</div>
+          <div className="boot-sub">{GAME_SUBTITLE}</div>
+          <div className="boot-line">Lacing up the ice...</div>
+        </div>
+      )}
+
+      {fatal && (
+        <div className="fatal-screen" role="alert">
+          <SnowflakeIcon size={40} />
+          <h1>Whiteout.</h1>
+          <p>{fatal}</p>
+        </div>
+      )}
+
+      {gameVisible && phase === 'menu' && (
+        <MainMenu
+          config={preferences.config}
+          settings={preferences.settings}
+          onConfigChange={updateConfig}
+          onSettingsChange={updateSettings}
+          onDeploy={handleDeploy}
+          touchMode={touchMode}
+        />
+      )}
+
+      {gameVisible && phase !== 'menu' && (
+        <Hud store={store} snapshot={snapshot} gore={preferences.settings.gore} touchMode={touchMode} />
+      )}
+
+      {gameVisible && phase === 'playing' && touchMode && snapshot.player.alive && (
+        <TouchControls
+          snapshot={snapshot}
+          onMove={handleVirtualMove}
+          onLook={handleVirtualLook}
+          onVirtualMouse={handleVirtualMouse}
+          onVirtualKey={handleVirtualKey}
+          onPause={handleTouchPause}
+        />
+      )}
+
+      {gameVisible && phase === 'paused' && (
+        <PauseMenu
+          snapshot={snapshot}
+          settings={preferences.settings}
+          touchMode={touchMode}
+          onSettingsChange={updateSettings}
+          onResume={handleResume}
+          onRestart={handleRestart}
+          onQuit={handleQuit}
+        />
+      )}
+
+      {gameVisible && phase === 'ended' && snapshot.result && (
+        <ResultsScreen result={snapshot.result} onPlayAgain={handlePlayAgain} onMenu={handleQuit} />
+      )}
+
+      <div className="rotate-device" role="status">
+        <SnowflakeIcon size={38} />
+        <strong>ROTATE YOUR DEVICE</strong>
+        <span>Frostbite is best played in landscape.</span>
+      </div>
+    </div>
+  );
+}

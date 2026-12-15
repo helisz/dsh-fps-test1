@@ -1,0 +1,121 @@
+import {
+  DEFAULT_MATCH_CONFIG,
+  DEFAULT_PRIMARY_WEAPON,
+  DEFAULT_SETTINGS,
+  PLAYER_MAX_HEALTH,
+  WEAPON_ORDER,
+  WEAPONS,
+} from './config';
+import type { GameEvent, GameSnapshot, WeaponSlotHud } from './types';
+
+export function buildWeaponSlots(mags: Record<string, number>, active: string): WeaponSlotHud[] {
+  return WEAPON_ORDER.map((id) => ({
+    id,
+    name: WEAPONS[id].name,
+    shortName: WEAPONS[id].shortName,
+    mag: mags[id] ?? WEAPONS[id].magSize,
+    active: id === active,
+  }));
+}
+
+export function createInitialSnapshot(): GameSnapshot {
+  return {
+    phase: 'menu',
+    pauseReason: '',
+    blueScore: 0,
+    redScore: 0,
+    scoreLimit: DEFAULT_MATCH_CONFIG.scoreLimit,
+    timeLeft: DEFAULT_MATCH_CONFIG.timeLimit,
+    countdown: 0,
+    teamBlueSize: DEFAULT_MATCH_CONFIG.blueSize,
+    teamRedSize: DEFAULT_MATCH_CONFIG.redSize,
+    player: {
+      health: PLAYER_MAX_HEALTH,
+      maxHealth: PLAYER_MAX_HEALTH,
+      alive: true,
+      respawnIn: 0,
+      killerName: '',
+      killerWeapon: null,
+      killerHeadshot: false,
+      weaponId: DEFAULT_PRIMARY_WEAPON,
+      ammo: WEAPONS[DEFAULT_PRIMARY_WEAPON].magSize,
+      magSize: WEAPONS[DEFAULT_PRIMARY_WEAPON].magSize,
+      reloading: false,
+      reloadProgress: 0,
+      scoped: false,
+      spreadPx: 8,
+      switching: false,
+    },
+    weapons: buildWeaponSlots(
+      { pistol: WEAPONS.pistol.magSize, smg: WEAPONS.smg.magSize, sniper: WEAPONS.sniper.magSize },
+      DEFAULT_PRIMARY_WEAPON,
+    ),
+    feed: [],
+    scoreRows: [],
+    result: null,
+  };
+}
+
+type SnapshotListener = () => void;
+type EventListener = (event: GameEvent) => void;
+
+export class GameStore {
+  private snapshot: GameSnapshot = createInitialSnapshot();
+  private snapshotListeners = new Set<SnapshotListener>();
+  private eventListeners = new Set<EventListener>();
+  private pendingEvents: GameEvent[] = [];
+
+  getSnapshot = (): GameSnapshot => this.snapshot;
+
+  subscribe = (listener: SnapshotListener): (() => void) => {
+    this.snapshotListeners.add(listener);
+    return () => {
+      this.snapshotListeners.delete(listener);
+    };
+  };
+
+  setSnapshot = (snapshot: GameSnapshot): void => {
+    this.snapshot = snapshot;
+    for (const listener of this.snapshotListeners) listener();
+  };
+
+  subscribeEvents = (listener: EventListener): (() => void) => {
+    this.eventListeners.add(listener);
+    // A match-start banner may fire before the HUD has mounted. Replay any buffered events.
+    if (this.pendingEvents.length > 0) {
+      const queued = this.pendingEvents;
+      this.pendingEvents = [];
+      for (const event of queued) listener(event);
+    }
+    return () => {
+      this.eventListeners.delete(listener);
+    };
+  };
+
+  emit = (event: GameEvent): void => {
+    if (this.eventListeners.size === 0) {
+      this.pendingEvents.push(event);
+      if (this.pendingEvents.length > 12) this.pendingEvents.shift();
+      return;
+    }
+    for (const listener of this.eventListeners) listener(event);
+  };
+
+  clearPendingEvents = (): void => {
+    this.pendingEvents = [];
+  };
+}
+
+export function snapshotSummary(snapshot: GameSnapshot): {
+  blue: number;
+  red: number;
+  bots: number;
+} {
+  return {
+    blue: snapshot.teamBlueSize,
+    red: snapshot.teamRedSize,
+    bots: snapshot.teamBlueSize - 1 + snapshot.teamRedSize,
+  };
+}
+
+export { DEFAULT_SETTINGS };

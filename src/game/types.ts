@@ -1,0 +1,218 @@
+export type Team = 'blue' | 'red';
+export type Difficulty = 'easy' | 'normal' | 'hard';
+export type WeaponId = 'pistol' | 'smg' | 'sniper';
+export type WeaponMode = 'semi' | 'auto' | 'bolt';
+export type GamePhase = 'menu' | 'playing' | 'paused' | 'ended';
+export type BotLane = 'west' | 'mid' | 'east';
+export type MatchOutcome = 'victory' | 'defeat' | 'draw';
+
+export interface GameSettings {
+  sensitivity: number;
+  fov: number;
+  volume: number;
+  gore: boolean;
+}
+
+export interface MatchConfig {
+  blueSize: number;
+  redSize: number;
+  difficulty: Difficulty;
+  scoreLimit: number;
+  timeLimit: number;
+}
+
+export interface AppPreferences {
+  settings: GameSettings;
+  config: MatchConfig;
+}
+
+export interface WeaponDef {
+  id: WeaponId;
+  name: string;
+  shortName: string;
+  blurb: string;
+  mode: WeaponMode;
+  damage: number;
+  headMult: number;
+  magSize: number;
+  fireInterval: number;
+  reloadTime: number;
+  range: number;
+  spreadStanding: number;
+  spreadMoving: number;
+  spreadJumping: number;
+  bloomPerShot: number;
+  maxBloom: number;
+  bloomRecovery: number;
+  scopedSpread: number;
+  scopedMovingSpread: number;
+  scopeFov: number;
+  scopeSens: number;
+  scopedMoveMult: number;
+  recoilPitch: number;
+  recoilYaw: number;
+  recoilRecovery: number;
+  /** Crosshair gap is derived from the current cone. */
+  crosshairMinPx: number;
+  botAimErrorDeg: number;
+  botRangeMin: number;
+  botRangeMax: number;
+  botBurstMin: number;
+  botBurstMax: number;
+  botPauseMin: number;
+  botPauseMax: number;
+  botFireIntervalMult: number;
+}
+
+export interface DifficultyDef {
+  id: Difficulty;
+  label: string;
+  blurb: string;
+  reactionMin: number;
+  reactionMax: number;
+  aimErrorMult: number;
+  sightRange: number;
+  sniperSightRange: number;
+  burstLenMult: number;
+  burstPauseMult: number;
+  moveSpeedMult: number;
+}
+
+export interface NavPoint {
+  x: number;
+  z: number;
+  y: number;
+}
+
+/** Runtime view of anything that can be shot and can be a bot's target. */
+export interface Combatant {
+  id: string;
+  name: string;
+  team: Team;
+  isPlayer: boolean;
+  alive: boolean;
+  health: number;
+  x: number;
+  y: number;
+  z: number;
+  weaponId: WeaponId | null;
+}
+
+export interface BoxDef {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface FeedEntry {
+  id: number;
+  killer: string;
+  killerTeam: Team;
+  victim: string;
+  victimTeam: Team;
+  weaponId: WeaponId;
+  headshot: boolean;
+  playerKill: boolean;
+  playerDeath: boolean;
+}
+
+export interface ScoreRow {
+  id: string;
+  name: string;
+  team: Team;
+  isPlayer: boolean;
+  kills: number;
+  deaths: number;
+  weaponId: WeaponId | null;
+  alive: boolean;
+}
+
+export interface PlayerSummary {
+  kills: number;
+  deaths: number;
+  headshots: number;
+  shotsFired: number;
+  shotsHit: number;
+  accuracy: number;
+  damage: number;
+  kd: number;
+}
+
+export interface MatchResult {
+  outcome: MatchOutcome;
+  blueScore: number;
+  redScore: number;
+  scoreLimit: number;
+  durationSeconds: number;
+  scoreboard: ScoreRow[];
+  player: PlayerSummary;
+  mvp: ScoreRow | null;
+  endReason: 'score' | 'time';
+}
+
+export interface PlayerHud {
+  health: number;
+  maxHealth: number;
+  alive: boolean;
+  respawnIn: number;
+  killerName: string;
+  killerWeapon: WeaponId | null;
+  killerHeadshot: boolean;
+  weaponId: WeaponId;
+  ammo: number;
+  magSize: number;
+  reloading: boolean;
+  reloadProgress: number;
+  scoped: boolean;
+  spreadPx: number;
+  switching: boolean;
+}
+
+export interface WeaponSlotHud {
+  id: WeaponId;
+  name: string;
+  shortName: string;
+  mag: number;
+  active: boolean;
+}
+
+export interface GameSnapshot {
+  phase: GamePhase;
+  pauseReason: string;
+  blueScore: number;
+  redScore: number;
+  scoreLimit: number;
+  timeLeft: number;
+  /** Seconds remaining in the pre-match countdown (0 during play). */
+  countdown: number;
+  teamBlueSize: number;
+  teamRedSize: number;
+  player: PlayerHud;
+  weapons: WeaponSlotHud[];
+  feed: FeedEntry[];
+  scoreRows: ScoreRow[];
+  result: MatchResult | null;
+}
+
+export type BannerTone = 'info' | 'danger' | 'win' | 'lose' | 'warn';
+
+export type GameEvent =
+  | { type: 'hitmarker'; kill: boolean; headshot: boolean }
+  | { type: 'player-hit'; damage: number; health: number; lethal: boolean }
+  | { type: 'banner'; text: string; sub?: string; tone: BannerTone; duration?: number }
+  | { type: 'kill-popup'; text: string; headshot: boolean; kill: boolean }
+  | { type: 'pointer-error'; message: string };
+
+export const PLAYER_ID = 'player';
+export const PLAYER_NAME = 'YOU';
+
+export function isWeaponId(value: unknown): value is WeaponId {
+  return value === 'pistol' || value === 'smg' || value === 'sniper';
+}
+
+export function isDifficulty(value: unknown): value is Difficulty {
+  return value === 'easy' || value === 'normal' || value === 'hard';
+}
