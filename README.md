@@ -169,14 +169,15 @@ docs/                        requirements, iterations and screenshots
   - **Mobile (844×390, DPR 2, touch):** auto touch detection; nipplejs joystick moves/sprints; right-side drag turns; hold FIRE spends ammo; hold AIM gives ADS with FOV 78 and no scope overlay; empty mag auto-switches to scope-capable sniper; hold SCOPE gives scope overlay; JUMP lifts the player; SWAP cycles to P-9; pause/resume without pointer lock; fullscreen toggles on/off and the button label updates; no console/page errors.
   - **Reload animations:** deterministic frame capture at 8 progress points for all three weapons confirms magazine-out, spare-magazine insertion, support-hand follow, slide / charging-handle / bolt rack and settle. `docs/screenshots/reload.png` shows the SMG mid-reload.
   - **Layout QA:** desktop 1440×900 and touch 844×390 screenshots regenerated for menu, settings, how-to-play, countdown, gameplay, ADS, reload, scope, mobile pause and mobile scope.
-- Visual QA at 1440×900 desktop and 844×390 mobile landscape; screenshot set in `docs/screenshots/`.
+  - **Deployed GitHub Pages smoke (production build):** title/assets load with zero console, page or network errors. Desktop at 1440×900, 1280×720 and 1920×1080; touch at 667×375 (iPhone SE landscape), 844×390 and 1024×768 (tablet). Production DOM checks confirm countdown, default SMG, FIRE ammo drain, SMG ADS without scope overlay, SWAP → Longshot scope, FOV 105 persisted across reload, SMG → Longshot auto-switch under sustained fire, pause/resume, fullscreen toggle (fs true/false + label), joystick movement (before/after frame diff), and no horizontal overflow. Touch layout audit: no overlap between health, ammo, scoreboard, action cluster, fullscreen (centered, 0 px offset) or joystick; the phone-SE deploy button stays on-screen. The small-screen pass moved the touch ammo readout below the health card and lowered the touch banner so it clears the scoreboard.
+- Visual QA at 1440×900, 1280×720, 1920×1080 desktop and 667×375, 844×390, 1024×768 touch; screenshot set in `docs/screenshots/`.
 - FPS in headless Chrome: about 60 fps for 5v5 and ~55 fps for 10v10 at 1440 × 900 (v1 baseline).
 
 ## Known limits / tuning notes
 
 - Single-player only. No online multiplayer, matchmaking, LAN, accounts or backend.
 - One map and three weapons; no bomb mode, economy/buy menu, grenades, melee, vehicles, killcam or spectator mode.
-- **Touch supports Chromium-based mobile browsers** (tested with headless Chrome mobile emulation at 844×390). Safari/Firefox are not part of the acceptance baseline. iOS Safari does not expose element fullscreen on iPhone, so the FULLSCREEN button hides itself there; rotate the device manually.
+- **Touch supports Chromium-based mobile browsers** (tested with headless Chrome mobile emulation at 667×375, 844×390 and 1024×768). Safari/Firefox are not part of the acceptance baseline. iOS Safari does not expose element fullscreen on iPhone, so the FULLSCREEN button hides itself there; rotate the device manually.
 - No gamepad support. Desktop is keyboard + mouse only.
 - Bot AI is a lightweight tactical layer, not a squad-command simulation: bots do not throw grenades or use voice, occasionally bunch up, and pathing is limited to the baked nav grid.
 - **Round length note**: with aggressive 5v5 bot squads, the default first-to-30 match often ends by kills in around a minute of bot fighting. Use the setup screen to raise the kill limit (45/60), lengthen the timer, lower difficulty or reduce team sizes if you prefer longer rounds.

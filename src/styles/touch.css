@@ -477,7 +477,7 @@
 }
 
 .app.is-touch .hud-weapon {
-  top: calc(60px + env(safe-area-inset-top, 0px));
+  top: calc(78px + env(safe-area-inset-top, 0px));
   right: auto;
   bottom: auto;
   left: calc(10px + env(safe-area-inset-left, 0px));
@@ -567,7 +567,7 @@
 }
 
 .app.is-touch .hud-banner {
-  top: calc(52px + env(safe-area-inset-top, 0px));
+  top: calc(74px + env(safe-area-inset-top, 0px));
   gap: 1px 7px;
   padding: 4px 18px 5px;
 }

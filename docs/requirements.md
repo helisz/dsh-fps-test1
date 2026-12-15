@@ -62,7 +62,7 @@ All three weapons are carried simultaneously; magazine limited, reserve ammo unl
 - **Pre-game setup:** squad sizes + presets (1v1/3v3/5v5/10v10), difficulty, kill limit (15/30/45/60), time limit (3/5/8/10 min).
 - **Settings (main menu + pause):** mouse sensitivity, **FOV 60–120° with 75/90/105/120 quick presets**, master volume, gore & blood toggle. All options — including squad setup and FOV — persist to `localStorage` under **`frostbite:prefs:v1`** and restore on reload.
 - **HUD:** health, ammo/reserve, weapon name, dynamic crosshair, hit marker, scope overlay, team scores, timer, kill feed, kill/headshot popups, banners, death overlay with respawn countdown, hold-Tab scoreboard, and a 3-2-1 countdown overlay. The bottom-right loadout UI has **no panel background**; content uses deep text shadows, a bright weapon silhouette and higher-contrast weapon slots.
-- **Touch HUD:** compact health/ammo at top-left, scores/time top center, pause top right, joystick bottom left, action cluster bottom right, FULLSCREEN centered at the bottom. Desktop weapon slots and kill feed are hidden; rotate prompt covers portrait orientation.
+- **Touch HUD:** compact health card at top-left with the no-background ammo readout beneath it (clear gap, no overlap), scores/time top center, pause top right, joystick bottom left, action cluster bottom right, FULLSCREEN centered at the bottom. Touch banners sit below the scoreboard. Desktop weapon slots and kill feed are hidden; rotate prompt covers portrait orientation.
 - **Pause:** resume (re-captures mouse on desktop; no pointer lock on touch), restart match, quit to menu, live settings.
 - **Results:** victory/defeat/draw, score, end reason, duration, personal stats (kills, deaths, K/D, accuracy, headshot kills, damage), MVP, grouped scoreboard, play again / main menu.
 - **Pointer-lock failures** degrade to a visible pause reason instead of crashing. Pausing also works via explicit Esc handling when the browser does not release capture. Right-click context menus are suppressed during play.
@@ -95,7 +95,7 @@ All three weapons are carried simultaneously; magazine limited, reserve ammo unl
 - Desktop Chrome/Edge baseline, WebGL 2, hardware acceleration; touch Chromium baseline in landscape.
 - Target 60 fps at 1080p class displays; render pixel ratio capped at 1.5.
 - Prefer static procedural assets; no heavy post-processing.
-- `npm run typecheck`, `npm test` and `npm run build` must pass. Browser QA with headless Chrome covers the flows listed in the iteration document, including mobile emulation, fullscreen, countdown, ADS, auto-switch, reload frames and FOV persistence.
+- `npm run typecheck`, `npm test` and `npm run build` must pass. Browser QA with headless Chrome covers the flows listed in the iteration document, including mobile emulation, fullscreen, countdown, ADS, auto-switch, reload frames and FOV persistence. The deployed Pages build is re-tested across desktop (1440×900, 1280×720, 1920×1080) and touch (667×375, 844×390, 1024×768) viewports.
 
 ## 9. Acceptance summary
 

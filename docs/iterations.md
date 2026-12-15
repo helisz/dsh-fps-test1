@@ -87,7 +87,14 @@ User feedback after v1.0 drove one combined iteration:
 - **3-second countdown:** `countdownRemaining` in `Game`; tick freezes the clock, player movement/combat and bots; camera look is allowed; HUD shows "SQUADS DEPLOY IN" + 3/2/1 with pulse animation and WebAudio beeps; countdown end emits FIGHT! and starts the match. Applied at every match start. Bot aggro grace moved to 1.25 s after FIGHT and player start shield to 1 s.
 - **Loadout HUD:** removed the bottom-right panel background/border/shadow/backdrop blur; increased text shadows, ammo size, weapon silhouette contrast and active slot styling. Touch uses a compact no-background version top-left.
 - **GitHub Pages:** relative Vite base (`./`), relative favicon path, `public/.nojekyll`, and `.github/workflows/deploy.yml` (Node 22, `npm ci`, build, configure/upload/deploy Pages). Target repo: `https://github.com/helisz/dsh-fps-test1.git`; live URL `https://helisz.github.io/dsh-fps-test1/`.
-- **Exit evidence:** countdown QA (movement/ammo unchanged during 3→2→1, bots static, timer 5:00; FIGHT! at 0; movement begins after GO); fullscreen QA; screenshot set regenerated; `npm test` 14/14; `npm run build` passes; GitHub Actions deployment run after push.
+- **Exit evidence:** countdown QA (movement/ammo unchanged during 3→2→1, bots static, timer 5:00; FIGHT! at 0; movement begins after GO); fullscreen QA; screenshot set regenerated; `npm test` 14/14; `npm run build` passes.
+
+### 6D — Deployed-site verification & responsive polish
+- Pushed commit `4d41ed6` to `main`; GitHub Actions run [49593832229](https://github.com/helisz/dsh-fps-test1/actions/runs/49593832229) completed successfully (build + deploy). Live site: https://helisz.github.io/dsh-fps-test1/.
+- Production smoke across desktop 1440×900 / 1280×720 / 1920×1080 and touch 667×375 / 844×390 / 1024×768: no console, page, HTTP or failed-request errors; no horizontal overflow.
+- Production DOM checks confirmed countdown, default SMG, hold-FIRE ammo drain, SMG ADS (`is-ads`, no scope overlay), SWAP → Longshot scope, FULLSCREEN toggle + label, pause/resume without pointer lock, SMG → Longshot auto-switch under fire, FOV 105 localStorage persistence after reload, and joystick movement via before/after frame diff.
+- Layout audit found and fixed two small-screen issues: the touch ammo readout overlapped the bottom of the health card, and the touch banner could clip the scoreboard during its entrance animation. Ammo readout moved to `top: 78px` and touch banner to `top: 74px`; overlap checks now pass at 667×375, 844×390 and 1024×768. Mobile docs screenshots regenerated.
+- **Exit evidence:** live site returns 200 with hashed assets and favicon loading; touch controls, fullscreen, ADS/scope, SWAP and pause/resume all function on the deployed production build; responsive overlap checks clean.
 
 ## Verification checklist (final v1.1)
 
@@ -111,7 +118,7 @@ User feedback after v1.0 drove one combined iteration:
 
 ## Known follow-ups / tuning backlog
 
-- Touch tested in headless Chromium mobile emulation (844×390) and desktop `?touch=1`; physical-device and iOS Safari testing still recommended. iPhone Safari hides the fullscreen button (no element fullscreen API).
+- Touch tested in headless Chromium mobile emulation at 667×375, 844×390 and 1024×768, plus desktop `?touch=1`; physical-device and iOS Safari testing still recommended. iPhone Safari hides the fullscreen button (no element fullscreen API).
 - Visible weapon silhouettes, iron-sight frames and animations are stylised low-poly approximations of CS2-style choreography rather than weapon-specific frame-accurate copies.
 - Fast 30-kill 5v5 rounds (roughly one minute of bot fighting). Lengthen with 45/60 kills, longer timer, lower difficulty or smaller squads; balance lives in `src/game/config.ts`.
 - Bot tactics are intentionally light: no grenades, no squad commander, occasional clumping at chokepoints.
