@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   DIFFICULTIES,
   GAME_SUBTITLE,
@@ -12,7 +12,7 @@ import type { Difficulty, GameSettings, MatchConfig } from '../game/types';
 import { HowToPlay } from './HowToPlay';
 import { SettingsFields } from './SettingsFields';
 import { useFullscreen } from './fullscreen';
-import { BotIcon, FlameIcon, FullscreenIcon, SnowflakeIcon, TargetIcon } from './icons';
+import { BotIcon, FullscreenIcon, SnowflakeIcon, TargetIcon } from './icons';
 
 interface MainMenuProps {
   config: MatchConfig;
@@ -23,13 +23,8 @@ interface MainMenuProps {
   touchMode: boolean;
 }
 
-type MenuTab = 'settings' | 'howto';
 type MenuView = 'home' | 'deploy';
-
-const TABS: Array<{ id: MenuTab; label: string }> = [
-  { id: 'settings', label: 'Settings' },
-  { id: 'howto', label: 'How to play' },
-];
+type MenuModal = 'settings' | 'howto' | null;
 
 const MAPS = [
   {
@@ -46,13 +41,22 @@ const DIFFICULTY_ORDER: Difficulty[] = ['easy', 'normal', 'hard'];
 
 export function MainMenu({ config, settings, onConfigChange, onSettingsChange, onDeploy, touchMode }: MainMenuProps) {
   const [view, setView] = useState<MenuView>('home');
-  const [tab, setTab] = useState<MenuTab>('settings');
+  const [modal, setModal] = useState<MenuModal>(null);
   const [selectedMap, setSelectedMap] = useState<string>(MAPS[0].id);
   const fullscreen = useFullscreen();
   const blueBots = config.blueSize - 1;
   const bots = blueBots + config.redSize;
   const difficulty = DIFFICULTIES[config.difficulty];
   const activeMap = MAPS.find((m) => m.id === selectedMap) ?? MAPS[0];
+
+  useEffect(() => {
+    if (!modal) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code === 'Escape') setModal(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modal]);
 
   const setConfig = (patch: Partial<MatchConfig>) => onConfigChange({ ...config, ...patch });
   const setTeam = (team: 'blue' | 'red', value: number) => {
@@ -62,17 +66,18 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
   };
   const deployLabel = `${config.blueSize}v${config.redSize}`;
 
-  const fullscreenButton = fullscreen.supported ? (
-    <button
-      type="button"
-      className={`menu-fullscreen${fullscreen.isFullscreen ? ' is-on' : ''}`}
-      aria-label={fullscreen.isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-      title={fullscreen.isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-      onClick={() => void fullscreen.toggle()}
-    >
-      <FullscreenIcon size={18} />
-    </button>
-  ) : null;
+  const fullscreenButton =
+    fullscreen.supported && !fullscreen.isFullscreen ? (
+      <button
+        type="button"
+        className="menu-fullscreen"
+        aria-label="Enter fullscreen"
+        onClick={() => void fullscreen.toggle()}
+      >
+        <FullscreenIcon size={15} />
+        <span>Fullscreen</span>
+      </button>
+    ) : null;
 
   if (view === 'deploy') {
     return (
@@ -135,7 +140,7 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
               <p className="deploy-hint">
                 {touchMode ? (
                   <>
-                    Left stick moves · drag right side or hold FIRE/AIM to look. Tap DEPLOY to start.
+                    Left stick moves · drag right side or hold AIM/FIRE to look. Tap DEPLOY to start.
                   </>
                 ) : (
                   <>
@@ -311,106 +316,85 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
   }
 
   return (
-    <div className="main-menu">
+    <div className="main-menu main-menu--title">
+      <div className="title-texture" aria-hidden="true" />
       {fullscreenButton}
-      <div className="menu-hero">
-        <div className="menu-topline">
-          <span className="eyebrow">
-            <SnowflakeIcon size={16} />
-            Bot-powered team deathmatch
-          </span>
-          <span className="menu-version">Local build 1.1</span>
-        </div>
 
-        <div className="menu-title-block">
-          <div className="title-row">
+      <div className="title-stage">
+        <span className="eyebrow">
+          <SnowflakeIcon size={16} />
+          Bot-powered team deathmatch
+        </span>
+
+        <div className="title-hero">
+          <div className="title-row title-row--centered">
             <h1 className="menu-title">{GAME_TITLE}</h1>
             <SnowflakeIcon className="title-snowflake" size={58} />
           </div>
-          <div className="menu-subtitle">{GAME_SUBTITLE}</div>
-          <p className="menu-tagline">Fast guns. Cold blood. One frozen arena.</p>
-          <div className="feature-chips">
-            <span>
-              <FlameIcon size={14} /> Three weapons
-            </span>
-            <span>
-              <TargetIcon size={14} /> One frozen arena
-            </span>
-            <span>
-              <BotIcon size={14} /> Bots with opinions
-            </span>
-          </div>
+          <div className="menu-subtitle menu-subtitle--centered">{GAME_SUBTITLE}</div>
+          <p className="menu-tagline menu-tagline--centered">Fast guns. Cold blood. One frozen arena.</p>
         </div>
 
-        <div className="deploy-block">
-          <button type="button" className="deploy-button" onClick={() => setView('deploy')}>
+        <div className="title-actions">
+          <button
+            type="button"
+            className="deploy-button title-start-btn"
+            onClick={() => {
+              setModal(null);
+              setView('deploy');
+            }}
+          >
             <span className="deploy-glow" aria-hidden="true" />
-            <span className="deploy-label">DEPLOY</span>
+            <span className="deploy-label">START</span>
             <span className="deploy-sub">
               {deployLabel} · {bots} {bots === 1 ? 'BOT' : 'BOTS'} · {difficulty.label.toUpperCase()}
             </span>
           </button>
-          <p className="deploy-hint">
-            {touchMode ? (
-              <>
-                Tap DEPLOY to pick a map and configure your match.
-              </>
-            ) : (
-              <>
-                Click DEPLOY to pick a map and configure your match.
-              </>
-            )}
-          </p>
-        </div>
 
-        <div className="menu-footnote">
-          <span>
-            <span className="dot dot--blue" /> Blue squad: you + {blueBots} {blueBots === 1 ? 'bot' : 'bots'}
-          </span>
-          <span>
-            <span className="dot dot--red" /> Red squad: {config.redSize} {config.redSize === 1 ? 'bot' : 'bots'}
-          </span>
+          <div className="title-secondary-row">
+            <button type="button" className="title-secondary-btn" onClick={() => setModal('settings')}>
+              Settings
+            </button>
+            <button type="button" className="title-secondary-btn" onClick={() => setModal('howto')}>
+              How to play
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="menu-panel-wrap">
-        <section className="menu-panel" aria-label="Game options">
-          <div className="panel-tabs" role="tablist" aria-label="Menu sections">
-            {TABS.map((t) => (
+      {modal && (
+        <div
+          className="menu-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={modal === 'settings' ? 'Settings' : 'How to play'}
+          onClick={() => setModal(null)}
+        >
+          <section className="menu-modal" onClick={(event) => event.stopPropagation()}>
+            <header className="menu-modal-head">
+              <div>
+                <span className="panel-kicker">{modal === 'settings' ? 'Tune it your way' : 'Field manual'}</span>
+                <h2>{modal === 'settings' ? 'Settings' : 'How to play'}</h2>
+              </div>
               <button
-                key={t.id}
                 type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                className={`panel-tab${tab === t.id ? ' is-active' : ''}`}
-                onClick={() => setTab(t.id)}
+                className="menu-modal-close"
+                aria-label="Close dialog"
+                onClick={() => setModal(null)}
               >
-                {t.label}
+                ×
               </button>
-            ))}
-          </div>
-
-          <div className="panel-body">
-            {tab === 'settings' && (
-              <div className="settings-tab" role="tabpanel">
-                <div className="panel-heading">
-                  <div>
-                    <span className="panel-kicker">Tune it your way</span>
-                    <h2>Settings</h2>
-                  </div>
-                </div>
+            </header>
+            <div className="menu-modal-body">
+              {modal === 'settings' ? (
                 <SettingsFields settings={settings} onChange={onSettingsChange} />
-              </div>
-            )}
-
-            {tab === 'howto' && (
-              <div className="howto-tab" role="tabpanel">
+              ) : (
                 <HowToPlay touchMode={touchMode} />
-              </div>
-            )}
-          </div>
-        </section>
-      </div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

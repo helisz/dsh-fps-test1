@@ -183,18 +183,18 @@ export function TouchControls({
         <span className="touch-pause-bar" />
       </button>
 
-      {fullscreenSupported && (
+      {fullscreenSupported && !isFullscreen && (
         <button
           type="button"
-          className={`touch-fullscreen${isFullscreen ? ' is-on' : ''}`}
-          aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-          title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+          className="touch-fullscreen"
+          aria-label="Enter fullscreen"
           onClick={(event) => {
             event.stopPropagation();
             void toggleFullscreen();
           }}
         >
-          <FullscreenIcon size={18} />
+          <FullscreenIcon size={14} />
+          <span>Fullscreen</span>
         </button>
       )}
 

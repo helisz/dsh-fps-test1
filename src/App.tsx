@@ -8,6 +8,7 @@ import { MainMenu } from './ui/MainMenu';
 import { PauseMenu } from './ui/PauseMenu';
 import { ResultsScreen } from './ui/ResultsScreen';
 import { TouchControls } from './ui/TouchControls';
+import { useFullscreen } from './ui/fullscreen';
 import { SnowflakeIcon } from './ui/icons';
 
 const STORAGE_KEY = 'frostbite:prefs:v1';
@@ -46,6 +47,7 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<Game | null>(null);
   const touchMode = useMemo(() => detectTouchMode(), []);
+  const fullscreen = useFullscreen();
 
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences());
   const [ready, setReady] = useState(false);
@@ -143,9 +145,10 @@ export default function App() {
 
   const phase = snapshot.phase;
   const gameVisible = ready && !fatal;
+  const showFullscreenBtn = fullscreen.supported && !fullscreen.isFullscreen;
 
   return (
-    <div className={`app app--${phase}${touchMode ? ' is-touch' : ''}`}>
+    <div className={`app app--${phase}${touchMode ? ' is-touch' : ''}${showFullscreenBtn ? ' has-fullscreen-btn' : ''}`}>
       <canvas ref={canvasRef} className="game-canvas" aria-label="FROSTBITE game world" />
 
       {!fatal && (
