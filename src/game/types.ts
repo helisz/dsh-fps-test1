@@ -191,8 +191,18 @@ export interface WeaponSlotHud {
   active: boolean;
 }
 
+export interface RadarBlip {
+  id: string;
+  team: Team;
+  isPlayer: boolean;
+  x: number;
+  z: number;
+  yaw: number;
+}
+
 export interface GameSnapshot {
   phase: GamePhase;
+  mapId: MapId;
   pauseReason: string;
   blueScore: number;
   redScore: number;
@@ -204,6 +214,7 @@ export interface GameSnapshot {
   teamRedSize: number;
   player: PlayerHud;
   weapons: WeaponSlotHud[];
+  radar: RadarBlip[];
   feed: FeedEntry[];
   scoreRows: ScoreRow[];
   result: MatchResult | null;

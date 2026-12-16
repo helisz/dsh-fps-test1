@@ -26,6 +26,7 @@ export function buildWeaponSlots(
 export function createInitialSnapshot(): GameSnapshot {
   return {
     phase: 'menu',
+    mapId: DEFAULT_MATCH_CONFIG.mapId,
     pauseReason: '',
     blueScore: 0,
     redScore: 0,
@@ -57,6 +58,7 @@ export function createInitialSnapshot(): GameSnapshot {
       { pistol: WEAPONS.pistol.reserveMags, smg: WEAPONS.smg.reserveMags, sniper: WEAPONS.sniper.reserveMags },
       DEFAULT_PRIMARY_WEAPON,
     ),
+    radar: [],
     feed: [],
     scoreRows: [],
     result: null,

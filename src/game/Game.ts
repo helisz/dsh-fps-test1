@@ -1645,8 +1645,31 @@ export class Game {
     const reloadProgress = this.reloading
       ? clamp((this.time - this.reloadStart) / Math.max(0.001, this.reloadEnd - this.reloadStart), 0, 1)
       : 0;
+    const radar = [];
+    if (this.player.alive) {
+      radar.push({
+        id: this.player.id,
+        team: 'blue' as const,
+        isPlayer: true,
+        x: this.player.x,
+        z: this.player.z,
+        yaw: this.yaw,
+      });
+    }
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+      radar.push({
+        id: bot.id,
+        team: bot.team,
+        isPlayer: false,
+        x: bot.x,
+        z: bot.z,
+        yaw: bot.yaw,
+      });
+    }
     const snapshot: GameSnapshot = {
       phase: this.phase,
+      mapId: this.world.mapId,
       pauseReason: this.pauseReason,
       blueScore: this.score.blue,
       redScore: this.score.red,
@@ -1674,6 +1697,7 @@ export class Game {
         switching: this.weaponSwitch !== null,
       },
       weapons: buildWeaponSlots(this.mags, this.reserveMags, this.activeWeapon),
+      radar,
       feed: this.feed.slice(),
       scoreRows: this.buildScoreRows(),
       result: this.matchResult,

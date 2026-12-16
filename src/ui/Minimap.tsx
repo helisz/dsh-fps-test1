@@ -1,0 +1,178 @@
+import {
+  ARENA_HALF_X,
+  ARENA_HALF_Z,
+  OBSTACLES,
+  PLATFORM_HALF,
+  RAMP_HALF_WIDTH,
+  RAMP_OUTER,
+} from '../game/world/mapData';
+import {
+  CASTLE_MAX_Z,
+  CASTLE_MIN_X,
+  CASTLE_RAMPS,
+  ITALIAN_HEALTH_PADS,
+  ITALIAN_SOLIDS,
+} from '../game/world/italianTownData';
+import type { MapId, RadarBlip } from '../game/types';
+
+interface MinimapProps {
+  mapId: MapId;
+  blips: RadarBlip[];
+}
+
+const RADAR_RADIUS = 24; // meters shown from player center to rim
+const RIM_CLAMP = 21.6;
+const RAD2DEG = 180 / Math.PI;
+
+export function Minimap({ mapId, blips }: MinimapProps) {
+  const player = blips.find((b) => b.isPlayer);
+  const cx = player?.x ?? 0;
+  const cz = player?.z ?? 0;
+
+  return (
+    <div className="hud-minimap" aria-label="Radar minimap">
+      <span className="minimap-north" aria-hidden="true">
+        N
+      </span>
+      <svg className="minimap-svg" viewBox={`${-RADAR_RADIUS} ${-RADAR_RADIUS} ${RADAR_RADIUS * 2} ${RADAR_RADIUS * 2}`}>
+        <defs>
+          <clipPath id="fb-radar-clip">
+            <circle cx={0} cy={0} r={RADAR_RADIUS - 0.5} />
+          </clipPath>
+        </defs>
+
+        {/* Subtle range rings & north-south/east-west crosshairs */}
+        <circle cx={0} cy={0} r={RADAR_RADIUS * 0.5} className="minimap-grid-ring" />
+        <line x1={-RADAR_RADIUS} y1={0} x2={RADAR_RADIUS} y2={0} className="minimap-grid-axis" />
+        <line x1={0} y1={-RADAR_RADIUS} x2={0} y2={RADAR_RADIUS} className="minimap-grid-axis" />
+
+        {/* Wireframe map geometry translated around player, fixed North-Up (-Z = up) */}
+        <g clipPath="url(#fb-radar-clip)">
+          <g transform={`translate(${-cx}, ${-cz})`}>
+            {/* Outer arena perimeter wireframe */}
+            <rect
+              x={-ARENA_HALF_X}
+              y={-ARENA_HALF_Z}
+              width={ARENA_HALF_X * 2}
+              height={ARENA_HALF_Z * 2}
+              className="minimap-bounds"
+            />
+
+            {mapId === 'italian-town' ? (
+              <>
+                {/* NE Castle elevated courtyard & 3 staircases */}
+                <rect
+                  x={CASTLE_MIN_X}
+                  y={-ARENA_HALF_Z}
+                  width={ARENA_HALF_X - CASTLE_MIN_X}
+                  height={CASTLE_MAX_Z - -ARENA_HALF_Z}
+                  className="minimap-zone"
+                />
+                {[CASTLE_RAMPS.main, CASTLE_RAMPS.north, CASTLE_RAMPS.east].map((r, idx) => (
+                  <rect
+                    key={idx}
+                    x={r.minX}
+                    y={r.minZ}
+                    width={r.maxX - r.minX}
+                    height={r.maxZ - r.minZ}
+                    className="minimap-ramp"
+                  />
+                ))}
+                {/* Central piazza circle */}
+                <circle cx={3} cy={0} r={5.4} className="minimap-zone" />
+                {/* Town buildings, canal, fountain, walls & cover */}
+                {ITALIAN_SOLIDS.map((s, idx) => (
+                  <rect
+                    key={idx}
+                    x={s.x - s.w / 2}
+                    y={s.z - s.d / 2}
+                    width={s.w}
+                    height={s.d}
+                    className={
+                      s.kind === 'canal'
+                        ? 'minimap-water'
+                        : s.kind === 'house' || s.kind === 'castle'
+                          ? 'minimap-building'
+                          : 'minimap-cover'
+                    }
+                  />
+                ))}
+                {/* Health pickup pad (+) */}
+                {ITALIAN_HEALTH_PADS.map((pad) => (
+                  <g key={pad.id} transform={`translate(${pad.x}, ${pad.z})`}>
+                    <line x1={-1.1} y1={0} x2={1.1} y2={0} className="minimap-medkit" />
+                    <line x1={0} y1={-1.1} x2={0} y2={1.1} className="minimap-medkit" />
+                  </g>
+                ))}
+              </>
+            ) : (
+              <>
+                {/* Ice Arena central plateau & north/south ramps */}
+                <rect
+                  x={-PLATFORM_HALF}
+                  y={-PLATFORM_HALF}
+                  width={PLATFORM_HALF * 2}
+                  height={PLATFORM_HALF * 2}
+                  className="minimap-zone"
+                />
+                <rect
+                  x={-RAMP_HALF_WIDTH}
+                  y={PLATFORM_HALF}
+                  width={RAMP_HALF_WIDTH * 2}
+                  height={RAMP_OUTER - PLATFORM_HALF}
+                  className="minimap-ramp"
+                />
+                <rect
+                  x={-RAMP_HALF_WIDTH}
+                  y={-RAMP_OUTER}
+                  width={RAMP_HALF_WIDTH * 2}
+                  height={RAMP_OUTER - PLATFORM_HALF}
+                  className="minimap-ramp"
+                />
+                {OBSTACLES.map((o, idx) => (
+                  <rect
+                    key={idx}
+                    x={o.x - o.w / 2}
+                    y={o.z - o.d / 2}
+                    width={o.w}
+                    height={o.d}
+                    className={o.kind === 'ice' || o.kind === 'pillar' ? 'minimap-building' : 'minimap-cover'}
+                  />
+                ))}
+              </>
+            )}
+          </g>
+
+          {/* Teammates and enemies (position + facing direction) */}
+          {blips.map((b) => {
+            if (b.isPlayer) return null;
+            const dx = b.x - cx;
+            const dz = b.z - cz;
+            const dist = Math.hypot(dx, dz);
+            const clamped = dist > RIM_CLAMP;
+            const px = clamped ? (dx / dist) * RIM_CLAMP : dx;
+            const pz = clamped ? (dz / dist) * RIM_CLAMP : dz;
+            const deg = -b.yaw * RAD2DEG;
+            return (
+              <g
+                key={b.id}
+                transform={`translate(${px}, ${pz}) rotate(${deg})`}
+                className={`minimap-blip minimap-blip--${b.team}${clamped ? ' is-edge' : ''}`}
+              >
+                <polygon points="0,-1.8 1.25,1.4 0,0.65 -1.25,1.4" />
+              </g>
+            );
+          })}
+
+          {/* Player FOV cone & directional arrow at center */}
+          {player && (
+            <g transform={`rotate(${-player.yaw * RAD2DEG})`} className="minimap-player">
+              <path d="M 0 0 L -5.5 -9.5 A 11 11 0 0 1 5.5 -9.5 Z" className="minimap-fov" />
+              <polygon points="0,-2.3 1.65,1.8 0,0.85 -1.65,1.8" className="minimap-player-arrow" />
+            </g>
+          )}
+        </g>
+      </svg>
+    </div>
+  );
+}

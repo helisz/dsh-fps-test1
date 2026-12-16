@@ -12,7 +12,7 @@ import {
   type HealthPadDef,
   type TownSolidDef,
 } from './italianTownData';
-import { ARENA_HALF_X, ARENA_HALF_Z, WALL_HEIGHT, WALL_THICKNESS } from './mapData';
+import { ARENA_HALF_X, ARENA_HALF_Z, WALL_THICKNESS } from './mapData';
 import type { SurfaceKind } from './World';
 
 export interface RaySolid {
@@ -344,20 +344,32 @@ export function buildItalianTown(
     mesh.receiveShadow = true;
     scene.add(mesh);
 
-    // Decorative stone step ribs along the ramp
+    // Decorative stone step ribs + low side balustrades so staircases are unmistakable
     const steps = 8;
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
       const rib = new THREE.Mesh(
         new THREE.BoxGeometry(axis === 'x+' ? 0.14 : width, 0.06, axis === 'x+' ? width : 0.14),
-        castleDarkMat,
+        piazzaMat,
       );
       if (axis === 'x+') {
-        rib.position.set(minX + run * t, ITALIAN_CASTLE_HEIGHT * t, cz);
+        rib.position.set(minX + run * t, ITALIAN_CASTLE_HEIGHT * t + 0.02, cz);
       } else {
-        rib.position.set(cx, ITALIAN_CASTLE_HEIGHT * t, maxZ - run * t);
+        rib.position.set(cx, ITALIAN_CASTLE_HEIGHT * t + 0.02, maxZ - run * t);
       }
       scene.add(rib);
+    }
+    for (const side of [-1, 1]) {
+      const curbGeo = makeRampGeo(0.24, run, ITALIAN_CASTLE_HEIGHT + 0.35);
+      const curb = new THREE.Mesh(curbGeo, castleDarkMat);
+      if (axis === 'x+') {
+        curb.position.set(cx, (ITALIAN_CASTLE_HEIGHT + 0.35) / 2, cz + side * (width / 2 - 0.12));
+        curb.rotation.y = -Math.PI / 2;
+      } else {
+        curb.position.set(cx + side * (width / 2 - 0.12), (ITALIAN_CASTLE_HEIGHT + 0.35) / 2, cz);
+      }
+      curb.castShadow = true;
+      scene.add(curb);
     }
   };
 
@@ -365,15 +377,29 @@ export function buildItalianTown(
   addCastleRamp(CASTLE_RAMPS.north.minX, CASTLE_RAMPS.north.maxX, CASTLE_RAMPS.north.minZ, CASTLE_RAMPS.north.maxZ, 'x+');
   addCastleRamp(CASTLE_RAMPS.east.minX, CASTLE_RAMPS.east.maxX, CASTLE_RAMPS.east.minZ, CASTLE_RAMPS.east.maxZ, 'z-');
 
+  // Subtle bright stone walkway strips highlighting the main walkable lanes
+  const walkwayMat = track(toonMaterial('#ebe0cc'));
+  const addWalkway = (x: number, z: number, w: number, d: number) => {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(w, d), walkwayMat);
+    strip.rotation.x = -Math.PI / 2;
+    strip.position.set(x, 0.012, z);
+    strip.receiveShadow = true;
+    scene.add(strip);
+  };
+  addWalkway(-22.2, 2.0, 3.6, 22.0); // Port Passage
+  addWalkway(-16.0, 15.2, 16.0, 4.2); // SW Harbor Quay
+  addWalkway(-1.0, 17.2, 24.0, 3.0); // South Waterfront
+  addWalkway(18.0, 4.5, 4.4, 15.0); // East Alley
+
   // ---------------------------------------------------------------------------
   // 4. Three decorative stone bridges over the canal
   // ---------------------------------------------------------------------------
   const addBridge = (x: number, z: number, w: number, d: number, railsAlong: 'x' | 'z') => {
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), piazzaMat);
-    deck.position.set(x, 0.03, z);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), walkwayMat);
+    deck.position.set(x, 0.04, z);
     deck.receiveShadow = true;
     scene.add(deck);
-    const railH = 0.42;
+    const railH = 0.48;
     if (railsAlong === 'x') {
       for (const s of [-1, 1]) {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(w, railH, 0.24), castleStoneMat);
@@ -397,6 +423,7 @@ export function buildItalianTown(
 
   // ---------------------------------------------------------------------------
   // 5. Solids (houses, castle walls, ruins, fountain, canal, crates, barrels)
+  //    Every raySolid strictly matches visible geometry so bullets never hit air.
   // ---------------------------------------------------------------------------
   let fountainWater: THREE.Mesh | null = null;
 
@@ -404,15 +431,9 @@ export function buildItalianTown(
     const baseY = def.baseY ?? 0;
     const box = makeBox(def.x, baseY, def.z, def.w, def.h, def.d);
     interiorBoxes.push(box);
-    const surfaceKind: SurfaceKind =
-      def.kind === 'crate' || def.kind === 'barrel' || def.kind === 'barricade'
-        ? 'crate'
-        : def.kind === 'fountain' || def.kind === 'canal'
-          ? 'ice'
-          : 'wall';
-    raySolids.push({ box, kind: surfaceKind });
 
     if (def.kind === 'house') {
+      raySolids.push({ box, kind: 'wall' });
       const v = (def.variant ?? 0) % wallMats.length;
       const body = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), wallMats[v]);
       body.position.set(def.x, baseY + def.h / 2, def.z);
@@ -506,6 +527,7 @@ export function buildItalianTown(
     }
 
     if (def.kind === 'castle') {
+      raySolids.push({ box, kind: 'wall' });
       const wall = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), castleStoneMat);
       wall.position.set(def.x, baseY + def.h / 2, def.z);
       wall.castShadow = true;
@@ -529,6 +551,7 @@ export function buildItalianTown(
     }
 
     if (def.kind === 'ruin') {
+      raySolids.push({ box, kind: 'wall' });
       const wall = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), ruinStoneMat);
       wall.position.set(def.x, baseY + def.h / 2, def.z);
       wall.castShadow = true;
@@ -541,6 +564,10 @@ export function buildItalianTown(
     }
 
     if (def.kind === 'fountain') {
+      // Match raySolids strictly to visible basin (h = 0.85) + narrow center pillar so shots pass over the water.
+      raySolids.push({ box: makeBox(def.x, 0, def.z, 2.9, 0.85, 2.9), kind: 'wall' });
+      raySolids.push({ box: makeBox(def.x, 0.85, def.z, 0.72, 1.15, 0.72), kind: 'wall' });
+
       const basin = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.9, 0.85, 8), castleStoneMat);
       basin.position.set(def.x, 0.425, def.z);
       basin.castShadow = true;
@@ -569,27 +596,31 @@ export function buildItalianTown(
     }
 
     if (def.kind === 'canal') {
-      // Turquoise canal water inset below low stone canal curbs
-      const water = new THREE.Mesh(new THREE.BoxGeometry(def.w - 0.35, 0.15, def.d - 0.35), waterMat);
-      water.position.set(def.x, 0.06, def.z);
+      // Canal water blocks walking (interiorBoxes), but ONLY the low visible stone curbs block bullets!
+      const water = new THREE.Mesh(new THREE.BoxGeometry(def.w - 0.3, 0.12, def.d - 0.3), waterMat);
+      water.position.set(def.x, 0.04, def.z);
       scene.add(water);
-      // Stone curb walls around the canal edges
-      const curbH = 0.55;
+      const curbH = 0.5;
       for (const s of [-1, 1]) {
+        const cz = def.z + s * (def.d / 2 - 0.14);
         const curbX = new THREE.Mesh(new THREE.BoxGeometry(def.w, curbH, 0.28), castleStoneMat);
-        curbX.position.set(def.x, curbH / 2, def.z + s * (def.d / 2 - 0.14));
+        curbX.position.set(def.x, curbH / 2, cz);
         curbX.castShadow = true;
         scene.add(curbX);
+        raySolids.push({ box: makeBox(def.x, 0, cz, def.w, curbH, 0.28), kind: 'wall' });
+
+        const cx = def.x + s * (def.w / 2 - 0.14);
         const curbZ = new THREE.Mesh(new THREE.BoxGeometry(0.28, curbH, def.d), castleStoneMat);
-        curbZ.position.set(def.x + s * (def.w / 2 - 0.14), curbH / 2, def.z);
+        curbZ.position.set(cx, curbH / 2, def.z);
         curbZ.castShadow = true;
         scene.add(curbZ);
+        raySolids.push({ box: makeBox(cx, 0, def.z, 0.28, curbH, def.d), kind: 'wall' });
       }
       return;
     }
 
     if (def.kind === 'barrel') {
-      // Cluster of strapped Mediterranean wine barrels
+      // Tight per-barrel bullet colliders so shots between barrels aren't blocked by empty air.
       const offsets = [
         [-def.w * 0.22, -def.d * 0.18],
         [def.w * 0.22, def.d * 0.16],
@@ -597,14 +628,17 @@ export function buildItalianTown(
       ];
       for (const [ox, oz] of offsets) {
         const r = 0.36;
+        const bx = def.x + ox;
+        const bz = def.z + oz;
         const barrel = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.88, r * 0.88, def.h, 10), woodMat);
-        barrel.position.set(def.x + ox, baseY + def.h / 2, def.z + oz);
+        barrel.position.set(bx, baseY + def.h / 2, bz);
         barrel.castShadow = true;
         barrel.receiveShadow = true;
         scene.add(barrel);
+        raySolids.push({ box: makeBox(bx, baseY, bz, r * 1.65, def.h, r * 1.65), kind: 'crate' });
         for (const bandY of [0.28, def.h - 0.28]) {
           const band = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.91, r * 0.91, 0.08, 10), metalMat);
-          band.position.set(def.x + ox, baseY + bandY, def.z + oz);
+          band.position.set(bx, baseY + bandY, bz);
           scene.add(band);
         }
       }
@@ -612,29 +646,23 @@ export function buildItalianTown(
     }
 
     if (def.kind === 'barricade') {
-      // Physical road-end wooden/iron barricade
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(def.w, 0.35, def.d * 0.35), woodMat);
-      plank.position.set(def.x, baseY + 1.15, def.z);
-      plank.castShadow = true;
-      scene.add(plank);
-      const plankLow = new THREE.Mesh(new THREE.BoxGeometry(def.w, 0.3, def.d * 0.35), woodDarkMat);
-      plankLow.position.set(def.x, baseY + 0.55, def.z);
-      plankLow.castShadow = true;
-      scene.add(plankLow);
-      for (const s of [-0.38, 0.38]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, def.h, 0.24), metalMat);
-        post.position.set(
-          def.x + (def.w >= def.d ? s * def.w : 0),
-          baseY + def.h / 2,
-          def.z + (def.w >= def.d ? 0 : s * def.d),
-        );
-        post.castShadow = true;
-        scene.add(post);
-      }
+      // Solid visual stone-and-crate roadblock matching its exact collision footprint (no hollow gaps).
+      raySolids.push({ box, kind: 'crate' });
+      const block = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h * 0.65, def.d), castleDarkMat);
+      block.position.set(def.x, baseY + def.h * 0.325, def.z);
+      block.castShadow = true;
+      block.receiveShadow = true;
+      scene.add(block);
+      const topCrates = new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.96, def.h * 0.35, def.d * 0.92), crateMat);
+      topCrates.position.set(def.x, baseY + def.h * 0.825, def.z);
+      topCrates.castShadow = true;
+      topCrates.receiveShadow = true;
+      scene.add(topCrates);
       return;
     }
 
     // Default: wooden supply crate
+    raySolids.push({ box, kind: 'crate' });
     const crate = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), crateMat);
     crate.position.set(def.x, baseY + def.h / 2, def.z);
     crate.castShadow = true;
@@ -647,21 +675,41 @@ export function buildItalianTown(
   }
 
   // ---------------------------------------------------------------------------
-  // 6. Perimeter walls, watchtowers, harbor docks, boats, & Mediterranean trees
+  // 6. Full-length perimeter walls (ZERO visual gaps, raycast matches visible height)
   // ---------------------------------------------------------------------------
-  // North & East castle/fortress outer walls
-  const addPerimeterWall = (x: number, z: number, w: number, d: number, h: number) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), castleStoneMat);
+  const t = WALL_THICKNESS;
+  const fullW = ARENA_HALF_X * 2 + t * 2;
+  const fullD = ARENA_HALF_Z * 2 + t * 2;
+
+  const addPerimeterBarrier = (x: number, z: number, w: number, d: number, h: number, mat: THREE.Material) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(x, h / 2, z);
     m.castShadow = true;
     m.receiveShadow = true;
     scene.add(m);
+    raySolids.push({ box: makeBox(x, 0, z, w, h, d), kind: 'wall' });
   };
-  addPerimeterWall(0, -ARENA_HALF_Z - WALL_THICKNESS / 2, ARENA_HALF_X * 2 + 4, WALL_THICKNESS, 5.2);
-  addPerimeterWall(ARENA_HALF_X + WALL_THICKNESS / 2, 0, WALL_THICKNESS, ARENA_HALF_Z * 2 + 4, 5.2);
-  // Low stone seawall along SW harbor & South waterfront
-  addPerimeterWall(-ARENA_HALF_X - WALL_THICKNESS / 2, -4, WALL_THICKNESS, 32, 2.2);
-  addPerimeterWall(4, ARENA_HALF_Z + WALL_THICKNESS / 2, 54, WALL_THICKNESS, 1.8);
+
+  // North & East tall fortress walls
+  addPerimeterBarrier(0, -ARENA_HALF_Z - t / 2, fullW, t, 5.2, castleStoneMat);
+  addPerimeterBarrier(ARENA_HALF_X + t / 2, 0, t, fullD, 5.2, castleStoneMat);
+  // West & South continuous stone harbor seawalls (100% coverage, no invisible boundary gaps)
+  addPerimeterBarrier(-ARENA_HALF_X - t / 2, 0, t, fullD, 1.75, castleStoneMat);
+  addPerimeterBarrier(0, ARENA_HALF_Z + t / 2, fullW, t, 1.75, castleStoneMat);
+
+  // Harbor stone bollards & wooden dock posts along West & South seawalls for visual polish
+  for (let z = -16; z <= 18; z += 5.5) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.2, 0.65), castleDarkMat);
+    post.position.set(-ARENA_HALF_X - t * 0.25, 1.1, z);
+    post.castShadow = true;
+    scene.add(post);
+  }
+  for (let x = -26; x <= 26; x += 6.5) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.2, 0.65), castleDarkMat);
+    post.position.set(x, 1.1, ARENA_HALF_Z + t * 0.25);
+    post.castShadow = true;
+    scene.add(post);
+  }
 
   // Round castle watchtowers on NE corners
   const towerCoords: Array<[number, number]> = [
@@ -794,21 +842,6 @@ export function buildItalianTown(
     scene.add(floatingGroup);
 
     healthPads.push({ def, floatingGroup, ringMesh, cooldownUntil: 0 });
-  }
-
-  // ---------------------------------------------------------------------------
-  // 8. Outer perimeter raycast colliders
-  // ---------------------------------------------------------------------------
-  const h = WALL_HEIGHT;
-  const t = WALL_THICKNESS;
-  const wallBoxes = [
-    makeBox(0, 0, -ARENA_HALF_Z - t / 2, ARENA_HALF_X * 2 + t * 2, h, t),
-    makeBox(0, 0, ARENA_HALF_Z + t / 2, ARENA_HALF_X * 2 + t * 2, h, t),
-    makeBox(-ARENA_HALF_X - t / 2, 0, 0, t, h, ARENA_HALF_Z * 2 + t * 2),
-    makeBox(ARENA_HALF_X + t / 2, 0, 0, t, h, ARENA_HALF_Z * 2 + t * 2),
-  ];
-  for (const wb of wallBoxes) {
-    raySolids.push({ box: wb, kind: 'wall' });
   }
 
   return { healthPads, fountainWater };

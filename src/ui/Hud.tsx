@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { formatTime, WEAPONS } from '../game/config';
 import type { GameStore } from '../game/store';
 import type { BannerTone, GameSnapshot } from '../game/types';
+import { Minimap } from './Minimap';
 import { ScoreboardTable } from './ScoreboardTable';
 import {
   BoltIcon,
@@ -254,6 +255,8 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
         </div>
       </header>
 
+      <Minimap mapId={snapshot.mapId} blips={snapshot.radar} />
+
       <div className="kill-feed" aria-live="polite">
         {feed
           .slice()
@@ -337,7 +340,7 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
 
       <div className="hud-weapon">
         <div className="weapon-readout">
-          <span className="hud-label">{def.name}</span>
+          <span className="hud-label">{def.shortName}</span>
           <div className="ammo-line">
             <span className={`ammo-mag${player.ammo === 0 ? ' is-empty' : ''}`}>{player.ammo}</span>
             <span className="ammo-slash">/</span>
@@ -360,27 +363,22 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
               <span className="status-text status-text--warn">NO MAGS</span>
             ) : player.weaponId === 'sniper' ? (
               <span className="status-text status-text--soft">
-                {player.scoped ? 'SCOPED' : touchMode ? 'SCOPE' : 'RMB TO SCOPE'}
+                {player.scoped ? 'SCOPED' : touchMode ? 'SCOPE' : 'RMB SCOPE'}
               </span>
             ) : (
               <span className="status-text status-text--soft">
-                {player.scoped ? 'AIMING' : touchMode ? (def.mode === 'auto' ? 'FULL AUTO' : 'SEMI AUTO') : `${def.mode === 'auto' ? 'FULL AUTO' : 'SEMI AUTO'} · RMB AIM`}
+                {player.scoped ? 'AIMING' : def.mode === 'auto' ? 'AUTO' : 'SEMI'}
               </span>
             )}
           </div>
-        </div>
-
-        <div className="weapon-art" aria-hidden="true">
-          <WeaponIcon weapon={player.weaponId} size={148} />
         </div>
 
         <div className="weapon-slots" aria-label="Weapon loadout">
           {weapons.map((w, i) => (
             <div key={w.id} className={`weapon-slot${w.active ? ' is-active' : ''}`}>
               <span className="slot-key">{i + 1}</span>
-              <WeaponIcon weapon={w.id} size={46} />
+              <span className="slot-name">{w.shortName}</span>
               <span className="slot-mag">{w.mag}</span>
-              <span className="slot-mags">×{w.reserveMags}</span>
             </div>
           ))}
         </div>

@@ -111,11 +111,134 @@
   white-space: nowrap;
 }
 
+/* --- Top-right circular radar minimap ------------------------------------ */
+
+.hud-minimap {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  z-index: 12;
+  width: 136px;
+  height: 136px;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(7, 25, 48, 0.78), rgba(3, 12, 26, 0.88));
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.36),
+    inset 0 0 18px rgba(84, 167, 255, 0.14);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  overflow: visible;
+}
+
+.minimap-north {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border: 1px solid rgba(168, 224, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(5, 19, 38, 0.94);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
+}
+
+.minimap-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.minimap-grid-ring {
+  fill: none;
+  stroke: rgba(147, 220, 255, 0.16);
+  stroke-width: 0.35;
+  stroke-dasharray: 1.4 1.4;
+}
+
+.minimap-grid-axis {
+  stroke: rgba(147, 220, 255, 0.12);
+  stroke-width: 0.25;
+}
+
+.minimap-bounds {
+  fill: none;
+  stroke: rgba(168, 226, 255, 0.55);
+  stroke-width: 0.55;
+}
+
+.minimap-zone {
+  fill: rgba(147, 220, 255, 0.06);
+  stroke: rgba(147, 220, 255, 0.28);
+  stroke-width: 0.35;
+}
+
+.minimap-ramp {
+  fill: rgba(255, 206, 125, 0.12);
+  stroke: rgba(255, 206, 125, 0.45);
+  stroke-width: 0.35;
+}
+
+.minimap-water {
+  fill: rgba(58, 164, 186, 0.28);
+  stroke: rgba(114, 218, 238, 0.55);
+  stroke-width: 0.35;
+}
+
+.minimap-building {
+  fill: rgba(186, 222, 248, 0.12);
+  stroke: rgba(196, 232, 255, 0.55);
+  stroke-width: 0.4;
+}
+
+.minimap-cover {
+  fill: none;
+  stroke: rgba(168, 216, 246, 0.38);
+  stroke-width: 0.32;
+}
+
+.minimap-medkit {
+  stroke: #40e890;
+  stroke-width: 0.65;
+  stroke-linecap: round;
+}
+
+.minimap-fov {
+  fill: rgba(255, 255, 255, 0.14);
+}
+
+.minimap-player-arrow {
+  fill: #ffffff;
+  stroke: #071930;
+  stroke-width: 0.35;
+}
+
+.minimap-blip--blue polygon {
+  fill: #54a7ff;
+  stroke: #071930;
+  stroke-width: 0.3;
+}
+
+.minimap-blip--red polygon {
+  fill: #ff5a3c;
+  stroke: #240604;
+  stroke-width: 0.3;
+}
+
+.minimap-blip.is-edge {
+  opacity: 0.72;
+}
+
 /* --- Kill feed ----------------------------------------------------------- */
 
 .kill-feed {
   position: absolute;
-  top: 87px;
+  top: 164px;
   right: 20px;
   z-index: 11;
   display: flex;
@@ -560,31 +683,31 @@
   transition: width 0.16s ease;
 }
 
-/* --- Bottom-right weapon ------------------------------------------------- */
+/* --- Bottom-right weapon (compact) --------------------------------------- */
 
 .hud-weapon {
   position: absolute;
-  right: 22px;
-  bottom: 22px;
+  right: 18px;
+  bottom: 18px;
   z-index: 12;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto auto;
-  column-gap: 12px;
-  row-gap: 9px;
-  min-width: 318px;
-  padding: 8px 6px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  padding: 4px 2px 2px;
   border: 0;
   border-radius: 0;
   background: none;
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  text-align: right;
 }
 
 /* The bottom-right loadout floats over the scene: no panel, deep shadows for contrast. */
 .hud-weapon .hud-label {
   color: #effaff;
+  font-size: 9px;
   text-shadow:
     0 1px 0 rgba(2, 10, 22, 0.95),
     0 3px 8px rgba(0, 0, 0, 0.72);
@@ -592,9 +715,8 @@
 
 .weapon-readout {
   display: flex;
-  grid-column: 1;
-  grid-row: 1;
   flex-direction: column;
+  align-items: flex-end;
   gap: 1px;
   min-width: 0;
 }
@@ -602,31 +724,32 @@
 .ammo-line {
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  margin-top: 1px;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-top: 0;
 }
 
 .ammo-mag {
   color: #fff;
   font-family: var(--display);
-  font-size: 50px;
+  font-size: 34px;
   font-weight: 400;
-  line-height: 0.9;
+  line-height: 0.92;
   text-shadow:
-    0 4px 0 rgba(2, 10, 22, 0.74),
-    0 9px 20px rgba(0, 0, 0, 0.55);
+    0 3px 0 rgba(2, 10, 22, 0.74),
+    0 7px 16px rgba(0, 0, 0, 0.55);
 }
 
 .ammo-mag.is-empty {
   color: #ff8a72;
   text-shadow:
-    0 4px 0 rgba(58, 8, 4, 0.78),
-    0 9px 20px rgba(0, 0, 0, 0.55);
+    0 3px 0 rgba(58, 8, 4, 0.78),
+    0 7px 16px rgba(0, 0, 0, 0.55);
 }
 
 .ammo-slash {
   color: #d4ebfc;
-  font-size: 20px;
+  font-size: 15px;
   font-weight: 700;
   text-shadow:
     0 2px 0 rgba(2, 10, 22, 0.9),
@@ -636,7 +759,7 @@
 .ammo-reserve {
   color: #e4f7ff;
   font-family: var(--display);
-  font-size: 25px;
+  font-size: 19px;
   line-height: 1;
   text-shadow:
     0 2px 0 rgba(2, 10, 22, 0.9),
@@ -649,7 +772,7 @@
 
 .ammo-reserve-unit {
   font-family: var(--body);
-  font-size: 10px;
+  font-size: 8px;
   font-weight: 900;
   letter-spacing: 0.08em;
   opacity: 0.85;
@@ -659,16 +782,17 @@
 .weapon-status {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 17px;
-  margin-top: 2px;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: 13px;
+  margin-top: 1px;
 }
 
 .status-text {
   color: #ffd06a;
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 900;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.11em;
   white-space: nowrap;
   text-shadow:
     0 1px 0 rgba(2, 10, 22, 0.95),
@@ -685,9 +809,8 @@
 
 .reload-bar {
   display: block;
-  flex: 1;
-  max-width: 108px;
-  height: 5px;
+  width: 68px;
+  height: 4px;
   overflow: hidden;
   border-radius: 999px;
   background: rgba(1, 8, 18, 0.62);
@@ -702,46 +825,25 @@
   transition: width 0.08s linear;
 }
 
-.weapon-art {
-  display: flex;
-  grid-column: 2;
-  grid-row: 1;
-  align-self: center;
-  align-items: center;
-  justify-content: flex-end;
-  color: #f4fcff;
-  transform: rotate(-5deg) scale(1.04);
-  filter:
-    drop-shadow(0 4px 0 rgba(2, 10, 22, 0.92))
-    drop-shadow(0 9px 14px rgba(0, 0, 0, 0.45));
-}
-
-.weapon-art svg {
-  width: 124px;
-  height: 44px;
-}
-
 .weapon-slots {
   display: flex;
-  grid-column: 1 / -1;
-  grid-row: 2;
   align-items: center;
   justify-content: flex-end;
-  gap: 5px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  gap: 4px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .weapon-slot {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 6px;
+  padding: 3px 6px 3px 4px;
   border: 1px solid rgba(173, 228, 255, 0.14);
-  border-radius: 9px;
-  background: rgba(2, 12, 27, 0.62);
+  border-radius: 7px;
+  background: rgba(2, 12, 27, 0.58);
   color: #b9d4e8;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.26);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   transition:
@@ -750,37 +852,26 @@
     color 0.12s ease;
 }
 
-.weapon-slot svg {
-  width: 38px;
-  height: 15px;
-  opacity: 0.7;
-}
-
 .weapon-slot.is-active {
   border-color: rgba(255, 184, 91, 0.72);
   background: linear-gradient(180deg, rgba(255, 168, 74, 0.34), rgba(143, 68, 21, 0.46));
   color: #fff;
   box-shadow:
     0 2px 0 rgba(70, 29, 6, 0.55),
-    0 0 16px rgba(255, 164, 68, 0.24);
-}
-
-.weapon-slot.is-active svg {
-  opacity: 1;
+    0 0 12px rgba(255, 164, 68, 0.22);
 }
 
 .slot-key {
   display: grid;
   place-items: center;
-  width: 19px;
-  height: 19px;
-  border-radius: 6px;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
   background: rgba(3, 15, 31, 0.72);
   color: #e4f7ff;
   font-family: var(--display);
-  font-size: 11px;
+  font-size: 9px;
   line-height: 1;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
 }
 
 .weapon-slot.is-active .slot-key {
@@ -788,28 +879,28 @@
   color: #211408;
 }
 
+.slot-name {
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  opacity: 0.85;
+}
+
+.weapon-slot.is-active .slot-name {
+  opacity: 1;
+}
+
 .slot-mag {
-  min-width: 18px;
+  min-width: 14px;
   color: #e4f7ff;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 900;
   text-align: right;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
 }
 
-.slot-mags {
-  color: #9ec9e6;
-  font-size: 9px;
-  font-weight: 800;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
-}
-
 .weapon-slot.is-active .slot-mag {
   color: #fff;
-}
-
-.weapon-slot.is-active .slot-mags {
-  color: #ffe3b3;
 }
 
 /* --- Hint strip ---------------------------------------------------------- */
