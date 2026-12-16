@@ -116,30 +116,6 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
               })}
             </div>
           </div>
-
-          <div className="deploy-bottom-cta">
-            <div className="deploy-block">
-              <button type="button" className="deploy-button" onClick={onDeploy}>
-                <span className="deploy-glow" aria-hidden="true" />
-                <span className="deploy-label">DEPLOY</span>
-                <span className="deploy-sub">
-                  {activeMap.name.toUpperCase()} · {deployLabel} · {bots} {bots === 1 ? 'BOT' : 'BOTS'} ·{' '}
-                  {difficulty.label.toUpperCase()}
-                </span>
-              </button>
-              <p className="deploy-hint">
-                {touchMode ? (
-                  <>
-                    Left stick moves · drag right side or hold AIM/FIRE to look. Tap DEPLOY to start.
-                  </>
-                ) : (
-                  <>
-                    Your mouse is captured on deploy. Press <kbd>ESC</kbd> to pause.
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
         </div>
 
         <div className="menu-panel-wrap">
@@ -300,6 +276,30 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
               </div>
             </div>
           </section>
+
+          <div className="deploy-bottom-cta">
+            <div className="deploy-block">
+              <button type="button" className="deploy-button" onClick={onDeploy}>
+                <span className="deploy-glow" aria-hidden="true" />
+                <span className="deploy-label">DEPLOY</span>
+                <span className="deploy-sub">
+                  {activeMap.name.toUpperCase()} · {deployLabel} · {bots} {bots === 1 ? 'BOT' : 'BOTS'} ·{' '}
+                  {difficulty.label.toUpperCase()}
+                </span>
+              </button>
+              <p className="deploy-hint">
+                {touchMode ? (
+                  <>
+                    Left stick moves · drag right side or hold AIM/FIRE to look. Tap DEPLOY to start.
+                  </>
+                ) : (
+                  <>
+                    Your mouse is captured on deploy. Press <kbd>ESC</kbd> to pause.
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
         </div>
       </div>
     );

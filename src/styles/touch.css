@@ -973,11 +973,26 @@
     padding-top: 0;
   }
 
+  .main-menu--deploy .menu-panel-wrap {
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
   .menu-panel {
     width: 100%;
     max-width: none;
     max-height: calc(100vh - 24px);
     border-radius: 20px;
+  }
+
+  .main-menu--deploy .menu-panel {
+    max-height: calc(100vh - 104px);
+  }
+
+  .main-menu--deploy .deploy-bottom-cta {
+    width: 100%;
   }
 
   .panel-tabs {

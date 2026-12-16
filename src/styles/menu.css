@@ -1276,9 +1276,31 @@
   gap: 5px;
 }
 
+.main-menu--deploy .menu-panel-wrap {
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 14px;
+}
+
+.main-menu--deploy .menu-panel {
+  max-height: calc(100vh - clamp(160px, 24vh, 220px));
+}
+
 .deploy-bottom-cta {
-  margin-top: auto;
-  width: 100%;
+  width: min(600px, 100%);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.main-menu--deploy .deploy-block {
+  align-items: flex-end;
+  text-align: right;
+  max-width: 390px;
+}
+
+.main-menu--deploy .deploy-hint {
+  text-align: right;
 }
 
 /* --- Menu animation + responsive --------------------------------------- */
