@@ -62,6 +62,7 @@ export function createInitialSnapshot(): GameSnapshot {
     feed: [],
     scoreRows: [],
     result: null,
+    debugColliders: false,
   };
 }
 

@@ -218,6 +218,7 @@ export interface GameSnapshot {
   feed: FeedEntry[];
   scoreRows: ScoreRow[];
   result: MatchResult | null;
+  debugColliders: boolean;
 }
 
 export type BannerTone = 'info' | 'danger' | 'win' | 'lose' | 'warn';
@@ -226,7 +227,7 @@ export type GameEvent =
   | { type: 'hitmarker'; kill: boolean; headshot: boolean }
   | { type: 'player-hit'; damage: number; health: number; lethal: boolean }
   | { type: 'banner'; text: string; sub?: string; tone: BannerTone; duration?: number }
-  | { type: 'kill-popup'; text: string; headshot: boolean; kill: boolean }
+  | { type: 'kill-popup'; text: string; headshot: boolean; kill: boolean; streak: number }
   | { type: 'pointer-error'; message: string };
 
 export const PLAYER_ID = 'player';

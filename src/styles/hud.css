@@ -440,29 +440,125 @@
 
 .kill-popup {
   position: fixed;
-  top: calc(50% + 70px);
+  top: calc(50% + 44px);
   left: 50%;
-  z-index: 14;
-  padding: 6px 15px 5px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 999px;
-  background: rgba(6, 20, 40, 0.7);
-  color: #fff;
-  font-family: var(--display);
-  font-size: 21px;
-  font-weight: 400;
-  letter-spacing: 0.08em;
-  line-height: 1.2;
-  white-space: nowrap;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
-  animation: killPopupLife 1.05s ease-out both;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: killBadgePop 1.25s cubic-bezier(0.2, 0.88, 0.3, 1) both;
 }
 
-.kill-popup.is-head {
-  border-color: rgba(255, 209, 102, 0.5);
+.kill-badge-svg {
+  width: 68px;
+  height: 68px;
+  filter: drop-shadow(0 0 12px rgba(255, 70, 70, 0.65)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+}
+
+.kill-popup.is-head .kill-badge-svg {
+  filter: drop-shadow(0 0 16px rgba(255, 210, 76, 0.85)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+}
+
+.kill-popup.is-streak .kill-badge-svg {
+  filter: drop-shadow(0 0 15px rgba(255, 110, 56, 0.82)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+}
+
+.kill-popup-label {
+  padding: 2px 10px 1px;
+  border: 1px solid rgba(255, 110, 96, 0.52);
+  border-radius: 999px;
+  background: rgba(12, 8, 16, 0.78);
+  color: #fff3f0;
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+}
+
+.kill-popup.is-head .kill-popup-label {
+  border-color: rgba(255, 210, 76, 0.7);
   color: var(--yellow);
+}
+
+.kill-popup.is-streak .kill-popup-label {
+  border-color: rgba(255, 134, 72, 0.7);
+  color: #ffbe76;
+}
+
+@keyframes killBadgePop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(1.55);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(0.95);
+  }
+  24% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.04);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.9);
+  }
+}
+
+.debug-collider-badge {
+  position: fixed;
+  top: 56px;
+  left: 16px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 10px;
+  background: rgba(5, 14, 28, 0.82);
+  color: #e8f5ff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+}
+
+.debug-collider-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  opacity: 0.92;
+}
+
+.debug-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.debug-swatch--red {
+  background: #ff2a2a;
+}
+
+.debug-swatch--green {
+  background: #00e676;
+}
+
+.debug-swatch--yellow {
+  background: #ffd600;
 }
 
 /* --- Banners ------------------------------------------------------------- */

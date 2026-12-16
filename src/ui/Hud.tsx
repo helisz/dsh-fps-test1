@@ -38,12 +38,84 @@ interface KillPopupState {
   id: number;
   text: string;
   headshot: boolean;
+  streak: number;
 }
 
 interface HitFlashState {
   id: number;
   damage: number;
   lethal: boolean;
+}
+
+function KillSkullBadge({ headshot, streak }: { headshot: boolean; streak: number }) {
+  const accent = headshot ? '#ffd24c' : streak >= 2 ? '#ff6a3d' : '#ff4d4d';
+  const rim = headshot ? '#fff1a8' : streak >= 2 ? '#ffb36b' : '#ff9a8b';
+  return (
+    <svg
+      className="kill-badge-svg"
+      viewBox="0 0 88 88"
+      width="68"
+      height="68"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <defs>
+        <radialGradient id="kb-core" cx="50%" cy="44%" r="54%">
+          <stop offset="0%" stopColor={accent} stopOpacity="0.45" />
+          <stop offset="68%" stopColor="#120c14" stopOpacity="0.88" />
+          <stop offset="100%" stopColor="#070a12" stopOpacity="0.96" />
+        </radialGradient>
+      </defs>
+      {/* Crossed angular flare spikes (CF-style combat star) */}
+      <g fill={accent} opacity="0.92">
+        <polygon points="44,3 48,17 44,14 40,17" />
+        <polygon points="44,85 48,71 44,74 40,71" />
+        <polygon points="3,44 17,40 14,44 17,48" />
+        <polygon points="85,44 71,40 74,44 71,48" />
+        <polygon points="14,14 26,21 21,26" opacity="0.72" />
+        <polygon points="74,14 67,26 62,21" opacity="0.72" />
+        <polygon points="14,74 21,62 26,67" opacity="0.72" />
+        <polygon points="74,74 62,67 67,62" opacity="0.72" />
+      </g>
+      {/* Outer emblem ring */}
+      <circle cx="44" cy="44" r="30" fill="url(#kb-core)" stroke={accent} strokeWidth="2.6" />
+      <circle cx="44" cy="44" r="25.5" fill="none" stroke={rim} strokeOpacity="0.45" strokeWidth="1.1" strokeDasharray="5 3" />
+      {/* Headshot golden crown / target reticle */}
+      {headshot && (
+        <path
+          d="M32 23l5 5 7-8 7 8 5-5-2.5 8.5h-19z"
+          fill="#ffd24c"
+          stroke="#4d2600"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+      )}
+      {/* Prominent stylized CF skull */}
+      <g transform={headshot ? 'translate(0, 3)' : 'translate(0, 0)'}>
+        <path
+          d="M44 23c-10.2 0-17 6.8-17 15.8 0 5.4 2.4 9.2 5.6 11.8v4.8c0 2.3 1.8 4.1 4.1 4.1h1.7v4h11.2v-4h1.7c2.3 0 4.1-1.8 4.1-4.1v-4.8c3.2-2.6 5.6-6.4 5.6-11.8 0-9-6.8-15.8-17-15.8z"
+          fill="#f6f9ff"
+          stroke="#1b0d14"
+          strokeWidth="2.1"
+          strokeLinejoin="round"
+        />
+        {/* Angry brow & glowing eye sockets */}
+        <path d="M31.5 36.2l9.2 3.1-2.2 5.4-7.4-2.2z" fill="#13080e" />
+        <path d="M56.5 36.2l-9.2 3.1 2.2 5.4 7.4-2.2z" fill="#13080e" />
+        <circle cx="36.8" cy="40.5" r="2.2" fill={accent} />
+        <circle cx="51.2" cy="40.5" r="2.2" fill={accent} />
+        {/* Nasal cavity */}
+        <path d="M44 45.2l-2.5 5.4h5z" fill="#13080e" />
+        {/* Jaw teeth grooves */}
+        <path
+          d="M38.5 55.6v7.4M42.2 55.6v7.4M45.8 55.6v7.4M49.5 55.6v7.4"
+          stroke="#13080e"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+      </g>
+    </svg>
+  );
 }
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
@@ -142,8 +214,13 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
         schedule('banner', () => setBanner(null), (event.duration ?? 2000) + 150);
       } else if (event.type === 'kill-popup') {
         seq.current++;
-        setKillPopup({ id: seq.current, text: event.text, headshot: event.headshot });
-        schedule('killpopup', () => setKillPopup(null), 1050);
+        setKillPopup({
+          id: seq.current,
+          text: event.text,
+          headshot: event.headshot,
+          streak: event.streak ?? 1,
+        });
+        schedule('killpopup', () => setKillPopup(null), 1250);
       }
     });
     return () => {
@@ -304,8 +381,28 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
       )}
 
       {killPopup && (
-        <div key={killPopup.id} className={`kill-popup${killPopup.headshot ? ' is-head' : ''}`} aria-hidden="true">
-          {killPopup.text}
+        <div
+          key={killPopup.id}
+          className={`kill-popup${killPopup.headshot ? ' is-head' : ''}${killPopup.streak >= 2 ? ' is-streak' : ''}`}
+          aria-hidden="true"
+        >
+          <KillSkullBadge headshot={killPopup.headshot} streak={killPopup.streak} />
+          <span className="kill-popup-label">{killPopup.text}</span>
+        </div>
+      )}
+
+      {snapshot.debugColliders && (
+        <div className="debug-collider-badge" aria-live="polite">
+          <span>COLLIDER WIREFRAME [F1]</span>
+          <span className="debug-collider-row">
+            <i className="debug-swatch debug-swatch--red" /> BulletHitbox
+          </span>
+          <span className="debug-collider-row">
+            <i className="debug-swatch debug-swatch--green" /> PlayerCollider
+          </span>
+          <span className="debug-collider-row">
+            <i className="debug-swatch debug-swatch--yellow" /> OutOfBounds
+          </span>
         </div>
       )}
 

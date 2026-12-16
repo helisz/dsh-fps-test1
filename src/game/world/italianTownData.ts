@@ -96,12 +96,12 @@ function makeItalianSolids(): TownSolidDef[] {
   const add = (def: TownSolidDef) => out.push(def);
 
   // -------------------------------------------------------------------------
-  // 1. Canal channel blockers (low stone embankments + turquoise water below)
-  //    Leaves 3 wide bridges: North/Port bridge, Central Piazza bridge, South bridge.
+  // 1. Shallow Mediterranean canal (wadeable VisualOnly water — no invisible barrier)
+  //    Crossed by 3 wide stone bridges (North/Port, Central Piazza, South Canal).
   // -------------------------------------------------------------------------
-  add({ x: -7.5, z: -5.8, w: 3.8, d: 6.8, h: 0.95, kind: 'canal' });
-  add({ x: -2.6, z: 7.4, w: 3.8, d: 8.2, h: 0.95, kind: 'canal' });
-  add({ x: 5.4, z: 13.6, w: 11.4, d: 3.6, h: 0.95, kind: 'canal' });
+  add({ x: -7.5, z: -5.8, w: 3.8, d: 6.8, h: 0.08, kind: 'canal' });
+  add({ x: -2.6, z: 7.4, w: 3.8, d: 8.2, h: 0.08, kind: 'canal' });
+  add({ x: 5.4, z: 13.6, w: 11.4, d: 3.6, h: 0.08, kind: 'canal' });
 
   // -------------------------------------------------------------------------
   // 2. West Harbor & Port Passage buildings (Spawn A cover & north flank)
@@ -114,21 +114,21 @@ function makeItalianSolids(): TownSolidDef[] {
   add({ x: -14.2, z: 11.4, w: 3.4, d: 5.6, h: 4.2, kind: 'house', variant: 1 });
 
   // -------------------------------------------------------------------------
-  // 3. Central Town & Piazza (sightline blockers + octagonal fountain)
+  // 3. Central Town & Piazza (sightline blockers + octagonal fountain, half-cover 0.92m)
   // -------------------------------------------------------------------------
   add({ x: -1.4, z: -5.2, w: 5.8, d: 4.8, h: 6.0, kind: 'house', variant: 2, awning: 's' });
   add({ x: 3.6, z: -7.6, w: 5.4, d: 3.8, h: 5.8, kind: 'house', variant: 0, awning: 's' });
-  add({ x: 3.0, z: 0.0, w: 3.2, d: 3.2, h: 1.35, kind: 'fountain' });
+  add({ x: 3.0, z: 0.0, w: 2.9, d: 2.9, h: 0.92, kind: 'fountain' });
   add({ x: -7.6, z: 9.2, w: 4.0, d: 4.6, h: 5.4, kind: 'house', variant: 1, awning: 'e' });
   add({ x: 4.2, z: 8.2, w: 5.2, d: 4.0, h: 5.6, kind: 'house', variant: 2, awning: 'n' });
 
   // -------------------------------------------------------------------------
-  // 4. North Ruins (ancient stone walls & cover)
+  // 4. North Ruins (ancient stone walls & half-cover crates)
   // -------------------------------------------------------------------------
   add({ x: -2.2, z: -13.6, w: 4.4, d: 1.0, h: 1.85, kind: 'ruin' });
   add({ x: 3.2, z: -16.2, w: 4.2, d: 1.0, h: 2.3, kind: 'ruin' });
   add({ x: -8.6, z: -16.8, w: 3.0, d: 2.2, h: 2.8, kind: 'ruin' });
-  add({ x: -4.8, z: -16.8, w: 1.6, d: 1.1, h: 1.25, kind: 'crate' });
+  add({ x: -4.8, z: -16.8, w: 1.6, d: 1.1, h: 0.98, kind: 'crate' });
 
   // -------------------------------------------------------------------------
   // 5. East Alley & South-East Town (CQC corridor)
@@ -159,27 +159,28 @@ function makeItalianSolids(): TownSolidDef[] {
   add({ x: 25.2, z: -7.7, w: 8.8, d: 1.5, h: 5.0, kind: 'castle' });
 
   // -------------------------------------------------------------------------
-  // 7. Tactical cover (wooden crates, wine barrels & barricades at combat zones)
+  // 7. Tactical half-cover (strictly 0.92m ~ 1.02m, below 1.6m camera eye height)
+  //    & solid road-end barricades (>= 2.5m tall)
   // -------------------------------------------------------------------------
   // Spawn A harbor cover
-  add({ x: -18.0, z: 10.2, w: 1.6, d: 1.4, h: 1.35, kind: 'crate' });
-  add({ x: -24.2, z: 11.4, w: 1.4, d: 1.8, h: 1.25, kind: 'barrel' });
+  add({ x: -18.0, z: 10.2, w: 1.6, d: 1.4, h: 0.98, kind: 'crate' });
+  add({ x: -24.2, z: 11.4, w: 1.4, d: 1.8, h: 0.96, kind: 'barrel' });
   // West Port Passage combat zone
-  add({ x: -11.6, z: -4.2, w: 1.6, d: 1.6, h: 1.4, kind: 'crate' });
-  add({ x: -12.8, z: -7.8, w: 1.4, d: 1.4, h: 1.25, kind: 'barrel' });
+  add({ x: -11.6, z: -4.2, w: 1.6, d: 1.6, h: 1.0, kind: 'crate' });
+  add({ x: -12.8, z: -7.8, w: 1.4, d: 1.4, h: 0.96, kind: 'barrel' });
   // Central Piazza cover
-  add({ x: -0.6, z: -1.8, w: 1.5, d: 1.5, h: 1.3, kind: 'crate' });
-  add({ x: 6.6, z: 2.6, w: 1.5, d: 1.5, h: 1.3, kind: 'barrel' });
-  add({ x: 1.2, z: 4.2, w: 1.8, d: 1.2, h: 1.2, kind: 'crate' });
+  add({ x: -0.6, z: -1.8, w: 1.5, d: 1.5, h: 0.98, kind: 'crate' });
+  add({ x: 6.6, z: 2.6, w: 1.5, d: 1.5, h: 0.96, kind: 'barrel' });
+  add({ x: 1.2, z: 4.2, w: 1.8, d: 1.2, h: 0.95, kind: 'crate' });
   // East Alley combat zone cover
-  add({ x: 16.0, z: 4.6, w: 1.5, d: 1.5, h: 1.35, kind: 'crate' });
-  add({ x: 19.8, z: 8.6, w: 1.4, d: 1.4, h: 1.25, kind: 'barrel' });
+  add({ x: 16.0, z: 4.6, w: 1.5, d: 1.5, h: 1.0, kind: 'crate' });
+  add({ x: 19.8, z: 8.6, w: 1.4, d: 1.4, h: 0.96, kind: 'barrel' });
   // South waterfront cover
-  add({ x: -3.4, z: 16.8, w: 1.8, d: 1.2, h: 1.25, kind: 'crate' });
-  add({ x: 8.2, z: 17.6, w: 1.5, d: 1.4, h: 1.25, kind: 'barrel' });
-  // Road-end physical barricades
-  add({ x: -28.6, z: -8.6, w: 1.8, d: 3.4, h: 1.6, kind: 'barricade' });
-  add({ x: 22.8, z: 18.8, w: 3.6, d: 1.2, h: 1.6, kind: 'barricade' });
+  add({ x: -3.4, z: 16.8, w: 1.8, d: 1.2, h: 0.96, kind: 'crate' });
+  add({ x: 8.2, z: 17.6, w: 1.5, d: 1.4, h: 0.96, kind: 'barrel' });
+  // Road-end physical barricades (>= 2.5m tall, solid stone rubble + iron gate/timber)
+  add({ x: -28.6, z: -8.6, w: 1.8, d: 3.4, h: 2.7, kind: 'barricade' });
+  add({ x: 22.8, z: 18.8, w: 3.6, d: 1.2, h: 2.7, kind: 'barricade' });
 
   return out;
 }

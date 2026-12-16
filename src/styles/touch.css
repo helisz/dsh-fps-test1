@@ -624,8 +624,16 @@
 }
 
 .app.is-touch .kill-popup {
-  top: calc(50% + 54px);
-  font-size: 17px;
+  top: calc(50% + 36px);
+}
+
+.app.is-touch .kill-badge-svg {
+  width: 54px;
+  height: 54px;
+}
+
+.app.is-touch .kill-popup-label {
+  font-size: 11px;
 }
 
 .app.is-touch .scope-caption {

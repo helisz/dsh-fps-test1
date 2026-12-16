@@ -101,6 +101,7 @@ export class World {
   readonly mapId: MapId;
   readonly scene = new THREE.Scene();
   readonly interiorBoxes: THREE.Box3[] = [];
+  readonly boundaryBoxes: THREE.Box3[] = [];
   readonly nav: NavGrid;
   readonly raySolids: RaySolid[] = [];
   readonly materials: THREE.Material[] = [];
@@ -110,6 +111,7 @@ export class World {
   private snowPositions: Float32Array | null = null;
   private healthPads: HealthPadVisual[] = [];
   private fountainWater: THREE.Mesh | null = null;
+  private debugGroup: THREE.Group | null = null;
   private elapsed = 0;
 
   constructor(mapId: MapId = 'ice-arena') {
@@ -120,6 +122,7 @@ export class World {
         this.scene,
         this.interiorBoxes,
         this.raySolids,
+        this.boundaryBoxes,
         (mat) => this.track(mat),
         makeRampGeometry,
       );
@@ -376,6 +379,7 @@ export class World {
   private addWallColliders(): void {
     const add = (minX: number, maxX: number, minZ: number, maxZ: number) => {
       const box = makeBox(minX, maxX, 0, WALL_HEIGHT + 1.5, minZ, maxZ);
+      this.boundaryBoxes.push(box);
       this.raySolids.push({ box, kind: 'wall' });
     };
     const t = WALL_THICKNESS;
@@ -999,14 +1003,14 @@ export class World {
     }
 
     if (this.mapId === 'italian-town') {
-      // NE Castle terrace top & stone retaining wall.
+      // NE Castle terrace top & stone retaining wall (minX, maxX, minY, maxY, minZ, maxZ).
       const castleBox = makeBox(
-        (CASTLE_MIN_X + ARENA_HALF_X) / 2,
+        CASTLE_MIN_X,
+        ARENA_HALF_X,
         0,
-        (-ARENA_HALF_Z + CASTLE_MAX_Z) / 2,
-        ARENA_HALF_X - CASTLE_MIN_X,
         ITALIAN_CASTLE_HEIGHT,
-        CASTLE_MAX_Z - -ARENA_HALF_Z,
+        -ARENA_HALF_Z,
+        CASTLE_MAX_Z,
       );
       consider(rayBox(origin, direction, castleBox, maxDistance), 'platform');
 
@@ -1074,6 +1078,98 @@ export class World {
     dir.multiplyScalar(1 / len);
     const hit = this.raycast(from, dir, len);
     return !!hit && hit.distance < len - 0.05;
+  }
+
+  /**
+   * F1 Wireframe Collider Debugger:
+   * - Red (#FF2A2A): BulletHitbox (raySolids excluding perimeter boundaries)
+   * - Green (#00E676): PlayerCollider (interiorBoxes + walkable ramp slopes)
+   * - Yellow translucent (#FFD600): OutOfBounds perimeter barriers
+   */
+  setDebugWireframes(enabled: boolean): void {
+    if (!enabled) {
+      if (this.debugGroup) this.debugGroup.visible = false;
+      return;
+    }
+    if (!this.debugGroup) {
+      const group = new THREE.Group();
+      group.name = 'ColliderDebugWireframes';
+
+      const redMat = this.track(new THREE.LineBasicMaterial({ color: '#ff2a2a' }));
+      const greenMat = this.track(new THREE.LineBasicMaterial({ color: '#00e676' }));
+      const yellowLineMat = this.track(new THREE.LineBasicMaterial({ color: '#ffd600' }));
+      const yellowFillMat = this.track(
+        new THREE.MeshBasicMaterial({
+          color: '#ffd600',
+          transparent: true,
+          opacity: 0.24,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+      );
+
+      const boundarySet = new Set<THREE.Box3>(this.boundaryBoxes);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+
+      const addBoxEdges = (box: THREE.Box3, mat: THREE.LineBasicMaterial, expand: number) => {
+        box.getSize(size);
+        box.getCenter(center);
+        if (size.x <= 0 || size.y <= 0 || size.z <= 0) return;
+        const geo = new THREE.BoxGeometry(size.x + expand, size.y + expand, size.z + expand);
+        const edges = new THREE.EdgesGeometry(geo);
+        geo.dispose();
+        const line = new THREE.LineSegments(edges, mat);
+        line.position.copy(center);
+        group.add(line);
+      };
+
+      // 1. Red: BulletHitbox
+      for (const solid of this.raySolids) {
+        if (boundarySet.has(solid.box)) continue;
+        addBoxEdges(solid.box, redMat, 0.006);
+      }
+
+      // 2. Green: PlayerCollider (interiorBoxes + ramp slope wireframes)
+      for (const box of this.interiorBoxes) {
+        addBoxEdges(box, greenMat, 0.024);
+      }
+      if (this.mapId === 'italian-town') {
+        const ramps: Array<{ r: { minX: number; maxX: number; minZ: number; maxZ: number }; axis: 'x+' | 'z-' }> = [
+          { r: CASTLE_RAMPS.main, axis: 'x+' },
+          { r: CASTLE_RAMPS.north, axis: 'x+' },
+          { r: CASTLE_RAMPS.east, axis: 'z-' },
+        ];
+        for (const { r, axis } of ramps) {
+          const spanX = r.maxX - r.minX;
+          const spanZ = r.maxZ - r.minZ;
+          const width = axis === 'x+' ? spanZ : spanX;
+          const run = axis === 'x+' ? spanX : spanZ;
+          const rampGeo = makeRampGeometry(width, run, ITALIAN_CASTLE_HEIGHT);
+          const edges = new THREE.EdgesGeometry(rampGeo);
+          rampGeo.dispose();
+          const line = new THREE.LineSegments(edges, greenMat);
+          line.position.set((r.minX + r.maxX) / 2, ITALIAN_CASTLE_HEIGHT / 2 + 0.015, (r.minZ + r.maxZ) / 2);
+          if (axis === 'x+') line.rotation.y = -Math.PI / 2;
+          group.add(line);
+        }
+      }
+
+      // 3. Yellow translucent: OutOfBounds boundaries
+      for (const box of this.boundaryBoxes) {
+        box.getSize(size);
+        box.getCenter(center);
+        if (size.x <= 0 || size.y <= 0 || size.z <= 0) continue;
+        const fill = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), yellowFillMat);
+        fill.position.copy(center);
+        group.add(fill);
+        addBoxEdges(box, yellowLineMat, 0.012);
+      }
+
+      this.debugGroup = group;
+      this.scene.add(group);
+    }
+    this.debugGroup.visible = true;
   }
 }
 

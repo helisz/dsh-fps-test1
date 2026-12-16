@@ -199,6 +199,9 @@ export class Game {
   private shotsHit = 0;
   private playerDamage = 0;
   private playerHeadshotKills = 0;
+  private playerKillStreak = 0;
+  private playerLastKillAt = -10;
+  private debugColliders = false;
 
   constructor(canvas: HTMLCanvasElement, store: GameStore, initialSettings: GameSettings) {
     this.canvas = canvas;
@@ -294,6 +297,7 @@ export class Game {
     this.effects.clear();
     this.world.dispose();
     this.world = new World(mapId);
+    if (this.debugColliders) this.world.setDebugWireframes(true);
     this.effects = new Effects(this.world.scene);
     this.effects.setGore(this.settings.gore);
     this.renderer.setClearColor(mapId === 'italian-town' ? '#9cd3f8' : '#bfe8ff', 1);
@@ -315,6 +319,8 @@ export class Game {
     this.matchResult = null;
     this.feed = [];
     this.feedId = 0;
+    this.playerKillStreak = 0;
+    this.playerLastKillAt = -10;
     this.firstBlood = false;
     this.warned30 = false;
     this.warned10 = false;
@@ -475,6 +481,7 @@ export class Game {
       this.boundListeners.push([target, type, listener]);
     };
     add(window, 'resize', this.handleResize as EventListener);
+    add(window, 'keydown', this.handleDebugKey as EventListener);
     add(document, 'pointerlockchange', this.handlePointerLockChange as EventListener);
     add(document, 'pointerlockerror', this.handlePointerLockError as EventListener);
     add(document, 'visibilitychange', this.handleVisibilityChange as EventListener);
@@ -482,6 +489,14 @@ export class Game {
 
   private handleResize = (): void => {
     this.resize();
+  };
+
+  private handleDebugKey = (event: KeyboardEvent): void => {
+    if (event.code !== 'F1') return;
+    event.preventDefault();
+    this.debugColliders = !this.debugColliders;
+    this.world.setDebugWireframes(this.debugColliders);
+    this.publishNow();
   };
 
   /** Explicit Escape handling makes pausing work even when the browser does not release pointer lock itself. */
@@ -1511,17 +1526,34 @@ export class Game {
 
     if (killer.isPlayer) {
       const points = 100 + (headshot ? 50 : 0);
+      this.playerKillStreak = this.time - this.playerLastKillAt <= 5.5 ? this.playerKillStreak + 1 : 1;
+      this.playerLastKillAt = this.time;
+      const streakLabel =
+        this.playerKillStreak === 2
+          ? 'DOUBLE KILL'
+          : this.playerKillStreak === 3
+            ? 'TRIPLE KILL'
+            : this.playerKillStreak === 4
+              ? 'QUAD KILL'
+              : this.playerKillStreak >= 5
+                ? 'UNSTOPPABLE'
+                : headshot
+                  ? 'HEADSHOT'
+                  : 'KILL';
       this.audio.hitmarker('kill');
       this.store.emit({ type: 'hitmarker', kill: true, headshot });
       this.store.emit({
         type: 'kill-popup',
-        text: `${headshot ? 'HEADSHOT' : 'ELIMINATED'}  +${points}`,
+        text: `${streakLabel} +${points}`,
         headshot,
         kill: true,
+        streak: this.playerKillStreak,
       });
     }
 
     if (victim.isPlayer) {
+      this.playerKillStreak = 0;
+      this.playerLastKillAt = -10;
       this.player.alive = false;
       this.player.health = 0;
       this.playerRespawnAt = this.time + RESPAWN_TIME;
@@ -1701,6 +1733,7 @@ export class Game {
       feed: this.feed.slice(),
       scoreRows: this.buildScoreRows(),
       result: this.matchResult,
+      debugColliders: this.debugColliders,
     };
     this.store.setSnapshot(snapshot);
   }

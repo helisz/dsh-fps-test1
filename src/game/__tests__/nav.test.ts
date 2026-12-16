@@ -66,7 +66,7 @@ describe('map navigation', () => {
   });
 });
 
-const italianBlockers = ITALIAN_SOLIDS.map((o) => {
+const italianBlockers = ITALIAN_SOLIDS.filter((o) => o.kind !== 'canal').map((o) => {
   const baseY = o.baseY ?? 0;
   return new Box3(
     new Vector3(o.x - o.w / 2, baseY, o.z - o.d / 2),
@@ -106,6 +106,24 @@ describe('Italian Town navigation & sightlines', () => {
     for (const [wx, wz, label] of waypoints) {
       const wpPath = italianNav.findPath(blue.x, blue.z, wx, wz);
       expect(wpPath, `route to ${label}`).not.toBeNull();
+    }
+  });
+
+  it('enforces half-cover height (0.9-1.05m), >=2.5m barricades, and wadeable shallow canal', () => {
+    for (const s of ITALIAN_SOLIDS) {
+      if (s.kind === 'crate' || s.kind === 'barrel' || s.kind === 'fountain') {
+        expect(s.h, `${s.kind} at (${s.x},${s.z})`).toBeGreaterThanOrEqual(0.9);
+        expect(s.h, `${s.kind} at (${s.x},${s.z})`).toBeLessThanOrEqual(1.05);
+      }
+      if (s.kind === 'barricade') {
+        expect(s.h, `barricade at (${s.x},${s.z})`).toBeGreaterThanOrEqual(2.5);
+      }
+    }
+    // Shallow canal centers must be walkable (wadeable, no invisible green collider)
+    for (const c of ITALIAN_SOLIDS.filter((o) => o.kind === 'canal')) {
+      const p = italianNav.nearestPoint(c.x, c.z);
+      expect(p, `canal at (${c.x},${c.z})`).not.toBeNull();
+      expect(Math.hypot(p!.x - c.x, p!.z - c.z)).toBeLessThan(0.75);
     }
   });
 

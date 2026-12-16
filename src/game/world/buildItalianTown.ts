@@ -168,10 +168,23 @@ function makePitchedRoofGeometry(w: number, d: number, peakH: number): THREE.Buf
   return geo;
 }
 
+export type CollisionLayer = 'VisualOnly' | 'BulletHitbox' | 'PlayerCollider' | 'OutOfBounds';
+
+function tagLayer<T extends THREE.Object3D>(obj: T, layer: CollisionLayer): T {
+  obj.userData.collisionType = layer;
+  return obj;
+}
+
+/** Build an axis-aligned Box3 from center (cx, cz), base elevation baseY, and full dimensions (w, h, d). */
+function centeredBox(cx: number, baseY: number, cz: number, w: number, h: number, d: number): THREE.Box3 {
+  return makeBox(cx - w / 2, cx + w / 2, baseY, baseY + h, cz - d / 2, cz + d / 2);
+}
+
 export function buildItalianTown(
   scene: THREE.Scene,
   interiorBoxes: THREE.Box3[],
   raySolids: RaySolid[],
+  boundaryBoxes: THREE.Box3[],
   track: <T extends THREE.Material>(mat: T) => T,
   makeRampGeo: (width: number, run: number, rise: number) => THREE.BufferGeometry,
 ): ItalianTownBuildResult {
@@ -392,119 +405,240 @@ export function buildItalianTown(
   addWalkway(18.0, 4.5, 4.4, 15.0); // East Alley
 
   // ---------------------------------------------------------------------------
-  // 4. Three decorative stone bridges over the canal
+  // 4. Three wide stone bridges over the shallow canal
+  //    Bridge roadway is completely open (>= 3.8m wide); ONLY the 0.24m side
+  //    parapets (h = 0.95m half-cover) have BulletHitbox + PlayerCollider.
   // ---------------------------------------------------------------------------
   const addBridge = (x: number, z: number, w: number, d: number, railsAlong: 'x' | 'z') => {
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), walkwayMat);
+    const deck = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), walkwayMat), 'VisualOnly');
     deck.position.set(x, 0.04, z);
     deck.receiveShadow = true;
     scene.add(deck);
-    const railH = 0.48;
+    const railH = 0.95;
     if (railsAlong === 'x') {
       for (const s of [-1, 1]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(w, railH, 0.24), castleStoneMat);
-        rail.position.set(x, railH / 2, z + s * (d / 2 - 0.12));
+        const rz = z + s * (d / 2 - 0.12);
+        const rail = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(w, railH, 0.24), castleStoneMat), 'BulletHitbox');
+        rail.position.set(x, railH / 2, rz);
         rail.castShadow = true;
+        rail.receiveShadow = true;
         scene.add(rail);
+        const railBox = centeredBox(x, 0, rz, w, railH, 0.24);
+        interiorBoxes.push(railBox);
+        raySolids.push({ box: railBox, kind: 'wall' });
       }
     } else {
       for (const s of [-1, 1]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.24, railH, d), castleStoneMat);
-        rail.position.set(x + s * (w / 2 - 0.12), railH / 2, z);
+        const rx = x + s * (w / 2 - 0.12);
+        const rail = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(0.24, railH, d), castleStoneMat), 'BulletHitbox');
+        rail.position.set(rx, railH / 2, z);
         rail.castShadow = true;
+        rail.receiveShadow = true;
         scene.add(rail);
+        const railBox = centeredBox(rx, 0, z, 0.24, railH, d);
+        interiorBoxes.push(railBox);
+        raySolids.push({ box: railBox, kind: 'wall' });
       }
     }
   };
   // North/Port bridge, Central Piazza bridge, South Canal bridge
-  addBridge(-7.5, -11.2, 4.4, 3.8, 'x');
+  addBridge(-7.5, -11.2, 4.4, 4.0, 'x');
   addBridge(-4.2, 0.5, 5.0, 5.2, 'x');
-  addBridge(13.4, 13.8, 4.2, 4.8, 'z');
+  addBridge(13.4, 13.8, 4.4, 4.8, 'z');
+
+  // Hollow Stone Archways (clearance >= 2.8m height, >= 3.2m width — NEVER blocked by an oversized AABB)
+  const addHollowArch = (
+    cx: number,
+    baseY: number,
+    cz: number,
+    clearWidth: number,
+    clearHeight: number,
+    pillarW: number,
+    depth: number,
+    lintelH: number,
+    axis: 'x' | 'z',
+  ) => {
+    const offset = clearWidth / 2 + pillarW / 2;
+    for (const s of [-1, 1]) {
+      const px = axis === 'x' ? cx + s * offset : cx;
+      const pz = axis === 'x' ? cz : cz + s * offset;
+      const pw = axis === 'x' ? pillarW : depth;
+      const pd = axis === 'x' ? depth : pillarW;
+      const pillar = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(pw, clearHeight, pd), castleStoneMat), 'BulletHitbox');
+      pillar.position.set(px, baseY + clearHeight / 2, pz);
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
+      scene.add(pillar);
+      const pBox = centeredBox(px, baseY, pz, pw, clearHeight, pd);
+      interiorBoxes.push(pBox);
+      raySolids.push({ box: pBox, kind: 'wall' });
+    }
+    // Overhead lintel: BulletHitbox only above head clearance (>= 2.8m), NEVER in interiorBoxes!
+    const totalSpan = clearWidth + pillarW * 2;
+    const lw = axis === 'x' ? totalSpan : depth;
+    const ld = axis === 'x' ? depth : totalSpan;
+    const lintel = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(lw, lintelH, ld), castleDarkMat), 'BulletHitbox');
+    lintel.position.set(cx, baseY + clearHeight + lintelH / 2, cz);
+    lintel.castShadow = true;
+    lintel.receiveShadow = true;
+    scene.add(lintel);
+    raySolids.push({ box: centeredBox(cx, baseY + clearHeight, cz, lw, lintelH, ld), kind: 'wall' });
+  };
+  // Castle main gatehouse lintel spanning over the main staircase (width 3.4m, clearance 3.0m above terrace)
+  addHollowArch(13.0, ITALIAN_CASTLE_HEIGHT, -9.9, 3.4, 3.0, 0.75, 1.5, 1.1, 'z');
+  // North Ruins ancient stone arch spanning the north flank passage (width 3.4m, clearance 2.9m)
+  addHollowArch(-14.0, 0, -11.4, 3.4, 2.9, 0.7, 0.9, 0.95, 'x');
 
   // ---------------------------------------------------------------------------
-  // 5. Solids (houses, castle walls, ruins, fountain, canal, crates, barrels)
-  //    Every raySolid strictly matches visible geometry so bullets never hit air.
+  // 5. Solids (1:1 visual/collider alignment across BulletHitbox & PlayerCollider)
   // ---------------------------------------------------------------------------
   let fountainWater: THREE.Mesh | null = null;
 
   const addSolid = (def: TownSolidDef) => {
     const baseY = def.baseY ?? 0;
-    const box = makeBox(def.x, baseY, def.z, def.w, def.h, def.d);
+
+    if (def.kind === 'canal') {
+      // Shallow wadeable Mediterranean canal: VisualOnly water + flush stone trim.
+      // ZERO green PlayerCollider or red BulletHitbox blocking walking or shooting!
+      const water = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w - 0.24, 0.06, def.d - 0.24), waterMat), 'VisualOnly');
+      water.position.set(def.x, 0.02, def.z);
+      scene.add(water);
+      const trimH = 0.06;
+      for (const s of [-1, 1]) {
+        const cz = def.z + s * (def.d / 2 - 0.09);
+        const trimX = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w, trimH, 0.18), castleStoneMat), 'VisualOnly');
+        trimX.position.set(def.x, trimH / 2, cz);
+        trimX.receiveShadow = true;
+        scene.add(trimX);
+
+        const cx = def.x + s * (def.w / 2 - 0.09);
+        const trimZ = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(0.18, trimH, def.d), castleStoneMat), 'VisualOnly');
+        trimZ.position.set(cx, trimH / 2, def.z);
+        trimZ.receiveShadow = true;
+        scene.add(trimZ);
+      }
+      return;
+    }
+
+    if (def.kind === 'barrel') {
+      // Tight per-barrel 1:1 colliders (NO oversized group AABB in either layer!)
+      const offsets = [
+        [-def.w * 0.24, -def.d * 0.2],
+        [def.w * 0.24, def.d * 0.18],
+        [0, -def.d * 0.14],
+      ];
+      for (const [ox, oz] of offsets) {
+        const r = 0.34;
+        const bx = def.x + ox;
+        const bz = def.z + oz;
+        const barrel = tagLayer(
+          new THREE.Mesh(new THREE.CylinderGeometry(r, r, def.h, 10), woodMat),
+          'BulletHitbox',
+        );
+        barrel.position.set(bx, baseY + def.h / 2, bz);
+        barrel.castShadow = true;
+        barrel.receiveShadow = true;
+        scene.add(barrel);
+        const bBox = centeredBox(bx, baseY, bz, r * 1.9, def.h, r * 1.9);
+        interiorBoxes.push(bBox);
+        raySolids.push({ box: bBox, kind: 'crate' });
+        for (const bandY of [0.22, def.h - 0.22]) {
+          const band = tagLayer(
+            new THREE.Mesh(new THREE.CylinderGeometry(r + 0.015, r + 0.015, 0.07, 10), metalMat),
+            'VisualOnly',
+          );
+          band.position.set(bx, baseY + bandY, bz);
+          scene.add(band);
+        }
+      }
+      return;
+    }
+
+    const box = centeredBox(def.x, baseY, def.z, def.w, def.h, def.d);
     interiorBoxes.push(box);
 
     if (def.kind === 'house') {
       raySolids.push({ box, kind: 'wall' });
       const v = (def.variant ?? 0) % wallMats.length;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), wallMats[v]);
+      const body = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), wallMats[v]), 'BulletHitbox');
       body.position.set(def.x, baseY + def.h / 2, def.z);
       body.castShadow = true;
       body.receiveShadow = true;
       scene.add(body);
 
-      // Stone plinth trim at ground level
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(def.w + 0.14, 0.55, def.d + 0.14), castleStoneMat);
+      // Flush stone plinth trim (< 0.05m deviation from collider)
+      const plinth = tagLayer(
+        new THREE.Mesh(new THREE.BoxGeometry(def.w + 0.04, 0.55, def.d + 0.04), castleStoneMat),
+        'VisualOnly',
+      );
       plinth.position.set(def.x, baseY + 0.275, def.z);
       plinth.receiveShadow = true;
       scene.add(plinth);
 
-      // Terracotta pitched roof
+      // Terracotta pitched roof (VisualOnly)
       const peakH = Math.min(2.2, Math.min(def.w, def.d) * 0.42);
-      const roof = new THREE.Mesh(makePitchedRoofGeometry(def.w, def.d, peakH), roofMats[v]);
+      const roof = tagLayer(new THREE.Mesh(makePitchedRoofGeometry(def.w, def.d, peakH), roofMats[v]), 'VisualOnly');
       roof.position.set(def.x, baseY + def.h, def.z);
       roof.castShadow = true;
       roof.receiveShadow = true;
       scene.add(roof);
 
-      // Simple windows on upper floor
+      // Simple windows on upper floor (VisualOnly)
       const winY = baseY + def.h * 0.65;
       const winCountX = Math.max(1, Math.floor(def.w / 2.6));
       for (let i = 0; i < winCountX; i++) {
         const wx = def.x - def.w / 2 + ((i + 0.5) * def.w) / winCountX;
         for (const sz of [-1, 1]) {
-          const win = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.92, 0.08), windowMat);
-          win.position.set(wx, winY, def.z + sz * (def.d / 2 + 0.02));
+          const win = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.92, 0.06), windowMat), 'VisualOnly');
+          win.position.set(wx, winY, def.z + sz * (def.d / 2 + 0.01));
           scene.add(win);
         }
       }
 
-      // Colorful shop awning + arched doorway on street-facing side
+      // Colorful cloth shop awning + doorway (strictly VisualOnly — bullets pass through cloth awnings!)
       if (def.awning) {
         const awMat = awningMats[v];
         const awY = baseY + 2.55;
         const awDepth = 1.05;
         const awLen = (def.awning === 'n' || def.awning === 's' ? def.w : def.d) * 0.62;
-        const aw = new THREE.Mesh(
-          new THREE.BoxGeometry(
-            def.awning === 'n' || def.awning === 's' ? awLen : awDepth,
-            0.14,
-            def.awning === 'n' || def.awning === 's' ? awDepth : awLen,
+        const aw = tagLayer(
+          new THREE.Mesh(
+            new THREE.BoxGeometry(
+              def.awning === 'n' || def.awning === 's' ? awLen : awDepth,
+              0.14,
+              def.awning === 'n' || def.awning === 's' ? awDepth : awLen,
+            ),
+            awMat,
           ),
-          awMat,
+          'VisualOnly',
         );
-        const door = new THREE.Mesh(
-          new THREE.BoxGeometry(
-            def.awning === 'n' || def.awning === 's' ? 1.15 : 0.1,
-            2.15,
-            def.awning === 'n' || def.awning === 's' ? 0.1 : 1.15,
+        const door = tagLayer(
+          new THREE.Mesh(
+            new THREE.BoxGeometry(
+              def.awning === 'n' || def.awning === 's' ? 1.15 : 0.08,
+              2.15,
+              def.awning === 'n' || def.awning === 's' ? 0.08 : 1.15,
+            ),
+            doorMat,
           ),
-          doorMat,
+          'VisualOnly',
         );
         if (def.awning === 's') {
           aw.position.set(def.x, awY, def.z + def.d / 2 + awDepth / 2);
           aw.rotation.x = 0.26;
-          door.position.set(def.x, baseY + 1.08, def.z + def.d / 2 + 0.03);
+          door.position.set(def.x, baseY + 1.08, def.z + def.d / 2 + 0.02);
         } else if (def.awning === 'n') {
           aw.position.set(def.x, awY, def.z - def.d / 2 - awDepth / 2);
           aw.rotation.x = -0.26;
-          door.position.set(def.x, baseY + 1.08, def.z - def.d / 2 - 0.03);
+          door.position.set(def.x, baseY + 1.08, def.z - def.d / 2 - 0.02);
         } else if (def.awning === 'e') {
           aw.position.set(def.x + def.w / 2 + awDepth / 2, awY, def.z);
           aw.rotation.z = -0.26;
-          door.position.set(def.x + def.w / 2 + 0.03, baseY + 1.08, def.z);
+          door.position.set(def.x + def.w / 2 + 0.02, baseY + 1.08, def.z);
         } else {
           aw.position.set(def.x - def.w / 2 - awDepth / 2, awY, def.z);
           aw.rotation.z = 0.26;
-          door.position.set(def.x - def.w / 2 - 0.03, baseY + 1.08, def.z);
+          door.position.set(def.x - def.w / 2 - 0.02, baseY + 1.08, def.z);
         }
         aw.castShadow = true;
         scene.add(aw, door);
@@ -513,11 +647,11 @@ export function buildItalianTown(
       // Church bell tower on the NE castle landmark
       if (def.bellTower) {
         const towerH = 6.2;
-        const tower = new THREE.Mesh(new THREE.BoxGeometry(2.6, towerH, 2.6), wallMats[0]);
+        const tower = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(2.6, towerH, 2.6), wallMats[0]), 'VisualOnly');
         tower.position.set(def.x - def.w * 0.28, baseY + def.h + towerH / 2 - 0.5, def.z + def.d * 0.15);
         tower.castShadow = true;
         scene.add(tower);
-        const spire = new THREE.Mesh(new THREE.ConeGeometry(2.05, 2.4, 4), roofMats[0]);
+        const spire = tagLayer(new THREE.Mesh(new THREE.ConeGeometry(2.05, 2.4, 4), roofMats[0]), 'VisualOnly');
         spire.rotation.y = Math.PI / 4;
         spire.position.set(tower.position.x, baseY + def.h + towerH + 0.65, tower.position.z);
         spire.castShadow = true;
@@ -528,17 +662,16 @@ export function buildItalianTown(
 
     if (def.kind === 'castle') {
       raySolids.push({ box, kind: 'wall' });
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), castleStoneMat);
+      const wall = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), castleStoneMat), 'BulletHitbox');
       wall.position.set(def.x, baseY + def.h / 2, def.z);
       wall.castShadow = true;
       wall.receiveShadow = true;
       scene.add(wall);
-      // Crenellations along top of castle wall
       const alongX = def.w >= def.d;
       const count = Math.max(2, Math.floor((alongX ? def.w : def.d) / 1.4));
       for (let i = 0; i < count; i++) {
         const t = (i + 0.5) / count - 0.5;
-        const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.55, 0.65), castleDarkMat);
+        const merlon = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.55, 0.65), castleDarkMat), 'VisualOnly');
         merlon.position.set(
           def.x + (alongX ? t * (def.w - 0.7) : 0),
           baseY + def.h + 0.275,
@@ -552,118 +685,81 @@ export function buildItalianTown(
 
     if (def.kind === 'ruin') {
       raySolids.push({ box, kind: 'wall' });
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), ruinStoneMat);
+      const wall = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), ruinStoneMat), 'BulletHitbox');
       wall.position.set(def.x, baseY + def.h / 2, def.z);
       wall.castShadow = true;
       wall.receiveShadow = true;
       scene.add(wall);
-      const moss = new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.7, 0.16, def.d + 0.08), grassMat);
-      moss.position.set(def.x - def.w * 0.08, baseY + def.h + 0.08, def.z);
+      const moss = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.7, 0.14, def.d + 0.04), grassMat), 'VisualOnly');
+      moss.position.set(def.x - def.w * 0.08, baseY + def.h + 0.07, def.z);
       scene.add(moss);
       return;
     }
 
     if (def.kind === 'fountain') {
-      // Match raySolids strictly to visible basin (h = 0.85) + narrow center pillar so shots pass over the water.
-      raySolids.push({ box: makeBox(def.x, 0, def.z, 2.9, 0.85, 2.9), kind: 'wall' });
-      raySolids.push({ box: makeBox(def.x, 0.85, def.z, 0.72, 1.15, 0.72), kind: 'wall' });
+      // 1:1 basin half-cover (h = 0.92m) + narrow center stone pillar; water & jet are VisualOnly.
+      raySolids.push({ box, kind: 'wall' });
+      raySolids.push({ box: centeredBox(def.x, def.h, def.z, 0.7, 1.05, 0.7), kind: 'wall' });
 
-      const basin = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.9, 0.85, 8), castleStoneMat);
-      basin.position.set(def.x, 0.425, def.z);
+      const basin = tagLayer(
+        new THREE.Mesh(new THREE.CylinderGeometry(1.52, 1.56, def.h, 8), castleStoneMat),
+        'BulletHitbox',
+      );
+      basin.position.set(def.x, def.h / 2, def.z);
       basin.castShadow = true;
       basin.receiveShadow = true;
       scene.add(basin);
 
-      const water = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.12, 8), waterMat);
-      water.position.set(def.x, 0.78, def.z);
+      const water = tagLayer(new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.32, 0.1, 8), waterMat), 'VisualOnly');
+      water.position.set(def.x, def.h - 0.08, def.z);
       scene.add(water);
       fountainWater = water;
 
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 1.65, 8), castleStoneMat);
-      pillar.position.set(def.x, 1.2, def.z);
+      const pillar = tagLayer(
+        new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 1.05, 8), castleStoneMat),
+        'BulletHitbox',
+      );
+      pillar.position.set(def.x, def.h + 0.525, def.z);
       pillar.castShadow = true;
       scene.add(pillar);
 
-      const topBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.32, 0.35, 8), piazzaMat);
-      topBowl.position.set(def.x, 1.88, def.z);
+      const topBowl = tagLayer(new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.32, 0.3, 8), piazzaMat), 'VisualOnly');
+      topBowl.position.set(def.x, def.h + 1.08, def.z);
       topBowl.castShadow = true;
       scene.add(topBowl);
 
-      const jet = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.55, 6), foamMat);
-      jet.position.set(def.x, 2.28, def.z);
+      const jet = tagLayer(new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 6), foamMat), 'VisualOnly');
+      jet.position.set(def.x, def.h + 1.44, def.z);
       scene.add(jet);
       return;
     }
 
-    if (def.kind === 'canal') {
-      // Canal water blocks walking (interiorBoxes), but ONLY the low visible stone curbs block bullets!
-      const water = new THREE.Mesh(new THREE.BoxGeometry(def.w - 0.3, 0.12, def.d - 0.3), waterMat);
-      water.position.set(def.x, 0.04, def.z);
-      scene.add(water);
-      const curbH = 0.5;
-      for (const s of [-1, 1]) {
-        const cz = def.z + s * (def.d / 2 - 0.14);
-        const curbX = new THREE.Mesh(new THREE.BoxGeometry(def.w, curbH, 0.28), castleStoneMat);
-        curbX.position.set(def.x, curbH / 2, cz);
-        curbX.castShadow = true;
-        scene.add(curbX);
-        raySolids.push({ box: makeBox(def.x, 0, cz, def.w, curbH, 0.28), kind: 'wall' });
-
-        const cx = def.x + s * (def.w / 2 - 0.14);
-        const curbZ = new THREE.Mesh(new THREE.BoxGeometry(0.28, curbH, def.d), castleStoneMat);
-        curbZ.position.set(cx, curbH / 2, def.z);
-        curbZ.castShadow = true;
-        scene.add(curbZ);
-        raySolids.push({ box: makeBox(cx, 0, def.z, 0.28, curbH, def.d), kind: 'wall' });
-      }
-      return;
-    }
-
-    if (def.kind === 'barrel') {
-      // Tight per-barrel bullet colliders so shots between barrels aren't blocked by empty air.
-      const offsets = [
-        [-def.w * 0.22, -def.d * 0.18],
-        [def.w * 0.22, def.d * 0.16],
-        [0, -def.d * 0.15],
-      ];
-      for (const [ox, oz] of offsets) {
-        const r = 0.36;
-        const bx = def.x + ox;
-        const bz = def.z + oz;
-        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.88, r * 0.88, def.h, 10), woodMat);
-        barrel.position.set(bx, baseY + def.h / 2, bz);
-        barrel.castShadow = true;
-        barrel.receiveShadow = true;
-        scene.add(barrel);
-        raySolids.push({ box: makeBox(bx, baseY, bz, r * 1.65, def.h, r * 1.65), kind: 'crate' });
-        for (const bandY of [0.28, def.h - 0.28]) {
-          const band = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.91, r * 0.91, 0.08, 10), metalMat);
-          band.position.set(bx, baseY + bandY, bz);
-          scene.add(band);
-        }
-      }
-      return;
-    }
-
     if (def.kind === 'barricade') {
-      // Solid visual stone-and-crate roadblock matching its exact collision footprint (no hollow gaps).
-      raySolids.push({ box, kind: 'crate' });
-      const block = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h * 0.65, def.d), castleDarkMat);
-      block.position.set(def.x, baseY + def.h * 0.325, def.z);
+      // Solid road-end barrier (>= 2.5m tall): stone rubble base + stacked crates + timber/iron gate
+      raySolids.push({ box, kind: 'wall' });
+      const rubbleH = def.h * 0.48;
+      const block = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w, rubbleH, def.d), castleDarkMat), 'BulletHitbox');
+      block.position.set(def.x, baseY + rubbleH / 2, def.z);
       block.castShadow = true;
       block.receiveShadow = true;
       scene.add(block);
-      const topCrates = new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.96, def.h * 0.35, def.d * 0.92), crateMat);
-      topCrates.position.set(def.x, baseY + def.h * 0.825, def.z);
+      const midH = def.h * 0.32;
+      const topCrates = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.98, midH, def.d * 0.98), crateMat), 'BulletHitbox');
+      topCrates.position.set(def.x, baseY + rubbleH + midH / 2, def.z);
       topCrates.castShadow = true;
       topCrates.receiveShadow = true;
       scene.add(topCrates);
+      const topH = def.h - rubbleH - midH;
+      const gateBeam = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w, topH, def.d), metalMat), 'BulletHitbox');
+      gateBeam.position.set(def.x, baseY + rubbleH + midH + topH / 2, def.z);
+      gateBeam.castShadow = true;
+      scene.add(gateBeam);
       return;
     }
 
-    // Default: wooden supply crate
+    // Default: wooden supply crate (strict half-cover 0.95m ~ 1.0m, 1:1 visual/collider)
     raySolids.push({ box, kind: 'crate' });
-    const crate = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), crateMat);
+    const crate = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), crateMat), 'BulletHitbox');
     crate.position.set(def.x, baseY + def.h / 2, def.z);
     crate.castShadow = true;
     crate.receiveShadow = true;
@@ -675,38 +771,41 @@ export function buildItalianTown(
   }
 
   // ---------------------------------------------------------------------------
-  // 6. Full-length perimeter walls (ZERO visual gaps, raycast matches visible height)
+  // 6. Natural physical perimeter walls (ZERO invisible walls; OutOfBounds layer)
+  //    Inland (N/E): >= 3.5m fortress walls (5.2m). Coastal (W/S): 1.65m breakwater seawall.
   // ---------------------------------------------------------------------------
   const t = WALL_THICKNESS;
   const fullW = ARENA_HALF_X * 2 + t * 2;
   const fullD = ARENA_HALF_Z * 2 + t * 2;
 
   const addPerimeterBarrier = (x: number, z: number, w: number, d: number, h: number, mat: THREE.Material) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    const m = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat), 'OutOfBounds');
     m.position.set(x, h / 2, z);
     m.castShadow = true;
     m.receiveShadow = true;
     scene.add(m);
-    raySolids.push({ box: makeBox(x, 0, z, w, h, d), kind: 'wall' });
+    const bBox = centeredBox(x, 0, z, w, h, d);
+    boundaryBoxes.push(bBox);
+    raySolids.push({ box: bBox, kind: 'wall' });
   };
 
-  // North & East tall fortress walls
+  // North & East tall fortress walls (5.2m >= 3.5m)
   addPerimeterBarrier(0, -ARENA_HALF_Z - t / 2, fullW, t, 5.2, castleStoneMat);
   addPerimeterBarrier(ARENA_HALF_X + t / 2, 0, t, fullD, 5.2, castleStoneMat);
-  // West & South continuous stone harbor seawalls (100% coverage, no invisible boundary gaps)
-  addPerimeterBarrier(-ARENA_HALF_X - t / 2, 0, t, fullD, 1.75, castleStoneMat);
-  addPerimeterBarrier(0, ARENA_HALF_Z + t / 2, fullW, t, 1.75, castleStoneMat);
+  // West & South continuous stone harbor breakwater seawalls (1.65m, exact visible height)
+  addPerimeterBarrier(-ARENA_HALF_X - t / 2, 0, t, fullD, 1.65, castleStoneMat);
+  addPerimeterBarrier(0, ARENA_HALF_Z + t / 2, fullW, t, 1.65, castleStoneMat);
 
-  // Harbor stone bollards & wooden dock posts along West & South seawalls for visual polish
+  // Harbor stone bollards & wooden dock posts along West & South seawalls (VisualOnly accents)
   for (let z = -16; z <= 18; z += 5.5) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.2, 0.65), castleDarkMat);
-    post.position.set(-ARENA_HALF_X - t * 0.25, 1.1, z);
+    const post = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.05, 0.65), castleDarkMat), 'VisualOnly');
+    post.position.set(-ARENA_HALF_X - t * 0.25, 1.025, z);
     post.castShadow = true;
     scene.add(post);
   }
   for (let x = -26; x <= 26; x += 6.5) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.2, 0.65), castleDarkMat);
-    post.position.set(x, 1.1, ARENA_HALF_Z + t * 0.25);
+    const post = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.05, 0.65), castleDarkMat), 'VisualOnly');
+    post.position.set(x, 1.025, ARENA_HALF_Z + t * 0.25);
     post.castShadow = true;
     scene.add(post);
   }
@@ -759,17 +858,26 @@ export function buildItalianTown(
   const trunkMat = track(toonMaterial('#6f492b', { flatShading: true }));
 
   const addTree = (x: number, y: number, z: number, cypress: boolean, scale = 1) => {
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.22 * scale, 1.4 * scale, 6), trunkMat);
+    const trunk = tagLayer(
+      new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.22 * scale, 1.4 * scale, 6), trunkMat),
+      'VisualOnly',
+    );
     trunk.position.set(x, y + 0.7 * scale, z);
     trunk.castShadow = true;
     scene.add(trunk);
     if (cypress) {
-      const foliage = new THREE.Mesh(new THREE.ConeGeometry(0.75 * scale, 4.4 * scale, 7), cypressMat);
+      const foliage = tagLayer(
+        new THREE.Mesh(new THREE.ConeGeometry(0.75 * scale, 4.4 * scale, 7), cypressMat),
+        'VisualOnly',
+      );
       foliage.position.set(x, y + 3.0 * scale, z);
       foliage.castShadow = true;
       scene.add(foliage);
     } else {
-      const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(1.35 * scale, 0), oliveMat);
+      const foliage = tagLayer(
+        new THREE.Mesh(new THREE.DodecahedronGeometry(1.35 * scale, 0), oliveMat),
+        'VisualOnly',
+      );
       foliage.position.set(x, y + 2.0 * scale, z);
       foliage.castShadow = true;
       scene.add(foliage);
