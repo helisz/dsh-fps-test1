@@ -6,12 +6,15 @@ export type GamePhase = 'menu' | 'playing' | 'paused' | 'ended';
 export type BotLane = 'west' | 'mid' | 'east';
 export type MatchOutcome = 'victory' | 'defeat' | 'draw';
 export type MapId = 'ice-arena' | 'italian-town';
+export type GraphicsQuality = 'auto' | 'high' | 'balanced' | 'low';
+export type ResolvedGraphicsQuality = Exclude<GraphicsQuality, 'auto'>;
 
 export interface GameSettings {
   sensitivity: number;
   fov: number;
   volume: number;
   gore: boolean;
+  graphics: GraphicsQuality;
 }
 
 export interface MatchConfig {

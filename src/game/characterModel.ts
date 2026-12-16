@@ -137,17 +137,17 @@ function weaponHold(weaponId: WeaponId): {
   }
   if (weaponId === 'smg') {
     return {
-      pos: [0.24, 1.035, -0.24],
+      pos: [0.24, 1.035, -0.29],
       scale: 0.7,
-      rightHand: [0.24, 0.98, -0.25],
-      leftHand: [0.14, 1.0, -0.5],
+      rightHand: [0.24, 0.98, -0.28],
+      leftHand: [0.14, 1.0, -0.55],
     };
   }
   return {
-    pos: [0.24, 1.035, -0.22],
-    scale: 0.62,
-    rightHand: [0.24, 0.98, -0.23],
-    leftHand: [0.15, 0.98, -0.53],
+    pos: [0.24, 1.035, -0.27],
+    scale: 0.75,
+    rightHand: [0.24, 0.98, -0.27],
+    leftHand: [0.15, 0.98, -0.6],
   };
 }
 

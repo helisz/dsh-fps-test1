@@ -40,6 +40,8 @@ export class Bot implements Combatant {
   readonly def: WeaponDef;
   readonly lane: BotLane;
   readonly rig: BotRig;
+  private homeX: number;
+  private homeZ: number;
 
   x: number;
   y = 0;
@@ -105,6 +107,8 @@ export class Bot implements Combatant {
     this.mag = this.def.magSize;
     this.x = spawn.x;
     this.z = spawn.z;
+    this.homeX = spawn.x;
+    this.homeZ = spawn.z;
     this.y = game.world.groundHeight(spawn.x, spawn.z);
     this.yaw = yaw;
     this.scanSeed = Math.random() * 10;
@@ -125,6 +129,11 @@ export class Bot implements Combatant {
     return this.weaponId === 'sniper';
   }
 
+  /** Movement aggression uses the match difficulty for both teams. */
+  private get aggression(): number {
+    return this.game.difficultyDef.erraticStrength;
+  }
+
   dispose(): void {
     this.rig.root.parent?.remove(this.rig.root);
     // Shared materials stay alive for the next match; per-rig geometries can be freed.
@@ -138,6 +147,8 @@ export class Bot implements Combatant {
   respawn(spawn: { x: number; z: number }, yaw: number): void {
     this.x = spawn.x;
     this.z = spawn.z;
+    this.homeX = spawn.x;
+    this.homeZ = spawn.z;
     this.y = this.game.world.groundHeight(spawn.x, spawn.z);
     this.yaw = yaw;
     this.health = 100;
@@ -312,6 +323,12 @@ export class Bot implements Combatant {
     return diff.reactionMin + Math.random() * (diff.reactionMax - diff.reactionMin);
   }
 
+  private nextAdvanceHold(now: number): number {
+    const aggression = this.aggression;
+    const base = this.isSniper ? 0.9 + Math.random() * 1.1 : 0.28 + Math.random() * 0.55;
+    return now + base * (1 - 0.4 * aggression);
+  }
+
   private pickAdvanceGoal(now: number): void {
     const nav = this.game.world.nav;
     const { minX, maxX, minZ: z1, maxZ: z2 } = this.game.world.pickBotGoalRect(
@@ -320,13 +337,25 @@ export class Bot implements Combatant {
       this.isSniper,
     );
     const cur = this.advanceGoal;
-    for (let attempt = 0; attempt < 6; attempt++) {
+    const aggression = this.aggression;
+    let best: { x: number; z: number } | null = null;
+    let bestScore = -Infinity;
+    for (let attempt = 0; attempt < 8; attempt++) {
       const p = nav.randomPointInRect(minX, maxX, z1, z2);
       if (!p) continue;
-      if (cur && Math.hypot(p.x - cur.x, p.z - cur.z) < 4) continue;
-      if (Math.hypot(p.x - this.x, p.z - this.z) < 2.5) continue;
-      this.advanceGoal = { x: p.x, z: p.z };
-      this.planPathTo(p.x, p.z, now);
+      if (cur && Math.hypot(p.x - cur.x, p.z - cur.z) < 3) continue;
+      if (Math.hypot(p.x - this.x, p.z - this.z) < 2) continue;
+      const depth = Math.hypot(p.x - this.homeX, p.z - this.homeZ);
+      const novelty = cur ? Math.hypot(p.x - cur.x, p.z - cur.z) : 0;
+      const score = depth + novelty * (0.2 + 0.4 * aggression) + Math.random() * (2.2 - 1.4 * aggression);
+      if (score > bestScore) {
+        best = p;
+        bestScore = score;
+      }
+    }
+    if (best) {
+      this.advanceGoal = { x: best.x, z: best.z };
+      this.planPathTo(best.x, best.z, now);
       return;
     }
     const fallback = nav.randomPointInRect(-27, 27, -17, 17);
@@ -381,22 +410,27 @@ export class Bot implements Combatant {
           this.strafeUntil = now + diff.strafeSwitchMin + Math.random() * (diff.strafeSwitchMax - diff.strafeSwitchMin);
         }
       } else {
+        const wasStrafe = this.mode === 'strafe';
         this.mode = 'strafe';
         this.path = null;
         this.advanceGoal = null;
         const diff = this.difficultyDef;
+        const aggression = this.aggression;
+        if (!wasStrafe) {
+          // Start an engagement by closing distance instead of settling in place.
+          this.strafeDepthDir = 1;
+          this.strafeUntil = 0;
+        }
         if (now >= this.strafeUntil) {
-          // On higher difficulties, flip direction aggressively and mix in diagonal forward/back weaving + stutter-steps.
+          // On higher difficulties, flip direction aggressively and push diagonally toward the target.
           const flipChance = 0.5 + diff.erraticStrength * 0.38;
           this.strafeDir = Math.random() < flipChance ? -this.strafeDir : this.strafeDir;
-          if (diff.erraticStrength > 0.15) {
-            const roll = Math.random();
-            this.strafeDepthDir = roll < 0.35 * diff.erraticStrength ? 1 : roll < 0.7 * diff.erraticStrength ? -1 : 0;
-            if (Math.random() < 0.28 * diff.erraticStrength) {
-              this.strafePauseUntil = now + 0.08 + Math.random() * 0.12;
-            }
-          } else {
-            this.strafeDepthDir = 0;
+          const forwardChance = 0.45 + 0.35 * aggression;
+          const backChance = 0.12 * (1 - aggression);
+          const roll = Math.random();
+          this.strafeDepthDir = roll < forwardChance ? 1 : roll < forwardChance + backChance ? -1 : 0;
+          if (Math.random() < 0.28 * diff.erraticStrength) {
+            this.strafePauseUntil = now + 0.08 + Math.random() * 0.12;
           }
           this.strafeUntil = now + diff.strafeSwitchMin + Math.random() * (diff.strafeSwitchMax - diff.strafeSwitchMin);
         }
@@ -505,7 +539,7 @@ export class Bot implements Combatant {
     if (!this.path || this.pathIndex >= this.path.length) {
       this.arrivedAtGoal = true;
       if (this.mode === 'advance') {
-        this.holdUntil = Math.max(this.holdUntil, now + (this.isSniper ? 2.2 + Math.random() * 2.6 : 0.45 + Math.random() * 0.8));
+        this.holdUntil = Math.max(this.holdUntil, this.nextAdvanceHold(now));
       }
       return { moved: 0, arrived: true };
     }
@@ -520,10 +554,7 @@ export class Bot implements Combatant {
         if (this.pathIndex >= this.path.length) {
           this.arrivedAtGoal = true;
           if (this.mode === 'advance') {
-            this.holdUntil = Math.max(
-              this.holdUntil,
-              now + (this.isSniper ? 2.2 + Math.random() * 2.6 : 0.45 + Math.random() * 0.8),
-            );
+            this.holdUntil = Math.max(this.holdUntil, this.nextAdvanceHold(now));
           }
           return { moved: totalMoved, arrived: true };
         }
@@ -538,10 +569,7 @@ export class Bot implements Combatant {
         if (this.pathIndex >= this.path.length) {
           this.arrivedAtGoal = true;
           if (this.mode === 'advance') {
-            this.holdUntil = Math.max(
-              this.holdUntil,
-              now + (this.isSniper ? 2.2 + Math.random() * 2.6 : 0.45 + Math.random() * 0.8),
-            );
+            this.holdUntil = Math.max(this.holdUntil, this.nextAdvanceHold(now));
           }
           return { moved: totalMoved, arrived: true };
         }
@@ -643,7 +671,11 @@ export class Bot implements Combatant {
         moved = 0;
         desiredYaw = this.yawToFace(target.x, target.z);
       } else {
-        const depthWeight = diff.erraticStrength > 0.15 ? this.strafeDepthDir * (0.45 * diff.erraticStrength) : 0;
+        const aggression = this.aggression;
+        const forwardWeight = 0.45 + 0.35 * aggression;
+        const backWeight = 0.25 + 0.1 * aggression;
+        const depthWeight =
+          this.strafeDepthDir > 0 ? forwardWeight : this.strafeDepthDir < 0 ? -backWeight : 0;
         const jitter = diff.erraticStrength > 0.2 ? 0.85 + 0.3 * Math.sin(now * 9.5 + this.zigzagPhase) : 1;
         let mx = px + ux * depthWeight;
         let mz = pz + uz * depthWeight;

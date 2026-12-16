@@ -27,6 +27,7 @@ import {
   sanitizeSettings,
 } from './config';
 import { Effects } from './effects';
+import { EnvironmentLibrary, ENVIRONMENT_INTENSITY } from './environment';
 import { InputManager } from './input';
 import {
   damp,
@@ -34,6 +35,7 @@ import {
   spreadDirection,
   type CharacterBox,
 } from './physics';
+import { PostFX } from './postfx';
 import { buildWeaponSlots, GameStore } from './store';
 import {
   PLAYER_ID,
@@ -51,6 +53,7 @@ import {
   type MatchOutcome,
   type MatchResult,
   type PlayerSummary,
+  type ResolvedGraphicsQuality,
   type ScoreRow,
   type Team,
   type WeaponId,
@@ -138,6 +141,12 @@ export class Game {
   private destroyed = false;
   private menuTime = 0;
 
+  // Graphics quality, post-processing and environment lighting.
+  private graphics: ResolvedGraphicsQuality = 'balanced';
+  private postFX: PostFX | null = null;
+  private readonly environments = new EnvironmentLibrary();
+  private environmentRequest = 0;
+
   // Pointer lock / pause state.
   private touchMode = false;
   private pointerLocked = false;
@@ -203,22 +212,22 @@ export class Game {
   private playerLastKillAt = -10;
   private debugColliders = false;
 
-  constructor(canvas: HTMLCanvasElement, store: GameStore, initialSettings: GameSettings) {
+  constructor(canvas: HTMLCanvasElement, store: GameStore, initialSettings: GameSettings, initialTouchMode = false) {
     this.canvas = canvas;
     this.store = store;
     this.settings = sanitizeSettings(initialSettings);
+    this.touchMode = initialTouchMode;
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.autoClear = false;
     this.renderer.setClearColor('#bfe8ff', 1);
 
@@ -248,7 +257,8 @@ export class Game {
     };
 
     this.bindDom();
-    this.resize();
+    this.refreshGraphics(true);
+    this.syncEnvironment();
     this.enterMenu();
     this.lastFrame = performance.now();
     this.raf = requestAnimationFrame(this.loop);
@@ -273,6 +283,9 @@ export class Game {
     this.clearBots();
     this.input.dispose();
     this.audio.dispose();
+    this.postFX?.dispose();
+    this.postFX = null;
+    this.environments.dispose();
     this.world.dispose();
     this.viewModel.dispose();
     this.renderer.dispose();
@@ -282,6 +295,7 @@ export class Game {
     this.settings = sanitizeSettings(settings);
     this.audio.setVolume(this.settings.volume);
     this.effects.setGore(this.settings.gore);
+    this.refreshGraphics();
     if (this.phase !== 'playing') {
       // If paused or in the menu, show the new FOV immediately once simulation resumes.
       if (this.phase === 'menu') {
@@ -301,6 +315,9 @@ export class Game {
     this.effects = new Effects(this.world.scene);
     this.effects.setGore(this.settings.gore);
     this.renderer.setClearColor(mapId === 'italian-town' ? '#9cd3f8' : '#bfe8ff', 1);
+    this.postFX?.setWorld(this.world.scene);
+    this.applyShadowQuality();
+    this.syncEnvironment();
   }
 
   startMatch(config: MatchConfig, reason: 'new' | 'again' | 'restart' = 'new'): void {
@@ -431,6 +448,7 @@ export class Game {
       this.resumeRequested = false;
       this.releasePointerLock();
     }
+    this.refreshGraphics();
   }
 
   pause(reason: string): void {
@@ -588,11 +606,61 @@ export class Game {
   resize(): void {
     const width = Math.max(1, this.canvas.clientWidth || window.innerWidth);
     const height = Math.max(1, this.canvas.clientHeight || window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    const ratioCap = this.graphics === 'high' ? 1.5 : this.graphics === 'balanced' ? 1 : 0.85;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, ratioCap);
+    this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.viewModel.setAspect(width / height);
+    this.postFX?.setSize(width, height, pixelRatio);
+  }
+
+  private resolveGraphicsQuality(): ResolvedGraphicsQuality {
+    const requested = this.settings.graphics;
+    if (requested !== 'auto') return requested;
+    return this.touchMode ? 'low' : 'balanced';
+  }
+
+  private refreshGraphics(force = false): void {
+    const next = this.resolveGraphicsQuality();
+    if (!force && next === this.graphics) return;
+    this.graphics = next;
+    if (next === 'high' && !this.postFX) {
+      this.postFX = new PostFX(
+        this.renderer,
+        this.world.scene,
+        this.camera,
+        this.viewModel.scene,
+        this.viewModel.camera,
+      );
+    }
+    this.postFX?.setWorld(this.world.scene);
+    this.applyShadowQuality();
+    this.resize();
+  }
+
+  private applyShadowQuality(): void {
+    const size = this.graphics === 'low' ? 1024 : 2048;
+    this.world.setShadowMapSize(size);
+  }
+
+  private syncEnvironment(): void {
+    const mapId = this.world.mapId;
+    const scene = this.world.scene;
+    const request = ++this.environmentRequest;
+    this.environments
+      .load(mapId)
+      .then((texture) => {
+        if (this.destroyed || request !== this.environmentRequest || this.world.scene !== scene) return;
+        scene.environment = texture;
+        scene.environmentIntensity = ENVIRONMENT_INTENSITY[mapId];
+        this.viewModel.scene.environment = texture;
+        this.viewModel.scene.environmentIntensity = 0.85;
+      })
+      .catch((error) => {
+        console.warn('FROSTBITE environment map failed to load', error);
+      });
   }
 
   // ---------------------------------------------------------------------------
@@ -943,10 +1011,15 @@ export class Game {
   }
 
   private render(): void {
+    const sniperScoped = this.scoped && this.activeWeapon === 'sniper';
+    const showViewModel = this.phase === 'playing' && this.player.alive && !sniperScoped;
+    if (this.graphics === 'high' && this.postFX) {
+      this.postFX.render(showViewModel);
+      return;
+    }
     this.renderer.clear();
     this.renderer.render(this.world.scene, this.camera);
-    const sniperScoped = this.scoped && this.activeWeapon === 'sniper';
-    if (this.phase === 'playing' && this.player.alive && !sniperScoped) {
+    if (showViewModel) {
       this.renderer.clearDepth();
       this.renderer.render(this.viewModel.scene, this.viewModel.camera);
     }
@@ -1370,7 +1443,7 @@ export class Game {
       bot.weaponId === 'sniper'
         ? clamp(targetDistance / 40, 0.45, 0.95)
         : clamp(targetDistance / bot.def.botRangeMax, 0.62, 1.9);
-    const spread = bot.def.botAimErrorDeg * DEG2RAD * bot.difficultyDef.aimErrorMult * distanceError;
+    const spread = bot.def.botAimErrorDeg * DEG2RAD * this.difficultyDef.aimErrorMult * distanceError;
     const dir = spreadDirection(baseDir, Math.max(0.002, spread));
     const muzzle = bot.getMuzzlePosition();
     const result = this.resolveBallistic(bot, eye, dir, bot.def.range, bot.def.damage, bot.def.headMult, bot.weaponId);

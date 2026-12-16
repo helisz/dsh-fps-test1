@@ -1,0 +1,100 @@
+import * as THREE from 'three';
+import { N8AOPass } from 'n8ao';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Pass } from 'three/addons/postprocessing/Pass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+/** Draws the first-person weapon scene over the world buffer after the depth buffer has been cleared. */
+class ViewModelPass extends Pass {
+  constructor(
+    private readonly scene: THREE.Scene,
+    private readonly camera: THREE.Camera,
+  ) {
+    super();
+    this.needsSwap = false;
+  }
+
+  override render(
+    renderer: THREE.WebGLRenderer,
+    _writeBuffer: THREE.WebGLRenderTarget,
+    readBuffer: THREE.WebGLRenderTarget,
+  ): void {
+    const autoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(this.renderToScreen ? null : readBuffer);
+    renderer.clearDepth();
+    renderer.render(this.scene, this.camera);
+    renderer.autoClear = autoClear;
+  }
+}
+
+/**
+ * High-quality pipeline only: half-resolution N8AO, a small bloom pass for HDR accents,
+ * SMAA, and OutputPass for the final ACES tone mapping. Lower graphics tiers render
+ * directly through WebGLRenderer.
+ */
+export class PostFX {
+  private readonly composer: EffectComposer;
+  private readonly aoPass: N8AOPass;
+  private readonly viewModelPass: ViewModelPass;
+  private readonly bloomPass: UnrealBloomPass;
+  private readonly outputPass: OutputPass;
+  private readonly smaaPass: SMAAPass;
+
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    worldScene: THREE.Scene,
+    camera: THREE.Camera,
+    viewModelScene: THREE.Scene,
+    viewModelCamera: THREE.Camera,
+  ) {
+    this.composer = new EffectComposer(renderer);
+    this.aoPass = new N8AOPass(worldScene, camera, 1, 1);
+    this.aoPass.setQualityMode('Low');
+    this.aoPass.configuration.gammaCorrection = false;
+    // The world has many small transparent effects; keep AO single-pass for speed.
+    this.aoPass.configuration.transparencyAware = false;
+    this.aoPass.configuration.halfRes = true;
+    this.aoPass.configuration.distanceFalloff = 1.0;
+    this.aoPass.configuration.aoRadius = 0.85;
+    this.aoPass.configuration.intensity = 2.2;
+    this.aoPass.configuration.color = new THREE.Color('#0b1b31');
+    this.viewModelPass = new ViewModelPass(viewModelScene, viewModelCamera);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.3, 1.25);
+    this.outputPass = new OutputPass();
+    this.smaaPass = new SMAAPass();
+
+    this.composer.addPass(this.aoPass);
+    this.composer.addPass(this.viewModelPass);
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(this.smaaPass);
+    this.composer.addPass(this.outputPass);
+  }
+
+  setWorld(scene: THREE.Scene): void {
+    this.aoPass.scene = scene;
+  }
+
+  setSize(width: number, height: number, pixelRatio: number): void {
+    this.composer.setPixelRatio(pixelRatio);
+    this.composer.setSize(width, height);
+  }
+
+  render(showViewModel: boolean): void {
+    this.viewModelPass.enabled = showViewModel;
+    const autoClear = this.renderer.autoClear;
+    this.renderer.autoClear = true;
+    this.composer.render();
+    this.renderer.autoClear = autoClear;
+  }
+
+  dispose(): void {
+    for (const pass of this.composer.passes) {
+      const disposable = pass as unknown as { dispose?: () => void };
+      disposable.dispose?.();
+    }
+    this.composer.dispose();
+  }
+}

@@ -16,6 +16,12 @@ export function SettingsFields({ settings, onChange, compact = false }: Settings
     onChange({ ...settings, [key]: value });
   };
   const fovPresets = [75, 90, 105, 120];
+  const qualityPresets = [
+    { id: 'auto', label: 'Auto' },
+    { id: 'high', label: 'High' },
+    { id: 'balanced', label: 'Balanced' },
+    { id: 'low', label: 'Low' },
+  ] as const;
 
   return (
     <div className={`settings-fields${compact ? ' settings-fields--compact' : ''}`}>
@@ -72,6 +78,29 @@ export function SettingsFields({ settings, onChange, compact = false }: Settings
               {fov}°
             </button>
           ))}
+        </div>
+      </div>
+
+      <div className="setting-row">
+        <div className="setting-head">
+          <label>Graphics quality</label>
+          <output>{settings.graphics === 'auto' ? 'Auto' : settings.graphics === 'high' ? 'High' : settings.graphics === 'balanced' ? 'Balanced' : 'Low'}</output>
+        </div>
+        <div className="fov-presets quality-presets" role="group" aria-label="Graphics quality">
+          {qualityPresets.map((quality) => (
+            <button
+              key={quality.id}
+              type="button"
+              className={settings.graphics === quality.id ? 'is-active' : ''}
+              onClick={() => set('graphics', quality.id)}
+            >
+              {quality.label}
+            </button>
+          ))}
+        </div>
+        <div className="setting-scale">
+          <span>Auto picks by device</span>
+          <span>High = full effects</span>
         </div>
       </div>
 

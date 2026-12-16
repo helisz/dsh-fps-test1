@@ -11,9 +11,13 @@ import {
   makeBannerTexture,
   makeCrateTexture,
   makeDotTexture,
+  makeIceNormalMap,
+  makeIceRoughnessMap,
   makeIceTexture,
   makeSnowTexture,
   mulberry32,
+  pbrMaterial,
+  standardMaterial,
   toonMaterial,
 } from '../artKit';
 import {
@@ -135,7 +139,7 @@ export class World {
     } else {
       this.spawns = TEAM_SPAWNS;
       this.scene.background = new THREE.Color('#bfe8ff');
-      this.scene.fog = new THREE.Fog(0xc7e9ff, 68, 195);
+      this.scene.fog = new THREE.FogExp2(0xc7e9ff, 0.0065);
 
       this.setupLights();
       this.buildSky();
@@ -168,10 +172,10 @@ export class World {
   }
 
   private setupLights(): void {
-    const hemi = new THREE.HemisphereLight('#e8f7ff', '#6f90b8', 0.78);
+    const hemi = new THREE.HemisphereLight('#e8f7ff', '#6f90b8', 0.8);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff1d4', 1.38);
+    const sun = new THREE.DirectionalLight('#fff1d4', 1.5);
     sun.position.set(26, 44, 30);
     sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
@@ -183,13 +187,28 @@ export class World {
     cam.bottom = -36;
     cam.near = 1;
     cam.far = 110;
-    sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.035;
+    sun.shadow.bias = -0.00035;
+    sun.shadow.normalBias = 0.03;
     this.scene.add(sun, sun.target);
 
-    const fill = new THREE.DirectionalLight('#83bdff', 0.26);
+    const fill = new THREE.DirectionalLight('#83bdff', 0.28);
     fill.position.set(-30, 18, -26);
     this.scene.add(fill);
+
+    const rim = new THREE.DirectionalLight('#83e6ff', 0.36);
+    rim.position.set(-28, 20, -30);
+    this.scene.add(rim);
+  }
+
+  setShadowMapSize(size: number): void {
+    this.scene.traverse((obj) => {
+      const light = obj as THREE.DirectionalLight;
+      if (!light.isDirectionalLight || !light.castShadow) return;
+      if (light.shadow.mapSize.x === size && light.shadow.mapSize.y === size) return;
+      light.shadow.mapSize.set(size, size);
+      light.shadow.map?.dispose();
+      light.shadow.map = null;
+    });
   }
 
   private buildSky(): void {
@@ -309,12 +328,16 @@ export class World {
         const crystal = new THREE.Mesh(
           new THREE.ConeGeometry(0.85 + rng() * 0.35, 2.6 + rng() * 1.2, 5),
           this.track(
-            toonMaterial('#b8f1ff', {
+            pbrMaterial('#b8f1ff', {
               flatShading: true,
               transparent: true,
               opacity: 0.92,
-              emissive: new THREE.Color('#1b6d98'),
-              emissiveIntensity: 0.25,
+              roughness: 0.07,
+              clearcoat: 1,
+              clearcoatRoughness: 0.05,
+              emissive: new THREE.Color('#8ee9ff'),
+              emissiveIntensity: 1.8,
+              envMapIntensity: 1.4,
             }),
           ),
         );
@@ -360,12 +383,16 @@ export class World {
         const crystal = new THREE.Mesh(
           new THREE.ConeGeometry(1.1, 3.6, 5),
           this.track(
-            toonMaterial('#a9ecff', {
+            pbrMaterial('#a9ecff', {
               flatShading: true,
               transparent: true,
               opacity: 0.94,
-              emissive: new THREE.Color('#1c6d98'),
-              emissiveIntensity: 0.3,
+              roughness: 0.06,
+              clearcoat: 1,
+              clearcoatRoughness: 0.05,
+              emissive: new THREE.Color('#8ee9ff'),
+              emissiveIntensity: 1.7,
+              envMapIntensity: 1.4,
             }),
           ),
         );
@@ -392,24 +419,44 @@ export class World {
   private buildPlatform(): void {
     const iceTex = makeIceTexture();
     iceTex.userData.keep = true;
+    const iceNormal = makeIceNormalMap();
+    const iceRoughness = makeIceRoughnessMap();
     const topIceMat = this.track(
-      toonMaterial('#ffffff', {
+      standardMaterial('#ffffff', {
         map: iceTex,
+        normalMap: iceNormal,
+        normalScale: new THREE.Vector2(0.4, 0.4),
+        roughnessMap: iceRoughness,
+        roughness: 0.34,
         emissive: new THREE.Color('#0a3c57'),
-        emissiveIntensity: 0.12,
-        flatShading: true,
+        emissiveIntensity: 0.06,
+        envMapIntensity: 1.15,
       }),
     );
     const sideIceMat = this.track(
-      toonMaterial('#64bce9', {
-        flatShading: true,
+      standardMaterial('#64bce9', {
+        normalMap: iceNormal,
+        normalScale: new THREE.Vector2(0.3, 0.3),
+        roughness: 0.24,
         emissive: new THREE.Color('#0b3c59'),
-        emissiveIntensity: 0.15,
+        emissiveIntensity: 0.05,
+        envMapIntensity: 1.05,
       }),
     );
-    const trimMat = this.track(toonMaterial('#d2f7ff', { emissive: new THREE.Color('#2b93bd'), emissiveIntensity: 0.3 }));
+    const trimMat = this.track(
+      standardMaterial('#d2f7ff', {
+        roughness: 0.25,
+        emissive: new THREE.Color('#39aee0'),
+        emissiveIntensity: 1.9,
+        envMapIntensity: 1.0,
+      }),
+    );
     const trimGlow = this.track(
-      new THREE.MeshBasicMaterial({ color: '#98ebff', transparent: true, opacity: 0.75 }),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color('#98ebff').multiplyScalar(1.7),
+        transparent: true,
+        opacity: 0.75,
+      }),
     );
 
     const base = new THREE.Mesh(new THREE.BoxGeometry(8, PLATFORM_HEIGHT, 8), sideIceMat);
@@ -526,20 +573,29 @@ export class World {
     const snowDim = this.track(toonMaterial('#b9d9f2'));
     const iceTex = makeIceTexture();
     iceTex.userData.keep = true;
+    const iceNormal = makeIceNormalMap();
     const iceMat = this.track(
-      toonMaterial('#ffffff', {
+      standardMaterial('#ffffff', {
         map: iceTex,
+        normalMap: iceNormal,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughness: 0.2,
         emissive: new THREE.Color('#0b3a57'),
-        emissiveIntensity: 0.16,
+        emissiveIntensity: 0.05,
+        envMapIntensity: 1.1,
       }),
     );
     const crystalMat = this.track(
-      toonMaterial('#93e4ff', {
+      pbrMaterial('#93e4ff', {
         flatShading: true,
         transparent: true,
         opacity: 0.94,
-        emissive: new THREE.Color('#17648f'),
-        emissiveIntensity: 0.32,
+        roughness: 0.07,
+        clearcoat: 1,
+        clearcoatRoughness: 0.05,
+        emissive: new THREE.Color('#8ee9ff'),
+        emissiveIntensity: 1.8,
+        envMapIntensity: 1.4,
       }),
     );
 

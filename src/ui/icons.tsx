@@ -64,6 +64,18 @@ export function CrossIcon({ size, ...props }: IconProps) {
   );
 }
 
+export function HeartIcon({ size, ...props }: IconProps) {
+  return (
+    <svg {...base(size, '0 0 24 24', props)}>
+      <path
+        d="M12 20.9S4.5 16.1 3.1 11.2C2 7.5 4.5 4.6 7.7 4.6c1.8 0 3.2.9 4.3 2.5 1.1-1.6 2.5-2.5 4.3-2.5 3.2 0 5.7 2.9 4.6 6.6C19.5 16.1 12 20.9 12 20.9z"
+        fill="currentColor"
+      />
+      <path d="M7.1 8.4c.6-1.2 1.7-1.7 2.9-1.6" fill="none" stroke="#fff" strokeOpacity=".45" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function HeadshotIcon({ size, ...props }: IconProps) {
   return (
     <svg {...base(size, '0 0 24 24', props)} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">

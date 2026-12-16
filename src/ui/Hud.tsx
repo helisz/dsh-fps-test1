@@ -6,8 +6,8 @@ import { Minimap } from './Minimap';
 import { ScoreboardTable } from './ScoreboardTable';
 import {
   BoltIcon,
-  CrossIcon,
   HeadshotIcon,
+  HeartIcon,
   SkullIcon,
   SnowflakeIcon,
   WeaponIcon,
@@ -47,9 +47,10 @@ interface HitFlashState {
   lethal: boolean;
 }
 
-function KillSkullBadge({ headshot, streak }: { headshot: boolean; streak: number }) {
-  const accent = headshot ? '#ffd24c' : streak >= 2 ? '#ff6a3d' : '#ff4d4d';
-  const rim = headshot ? '#fff1a8' : streak >= 2 ? '#ffb36b' : '#ff9a8b';
+function KillSkullBadge({ headshot }: { headshot: boolean; streak: number }) {
+  const accent = headshot ? '#ff4d4d' : '#c9d2dc';
+  const rim = headshot ? '#ffb3a8' : '#ffffff';
+  const skullFill = headshot ? '#ff5a55' : '#cfd6df';
   return (
     <svg
       className="kill-badge-svg"
@@ -94,7 +95,7 @@ function KillSkullBadge({ headshot, streak }: { headshot: boolean; streak: numbe
       <g transform={headshot ? 'translate(0, 3)' : 'translate(0, 0)'}>
         <path
           d="M44 23c-10.2 0-17 6.8-17 15.8 0 5.4 2.4 9.2 5.6 11.8v4.8c0 2.3 1.8 4.1 4.1 4.1h1.7v4h11.2v-4h1.7c2.3 0 4.1-1.8 4.1-4.1v-4.8c3.2-2.6 5.6-6.4 5.6-11.8 0-9-6.8-15.8-17-15.8z"
-          fill="#f6f9ff"
+          fill={skullFill}
           stroke="#1b0d14"
           strokeWidth="2.1"
           strokeLinejoin="round"
@@ -185,6 +186,7 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
   const [showScore, setShowScore] = useState(false);
   const seq = useRef(0);
   const timers = useRef<Record<string, number | null>>({});
+  const [fps, setFps] = useState<number | null>(null);
 
   const schedule = (key: string, fn: () => void, ms: number) => {
     const prev = timers.current[key];
@@ -258,6 +260,24 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
     };
   }, [snapshot.phase]);
 
+  useEffect(() => {
+    let frames = 0;
+    let last = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      frames++;
+      const elapsed = now - last;
+      if (elapsed >= 500) {
+        setFps(Math.round((frames * 1000) / elapsed));
+        frames = 0;
+        last = now;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
   const def = WEAPONS[player.weaponId];
   const lowHealth = player.alive ? clamp01((48 - player.health) / 48) : 0;
   const sniperScoped = player.alive && player.scoped && player.weaponId === 'sniper';
@@ -268,6 +288,11 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
 
   return (
     <div className={`hud-root${sniperScoped ? ' is-scoped' : ''}${ads ? ' is-ads' : ''}`}>
+      {snapshot.phase === 'playing' && (
+        <div className="fps-counter" aria-label="Frames per second">
+          {fps ?? '--'} FPS
+        </div>
+      )}
       {snapshot.phase === 'playing' && snapshot.countdown > 0 && (
         <div className="countdown-overlay" role="status" aria-live="assertive">
           <span className="countdown-kicker">SQUADS DEPLOY IN</span>
@@ -370,7 +395,7 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
       {hitmarker && (
         <div
           key={hitmarker.id}
-          className={`hitmarker${hitmarker.kill ? ' is-kill' : hitmarker.headshot ? ' is-head' : ''}`}
+          className={`hitmarker${hitmarker.kill ? ' is-kill' : ''}${hitmarker.headshot ? ' is-head' : ''}`}
           aria-hidden="true"
         >
           <span />
@@ -420,11 +445,9 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
       )}
 
       <div className="hud-health">
-        <div className={`vitals-icon${lowHealth > 0 ? ' is-low' : ''}`}>
-          <CrossIcon size={22} />
-        </div>
+        <HeartIcon className="health-icon" size={28} />
         <div className="health-main">
-          <span className="hud-label">VITALS</span>
+          <span className="hud-label">HP</span>
           <div className="health-readout">
             <span className="health-number">{player.health}</span>
             <span className="health-max">/ {player.maxHealth}</span>

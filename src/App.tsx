@@ -59,7 +59,7 @@ export default function App() {
     if (!canvas) return;
     let game: Game | null = null;
     try {
-      game = new Game(canvas, store, preferences.settings);
+      game = new Game(canvas, store, preferences.settings, touchMode);
       game.setTouchMode(touchMode);
       gameRef.current = game;
       setReady(true);

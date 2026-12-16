@@ -68,6 +68,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   fov: 90,
   volume: 0.7,
   gore: true,
+  graphics: 'auto',
 };
 
 export const DEFAULT_MATCH_CONFIG: MatchConfig = {
@@ -209,7 +210,7 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
     blurb: 'Slow to react, sprays wide, predictable movement, gives you room to breathe.',
     reactionMin: 0.85,
     reactionMax: 1.35,
-    aimErrorMult: 2.35,
+    aimErrorMult: 3.2,
     sightRange: 34,
     sniperSightRange: 48,
     burstLenMult: 0.6,
@@ -249,7 +250,7 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
     blurb: 'Snap reactions, lethal timing, and unpredictable evasive movement.',
     reactionMin: 0.14,
     reactionMax: 0.28,
-    aimErrorMult: 0.55,
+    aimErrorMult: 0.38,
     sightRange: 68,
     sniperSightRange: 105,
     burstLenMult: 1.45,
@@ -333,6 +334,10 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     fov: clamp(Math.round(num(raw.fov, DEFAULT_SETTINGS.fov) / 5) * 5, 60, 120),
     volume: clamp(num(raw.volume, DEFAULT_SETTINGS.volume), 0, 1),
     gore: typeof raw.gore === 'boolean' ? raw.gore : DEFAULT_SETTINGS.gore,
+    graphics:
+      raw.graphics === 'high' || raw.graphics === 'balanced' || raw.graphics === 'low'
+        ? raw.graphics
+        : DEFAULT_SETTINGS.graphics,
   };
 }
 

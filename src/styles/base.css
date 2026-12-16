@@ -450,6 +450,16 @@ kbd {
   color: #fff;
 }
 
+.quality-presets {
+  margin-top: 0;
+}
+
+.quality-presets button {
+  padding: 7px 4px;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
 .setting-row--toggle {
   flex-direction: row;
   align-items: center;

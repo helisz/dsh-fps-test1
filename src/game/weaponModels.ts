@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { PALETTE, addOutline, toonMaterial } from './artKit';
+import { PALETTE, addOutline, metalMaterial, toonMaterial } from './artKit';
 import type { Team, WeaponId } from './types';
 
 interface GunMaterials {
-  dark: THREE.MeshToonMaterial;
-  metal: THREE.MeshToonMaterial;
-  light: THREE.MeshToonMaterial;
+  dark: THREE.MeshStandardMaterial;
+  metal: THREE.MeshStandardMaterial;
+  light: THREE.MeshStandardMaterial;
   grip: THREE.MeshToonMaterial;
   wood: THREE.MeshToonMaterial;
   accentBlue: THREE.MeshToonMaterial;
@@ -23,15 +23,15 @@ let mats: GunMaterials | null = null;
 function gunMaterials(): GunMaterials {
   if (!mats) {
     mats = {
-      dark: toonMaterial('#172638'),
-      metal: toonMaterial('#2f455d'),
-      light: toonMaterial('#56728e'),
+      dark: metalMaterial('#172638', { roughness: 0.36, envMapIntensity: 1.0 }),
+      metal: metalMaterial('#2f455d', { roughness: 0.28, envMapIntensity: 1.1 }),
+      light: metalMaterial('#56728e', { roughness: 0.3, envMapIntensity: 1.1 }),
       grip: toonMaterial('#22303e'),
       wood: toonMaterial('#9b5d31'),
       accentBlue: toonMaterial(PALETTE.blue),
       accentRed: toonMaterial(PALETTE.red),
-      glow: new THREE.MeshBasicMaterial({ color: '#8deaff' }),
-      lens: new THREE.MeshBasicMaterial({ color: '#bff9ff' }),
+      glow: new THREE.MeshBasicMaterial({ color: new THREE.Color('#8deaff').multiplyScalar(1.8) }),
+      lens: new THREE.MeshBasicMaterial({ color: new THREE.Color('#bff9ff').multiplyScalar(1.8) }),
       glove: toonMaterial('#f4fbff'),
       gloveShade: toonMaterial('#b7d2e7'),
       sleeve: toonMaterial('#2b6cc4'),
@@ -203,18 +203,20 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
     group.userData.muzzle = muzzle;
   } else if (weapon === 'smg') {
     // Receiver + barrel shroud.
-    part(group, box(0.135, 0.16, 0.36), m.metal, 0, 0.035, -0.05, { outline });
-    part(group, box(0.15, 0.1, 0.2), m.dark, 0, 0.058, -0.27, { outline });
-    part(group, cylZ(0.023, 0.2), m.dark, 0, 0.058, -0.385);
-    part(group, cylZ(0.038, 0.075, 8), m.light, 0, 0.058, -0.47);
-    part(group, box(0.118, 0.032, 0.14), accent, 0, 0.078, -0.215, { outline: 0 });
+    part(group, box(0.135, 0.16, 0.42), m.metal, 0, 0.035, -0.06, { outline });
+    part(group, box(0.15, 0.1, 0.26), m.dark, 0, 0.058, -0.36, { outline });
+    part(group, cylZ(0.023, 0.24), m.dark, 0, 0.058, -0.5);
+    part(group, cylZ(0.038, 0.085, 8), m.light, 0, 0.058, -0.61);
+    part(group, box(0.118, 0.032, 0.18), accent, 0, 0.078, -0.26, { outline: 0 });
     part(group, box(0.122, 0.018, 0.13), m.glow, 0, 0.092, 0.045, { noShadow: true });
     // Stock.
-    part(group, box(0.085, 0.105, 0.24), m.dark, 0, 0.025, 0.235, { outline });
-    part(group, box(0.1, 0.16, 0.04), m.grip, 0, 0.01, 0.365, { outline });
+    part(group, box(0.085, 0.105, 0.3), m.dark, 0, 0.025, 0.29, { outline });
+    part(group, box(0.1, 0.16, 0.04), m.grip, 0, 0.01, 0.46, { outline });
     // Grip and trigger guard.
     part(group, box(0.095, 0.19, 0.105), m.grip, 0, -0.105, 0.04, { rx: -0.22, outline });
     part(group, box(0.07, 0.018, 0.09), m.dark, 0, -0.045, 0.005);
+    part(group, box(0.075, 0.16, 0.09), m.grip, 0, -0.055, -0.345, { rx: -0.16, outline });
+    part(group, box(0.08, 0.022, 0.095), accent, 0, -0.14, -0.333, { rx: -0.16 });
 
     // Magazine plus its accent base plate travel together as a group.
     const magazine = new THREE.Group();
@@ -224,7 +226,7 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
     attachMagazine(group, parts, magazine, fp);
 
     // Top rail and sights.
-    part(group, box(0.05, 0.035, 0.23), m.dark, 0, 0.14, -0.06);
+    part(group, box(0.05, 0.035, 0.34), m.dark, 0, 0.14, -0.07);
     part(group, box(0.022, 0.04, 0.028), m.dark, 0, 0.175, -0.155);
     part(group, box(0.03, 0.035, 0.02), m.dark, 0, 0.17, 0.05);
     part(group, box(0.03, 0.03, 0.006), m.glow, 0, 0.178, -0.228, { noShadow: true });
@@ -233,10 +235,10 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
 
     if (fp) {
       parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.09, 0.04], [0.21, -0.3, 0.32]);
-      parts.leftArm = addArm(group, m, 'left', team, [-0.01, -0.015, -0.21], [-0.18, -0.31, 0.19]);
+      parts.leftArm = addArm(group, m, 'left', team, [-0.005, -0.075, -0.345], [-0.18, -0.31, 0.19]);
     }
     const muzzle = new THREE.Object3D();
-    muzzle.position.set(0, 0.058, -0.52);
+    muzzle.position.set(0, 0.058, -0.67);
     group.add(muzzle);
     group.userData.muzzle = muzzle;
   } else {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { makeCrateTexture, mulberry32, toonMaterial } from '../artKit';
+import { makeCrateTexture, makeWaterNormalMap, metalMaterial, mulberry32, standardMaterial, toonMaterial } from '../artKit';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeBox } from '../physics';
 import {
   CASTLE_MAX_Z,
@@ -114,56 +115,133 @@ function makeRoofTileTexture(baseHex: string, darkHex: string): THREE.CanvasText
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
+  tex.repeat.set(1, 1);
   return tex;
 }
 
-/** Build a pitched gable roof prism centered on X/Z with base at y = 0. */
-function makePitchedRoofGeometry(w: number, d: number, peakH: number): THREE.BufferGeometry {
-  const hw = w / 2 + 0.22;
-  const hd = d / 2 + 0.22;
-  const alongX = w >= d;
-  const verts: number[] = [];
-  const pushTri = (a: [number, number, number], b: [number, number, number], c: [number, number, number]) => {
-    verts.push(...a, ...b, ...c);
-  };
-  if (alongX) {
-    // Ridge runs along X axis
-    const rL: [number, number, number] = [-hw, peakH, 0];
-    const rR: [number, number, number] = [hw, peakH, 0];
-    const cFL: [number, number, number] = [-hw, 0, hd];
-    const cFR: [number, number, number] = [hw, 0, hd];
-    const cBL: [number, number, number] = [-hw, 0, -hd];
-    const cBR: [number, number, number] = [hw, 0, -hd];
-    // Front slope (+Z)
-    pushTri(cFL, cFR, rR);
-    pushTri(cFL, rR, rL);
-    // Back slope (-Z)
-    pushTri(cBR, cBL, rL);
-    pushTri(cBR, rL, rR);
-    // Gable ends
-    pushTri(cBL, cFL, rL);
-    pushTri(cFR, cBR, rR);
-  } else {
-    // Ridge runs along Z axis
-    const rF: [number, number, number] = [0, peakH, hd];
-    const rB: [number, number, number] = [0, peakH, -hd];
-    const cFL: [number, number, number] = [-hw, 0, hd];
-    const cFR: [number, number, number] = [hw, 0, hd];
-    const cBL: [number, number, number] = [-hw, 0, -hd];
-    const cBR: [number, number, number] = [hw, 0, -hd];
-    // Left slope (-X)
-    pushTri(cBL, cFL, rF);
-    pushTri(cBL, rF, rB);
-    // Right slope (+X)
-    pushTri(cFR, cBR, rB);
-    pushTri(cFR, rB, rF);
-    // Gable ends
-    pushTri(cFL, cFR, rF);
-    pushTri(cBR, cBL, rB);
+const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+const UNIT_CYLINDER = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
+
+/** Collects static VisualOnly pieces and merges them per material to keep draw calls low. */
+class GeometryBatch {
+  private readonly buckets = new Map<
+    THREE.Material,
+    { cast: THREE.BufferGeometry[]; flat: THREE.BufferGeometry[] }
+  >();
+
+  add(geometry: THREE.BufferGeometry, material: THREE.Material, matrix: THREE.Matrix4, castShadow: boolean): void {
+    const baked = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    baked.applyMatrix4(matrix);
+    let bucket = this.buckets.get(material);
+    if (!bucket) {
+      bucket = { cast: [], flat: [] };
+      this.buckets.set(material, bucket);
+    }
+    (castShadow ? bucket.cast : bucket.flat).push(baked);
   }
+
+  addBox(
+    material: THREE.Material,
+    sx: number,
+    sy: number,
+    sz: number,
+    x: number,
+    y: number,
+    z: number,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+    castShadow = false,
+  ): void {
+    const matrix = new THREE.Matrix4().compose(
+      new THREE.Vector3(x, y, z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
+      new THREE.Vector3(sx, sy, sz),
+    );
+    this.add(UNIT_BOX, material, matrix, castShadow);
+  }
+
+  addCylinder(
+    material: THREE.Material,
+    diameter: number,
+    height: number,
+    x: number,
+    y: number,
+    z: number,
+    castShadow = false,
+  ): void {
+    const matrix = new THREE.Matrix4().compose(
+      new THREE.Vector3(x, y, z),
+      new THREE.Quaternion(),
+      new THREE.Vector3(diameter, height, diameter),
+    );
+    this.add(UNIT_CYLINDER, material, matrix, castShadow);
+  }
+
+  flush(scene: THREE.Scene): void {
+    for (const [material, bucket] of this.buckets) {
+      for (const castShadow of [true, false]) {
+        const list = castShadow ? bucket.cast : bucket.flat;
+        if (list.length === 0) continue;
+        const merged = mergeGeometries(list, false);
+        const pieces = merged ? [merged] : list;
+        for (const geometry of pieces) {
+          const mesh = new THREE.Mesh(geometry, material);
+          mesh.castShadow = castShadow;
+          mesh.receiveShadow = true;
+          mesh.userData.collisionType = 'VisualOnly';
+          scene.add(mesh);
+        }
+      }
+    }
+    this.buckets.clear();
+  }
+}
+
+/** Roof slab with tiled UVs scaled to the real roof size. */
+function makeRoofSlabGeometry(
+  length: number,
+  slopeLen: number,
+  thickness: number,
+  uScale: number,
+  vScale: number,
+): THREE.BufferGeometry {
+  const geo = new THREE.BoxGeometry(length, thickness, slopeLen);
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, uv.getX(i) * uScale, uv.getY(i) * vScale);
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+/** Closed triangular prism: a plaster gable wall with the ridge running along local X. */
+function makeGablePrismGeometry(span: number, length: number, peakH: number): THREE.BufferGeometry {
+  const hw = length / 2;
+  const hs = span / 2;
+  const a: [number, number, number] = [-hw, 0, hs];
+  const b: [number, number, number] = [-hw, 0, -hs];
+  const c: [number, number, number] = [-hw, peakH, 0];
+  const d: [number, number, number] = [hw, 0, hs];
+  const e: [number, number, number] = [hw, 0, -hs];
+  const f: [number, number, number] = [hw, peakH, 0];
+  const verts: number[] = [];
+  const uvs: number[] = [];
+  const tri = (p1: [number, number, number], p2: [number, number, number], p3: [number, number, number]) => {
+    verts.push(...p1, ...p2, ...p3);
+    for (const p of [p1, p2, p3]) uvs.push((p[0] + hw) / (2 * hw), p[1] / Math.max(peakH, 0.001));
+  };
+  tri(a, c, b);
+  tri(d, e, f);
+  tri(a, d, f);
+  tri(a, f, c);
+  tri(b, c, f);
+  tri(b, f, e);
+  tri(a, b, e);
+  tri(a, e, d);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
   geo.computeVertexNormals();
   return geo;
 }
@@ -189,15 +267,15 @@ export function buildItalianTown(
   makeRampGeo: (width: number, run: number, rise: number) => THREE.BufferGeometry,
 ): ItalianTownBuildResult {
   scene.background = new THREE.Color('#9cd3f8');
-  scene.fog = new THREE.Fog(0xdbe8ef, 78, 220);
+  scene.fog = new THREE.FogExp2(0xdbe8ef, 0.0055);
 
   // ---------------------------------------------------------------------------
   // 1. Warm Mediterranean afternoon lighting & sky
   // ---------------------------------------------------------------------------
-  const hemi = new THREE.HemisphereLight('#f6fbff', '#b29972', 0.86);
+  const hemi = new THREE.HemisphereLight('#f6fbff', '#b29972', 0.88);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight('#ffefc8', 1.52);
+  const sun = new THREE.DirectionalLight('#ffefc8', 1.62);
   sun.position.set(34, 48, 26);
   sun.target.position.set(0, 0, 0);
   sun.castShadow = true;
@@ -209,13 +287,17 @@ export function buildItalianTown(
   cam.bottom = -38;
   cam.near = 1;
   cam.far = 120;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.035;
+  sun.shadow.bias = -0.00035;
+  sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
 
-  const fill = new THREE.DirectionalLight('#8ac4ff', 0.28);
+  const fill = new THREE.DirectionalLight('#8ac4ff', 0.3);
   fill.position.set(-34, 22, -24);
   scene.add(fill);
+
+  const rim = new THREE.DirectionalLight('#ffc98a', 0.38);
+  rim.position.set(-30, 18, -28);
+  scene.add(rim);
 
   const skyMat = track(
     new THREE.ShaderMaterial({
@@ -242,16 +324,43 @@ export function buildItalianTown(
   const floorMat = track(toonMaterial('#dfd2bc', { map: stoneTex }));
   const piazzaMat = track(toonMaterial('#e8dcc6'));
   const grassMat = track(toonMaterial('#6fa152', { flatShading: true }));
-  const waterMat = track(toonMaterial('#3aa4ba'));
-  const seaMat = track(toonMaterial('#2f8fa8'));
+  const waterMat = track(
+    standardMaterial('#3aa4ba', {
+      normalMap: makeWaterNormalMap(2),
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      roughness: 0.07,
+      envMapIntensity: 1.25,
+    }),
+  );
+  const seaMat = track(
+    standardMaterial('#2f8fa8', {
+      normalMap: makeWaterNormalMap(36),
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughness: 0.1,
+      envMapIntensity: 1.2,
+    }),
+  );
   const foamMat = track(toonMaterial('#a4e3ee'));
   const castleStoneMat = track(toonMaterial('#a9a69d', { flatShading: true }));
   const castleDarkMat = track(toonMaterial('#87857e', { flatShading: true }));
   const ruinStoneMat = track(toonMaterial('#9a9589', { flatShading: true }));
   const woodMat = track(toonMaterial('#8e5c34', { flatShading: true }));
   const woodDarkMat = track(toonMaterial('#664023', { flatShading: true }));
-  const metalMat = track(toonMaterial('#47525e', { flatShading: true }));
-  const windowMat = track(toonMaterial('#3a5066'));
+  const metalMat = track(
+    metalMaterial('#47525e', {
+      flatShading: true,
+      roughness: 0.3,
+      metalness: 0.85,
+      envMapIntensity: 1.1,
+    }),
+  );
+  const windowMat = track(
+    standardMaterial('#3a5066', {
+      roughness: 0.08,
+      metalness: 0.1,
+      envMapIntensity: 1.3,
+    }),
+  );
   const doorMat = track(toonMaterial('#5e3b22'));
   const crateTex = makeCrateTexture();
   crateTex.userData.keep = true;
@@ -272,6 +381,17 @@ export function buildItalianTown(
     track(toonMaterial('#d95240')),
     track(toonMaterial('#e6a944')),
   ];
+  const stoneTrimMat = track(toonMaterial('#d8cdb9'));
+  const shutterMats = [
+    track(toonMaterial('#456b58', { flatShading: true })),
+    track(toonMaterial('#5d6e88', { flatShading: true })),
+    track(toonMaterial('#7d4d38', { flatShading: true })),
+  ];
+  const belfryDarkMat = track(toonMaterial('#1d2a33'));
+  const goldMat = track(
+    metalMaterial('#d9a441', { roughness: 0.34, metalness: 0.8, envMapIntensity: 1.1 }),
+  );
+  const details = new GeometryBatch();
 
   // ---------------------------------------------------------------------------
   // 3. Base town floor, sea, central piazza, north ruins grass, & castle terrace
@@ -575,23 +695,199 @@ export function buildItalianTown(
       plinth.receiveShadow = true;
       scene.add(plinth);
 
-      // Terracotta pitched roof (VisualOnly)
-      const peakH = Math.min(2.2, Math.min(def.w, def.d) * 0.42);
-      const roof = tagLayer(new THREE.Mesh(makePitchedRoofGeometry(def.w, def.d, peakH), roofMats[v]), 'VisualOnly');
-      roof.position.set(def.x, baseY + def.h, def.z);
-      roof.castShadow = true;
-      roof.receiveShadow = true;
-      scene.add(roof);
+      // Cornice band and stone corner quoins.
+      details.addBox(stoneTrimMat, def.w + 0.12, 0.16, def.d + 0.12, def.x, baseY + def.h - 0.08, def.z);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          details.addBox(
+            stoneTrimMat,
+            0.16,
+            def.h - 0.2,
+            0.16,
+            def.x + sx * (def.w / 2),
+            baseY + (def.h - 0.2) / 2,
+            def.z + sz * (def.d / 2),
+          );
+        }
+      }
 
-      // Simple windows on upper floor (VisualOnly)
-      const winY = baseY + def.h * 0.65;
-      const winCountX = Math.max(1, Math.floor(def.w / 2.6));
+      // Thick tiled roof slabs with real UVs, plaster gables, ridge cap, eaves, and a chimney.
+      const alongX = def.w >= def.d;
+      const ridgeLength = alongX ? def.w : def.d;
+      const span = alongX ? def.d : def.w;
+      const peakH = Math.min(2.2, span * 0.42);
+      const pitch = Math.atan2(peakH, span / 2);
+      const eave = 0.42;
+      const gableOverhang = 0.3;
+      const outHalf = span / 2 + eave;
+      const ridgeY = outHalf * Math.tan(pitch);
+      const slopeLen = outHalf / Math.cos(pitch);
+      const roofLen = ridgeLength + gableOverhang * 2;
+      const houseToWorld = new THREE.Matrix4()
+        .makeTranslation(def.x, baseY + def.h, def.z)
+        .multiply(new THREE.Matrix4().makeRotationY(alongX ? 0 : Math.PI / 2));
+      const addRoofGeometry = (
+        geometry: THREE.BufferGeometry,
+        material: THREE.Material,
+        local: THREE.Matrix4,
+        castShadow = true,
+      ) => {
+        details.add(geometry, material, new THREE.Matrix4().multiplyMatrices(houseToWorld, local), castShadow);
+      };
+      const addRoofBox = (
+        material: THREE.Material,
+        sx: number,
+        sy: number,
+        sz: number,
+        x: number,
+        y: number,
+        z: number,
+        rx = 0,
+        castShadow = false,
+      ) => {
+        const local = new THREE.Matrix4().compose(
+          new THREE.Vector3(x, y, z),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, 0)),
+          new THREE.Vector3(sx, sy, sz),
+        );
+        addRoofGeometry(UNIT_BOX, material, local, castShadow);
+      };
+
+      const slopeGeometry = makeRoofSlabGeometry(roofLen, slopeLen, 0.16, roofLen / 2.8, slopeLen / 2.4);
+      for (const side of [1, -1]) {
+        const local = new THREE.Matrix4().compose(
+          new THREE.Vector3(0, ridgeY / 2, (side * outHalf) / 2),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(side * pitch, 0, 0)),
+          new THREE.Vector3(1, 1, 1),
+        );
+        addRoofGeometry(slopeGeometry, roofMats[v], local, true);
+      }
+
+      addRoofGeometry(makeGablePrismGeometry(span, ridgeLength, ridgeY), wallMats[v], new THREE.Matrix4(), true);
+
+      const ridgeLocal = new THREE.Matrix4().compose(
+        new THREE.Vector3(0, ridgeY + 0.05, 0),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)),
+        new THREE.Vector3(0.26, roofLen + 0.12, 0.26),
+      );
+      addRoofGeometry(UNIT_CYLINDER, roofMats[v], ridgeLocal, false);
+
+      for (const side of [1, -1]) {
+        addRoofBox(woodDarkMat, roofLen, 0.15, 0.12, 0, 0.02, side * (outHalf + 0.02), 0, false);
+      }
+
+      if (!def.bellTower) {
+        const chimneyX = (v === 1 ? -1 : 1) * ridgeLength * 0.23;
+        const chimneyZ = -span * 0.16;
+        const surfaceY = ridgeY * (1 - Math.abs(chimneyZ) / outHalf);
+        const chimneyBottom = surfaceY - 0.3;
+        const chimneyTop = ridgeY + 0.95;
+        const chimneyH = chimneyTop - chimneyBottom;
+        addRoofBox(
+          wallMats[(v + 1) % wallMats.length],
+          0.62,
+          chimneyH,
+          0.52,
+          chimneyX,
+          (chimneyBottom + chimneyTop) / 2,
+          chimneyZ,
+          0,
+          true,
+        );
+        addRoofBox(castleDarkMat, 0.8, 0.14, 0.68, chimneyX, chimneyTop + 0.07, chimneyZ, 0, true);
+        for (const offset of [-0.15, 0.15]) {
+          const potLocal = new THREE.Matrix4().compose(
+            new THREE.Vector3(chimneyX + offset, chimneyTop + 0.34, chimneyZ),
+            new THREE.Quaternion(),
+            new THREE.Vector3(0.24, 0.4, 0.24),
+          );
+          addRoofGeometry(UNIT_CYLINDER, roofMats[v], potLocal, true);
+        }
+      }
+
+      // Windows with stone frames, sills, and shutters on all four facades.
+      const winY = baseY + def.h * 0.62;
+      const addWindow = (face: 'n' | 's' | 'e' | 'w', along: number, y: number, shutter: THREE.Material) => {
+        if (face === 'n' || face === 's') {
+          const sign = face === 's' ? 1 : -1;
+          const z = def.z + sign * (def.d / 2 + 0.02);
+          details.addBox(windowMat, 0.68, 0.92, 0.08, along, y, z);
+          details.addBox(stoneTrimMat, 0.92, 0.09, 0.14, along, y + 0.505, z + sign * 0.02);
+          details.addBox(stoneTrimMat, 0.98, 0.08, 0.2, along, y - 0.5, z + sign * 0.04);
+          details.addBox(stoneTrimMat, 0.07, 1.02, 0.12, along - 0.375, y, z + sign * 0.02);
+          details.addBox(stoneTrimMat, 0.07, 1.02, 0.12, along + 0.375, y, z + sign * 0.02);
+          details.addBox(shutter, 0.34, 0.94, 0.05, along - 0.55, y, z + sign * 0.04);
+          details.addBox(shutter, 0.34, 0.94, 0.05, along + 0.55, y, z + sign * 0.04);
+        } else {
+          const sign = face === 'e' ? 1 : -1;
+          const x = def.x + sign * (def.w / 2 + 0.02);
+          details.addBox(windowMat, 0.08, 0.92, 0.68, x, y, along);
+          details.addBox(stoneTrimMat, 0.14, 0.09, 0.92, x + sign * 0.02, y + 0.505, along);
+          details.addBox(stoneTrimMat, 0.2, 0.08, 0.98, x + sign * 0.04, y - 0.5, along);
+          details.addBox(stoneTrimMat, 0.12, 1.02, 0.07, x + sign * 0.02, y, along - 0.375);
+          details.addBox(stoneTrimMat, 0.12, 1.02, 0.07, x + sign * 0.02, y, along + 0.375);
+          details.addBox(shutter, 0.05, 0.94, 0.34, x + sign * 0.04, y, along - 0.55);
+          details.addBox(shutter, 0.05, 0.94, 0.34, x + sign * 0.04, y, along + 0.55);
+        }
+      };
+
+      const winCountX = Math.max(1, Math.floor(def.w / 2.8));
       for (let i = 0; i < winCountX; i++) {
         const wx = def.x - def.w / 2 + ((i + 0.5) * def.w) / winCountX;
-        for (const sz of [-1, 1]) {
-          const win = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.92, 0.06), windowMat), 'VisualOnly');
-          win.position.set(wx, winY, def.z + sz * (def.d / 2 + 0.01));
-          scene.add(win);
+        addWindow('n', wx, winY, shutterMats[(v + i) % shutterMats.length]);
+        addWindow('s', wx, winY, shutterMats[(v + i + 1) % shutterMats.length]);
+      }
+      const winCountZ = Math.max(1, Math.floor(def.d / 2.8));
+      for (let i = 0; i < winCountZ; i++) {
+        const wz = def.z - def.d / 2 + ((i + 0.5) * def.d) / winCountZ;
+        addWindow('w', wz, winY, shutterMats[(v + i + 2) % shutterMats.length]);
+        addWindow('e', wz, winY, shutterMats[(v + i + 1) % shutterMats.length]);
+      }
+
+      // Stone door frame and stoop on the awning facade.
+      if (def.awning === 'n' || def.awning === 's') {
+        const sign = def.awning === 's' ? 1 : -1;
+        const dz = def.z + sign * (def.d / 2 + 0.04);
+        details.addBox(stoneTrimMat, 1.54, 0.14, 0.22, def.x, baseY + 2.29, dz);
+        details.addBox(stoneTrimMat, 0.16, 2.2, 0.18, def.x - 0.67, baseY + 1.14, dz);
+        details.addBox(stoneTrimMat, 0.16, 2.2, 0.18, def.x + 0.67, baseY + 1.14, dz);
+        details.addBox(stoneTrimMat, 1.74, 0.12, 0.55, def.x, baseY + 0.06, def.z + sign * (def.d / 2 + 0.25));
+      } else if (def.awning === 'e' || def.awning === 'w') {
+        const sign = def.awning === 'e' ? 1 : -1;
+        const dx = def.x + sign * (def.w / 2 + 0.04);
+        details.addBox(stoneTrimMat, 0.22, 0.14, 1.54, dx, baseY + 2.29, def.z);
+        details.addBox(stoneTrimMat, 0.18, 2.2, 0.16, dx, baseY + 1.14, def.z - 0.67);
+        details.addBox(stoneTrimMat, 0.18, 2.2, 0.16, dx, baseY + 1.14, def.z + 0.67);
+        details.addBox(stoneTrimMat, 0.55, 0.12, 1.74, def.x + sign * (def.w / 2 + 0.25), baseY + 0.06, def.z);
+      }
+
+      // A shallow stone balcony with iron rails on two thirds of the houses.
+      if (def.h >= 5.4 && v !== 1) {
+        let side: 'n' | 's' | 'e' | 'w' = v === 2 ? 'e' : 's';
+        if (def.awning === side) side = side === 's' ? 'n' : 'w';
+        const balconyY = baseY + def.h * 0.43;
+        if (side === 's' || side === 'n') {
+          const sign = side === 's' ? 1 : -1;
+          const edge = def.z + sign * (def.d / 2);
+          details.addBox(stoneTrimMat, 2.0, 0.12, 0.72, def.x, balconyY, edge + sign * 0.36, 0, 0, 0, true);
+          details.addBox(metalMat, 2.0, 0.07, 0.07, def.x, balconyY + 0.93, edge + sign * 0.69);
+          for (let i = -2; i <= 2; i++) {
+            details.addBox(metalMat, 0.055, 0.86, 0.055, def.x + i * 0.46, balconyY + 0.5, edge + sign * 0.69);
+          }
+          for (const bracketX of [-0.72, 0.72]) {
+            details.addBox(stoneTrimMat, 0.14, 0.34, 0.5, def.x + bracketX, balconyY - 0.22, edge + sign * 0.16);
+          }
+        } else {
+          const sign = side === 'e' ? 1 : -1;
+          const edge = def.x + sign * (def.w / 2);
+          details.addBox(stoneTrimMat, 0.72, 0.12, 2.0, edge + sign * 0.36, balconyY, def.z, 0, 0, 0, true);
+          details.addBox(metalMat, 0.07, 0.07, 2.0, edge + sign * 0.69, balconyY + 0.93, def.z);
+          for (let i = -2; i <= 2; i++) {
+            details.addBox(metalMat, 0.055, 0.86, 0.055, edge + sign * 0.69, balconyY + 0.5, def.z + i * 0.46);
+          }
+          for (const bracketZ of [-0.72, 0.72]) {
+            details.addBox(stoneTrimMat, 0.5, 0.34, 0.14, edge + sign * 0.16, balconyY - 0.22, def.z + bracketZ);
+          }
         }
       }
 
@@ -647,15 +943,34 @@ export function buildItalianTown(
       // Church bell tower on the NE castle landmark
       if (def.bellTower) {
         const towerH = 6.2;
+        const towerX = def.x - def.w * 0.28;
+        const towerZ = def.z + def.d * 0.15;
+        const towerBottom = baseY + def.h - 0.5;
+        const towerTop = towerBottom + towerH;
         const tower = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(2.6, towerH, 2.6), wallMats[0]), 'VisualOnly');
-        tower.position.set(def.x - def.w * 0.28, baseY + def.h + towerH / 2 - 0.5, def.z + def.d * 0.15);
+        tower.position.set(towerX, towerBottom + towerH / 2, towerZ);
         tower.castShadow = true;
         scene.add(tower);
-        const spire = tagLayer(new THREE.Mesh(new THREE.ConeGeometry(2.05, 2.4, 4), roofMats[0]), 'VisualOnly');
-        spire.rotation.y = Math.PI / 4;
-        spire.position.set(tower.position.x, baseY + def.h + towerH + 0.65, tower.position.z);
-        spire.castShadow = true;
-        scene.add(spire);
+        details.addBox(castleStoneMat, 2.86, 0.18, 2.86, towerX, towerTop - 0.3, towerZ, 0, 0, 0, true);
+        details.addBox(castleStoneMat, 2.8, 0.14, 2.8, towerX, towerTop - 2.25, towerZ);
+        for (const s of [-1, 1]) {
+          for (const lane of [-0.52, 0.52]) {
+            details.addBox(belfryDarkMat, 0.5, 1.35, 0.07, towerX + lane, towerTop - 1.25, towerZ + s * 1.31);
+            details.addBox(belfryDarkMat, 0.07, 1.35, 0.5, towerX + s * 1.31, towerTop - 1.25, towerZ + lane);
+          }
+        }
+        details.addBox(castleStoneMat, 3.35, 0.2, 3.35, towerX, towerTop + 0.02, towerZ, 0, 0, 0, true);
+        const spire = new THREE.ConeGeometry(2.08, 2.45, 4);
+        const spireMatrix = new THREE.Matrix4().compose(
+          new THREE.Vector3(towerX, towerTop + 1.34, towerZ),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 4, 0)),
+          new THREE.Vector3(1, 1, 1),
+        );
+        details.add(spire, roofMats[0], spireMatrix, true);
+        const finialY = towerTop + 2.58;
+        details.addBox(goldMat, 0.08, 0.62, 0.08, towerX, finialY + 0.31, towerZ, 0, 0, 0, true);
+        details.addBox(goldMat, 0.32, 0.08, 0.08, towerX, finialY + 0.36, towerZ, 0, 0, 0, true);
+        details.addBox(goldMat, 0.08, 0.08, 0.32, towerX, finialY + 0.36, towerZ, 0, 0, 0, true);
       }
       return;
     }
@@ -667,18 +982,35 @@ export function buildItalianTown(
       wall.castShadow = true;
       wall.receiveShadow = true;
       scene.add(wall);
-      const alongX = def.w >= def.d;
-      const count = Math.max(2, Math.floor((alongX ? def.w : def.d) / 1.4));
-      for (let i = 0; i < count; i++) {
-        const t = (i + 0.5) / count - 0.5;
-        const merlon = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.55, 0.65), castleDarkMat), 'VisualOnly');
-        merlon.position.set(
-          def.x + (alongX ? t * (def.w - 0.7) : 0),
-          baseY + def.h + 0.275,
-          def.z + (alongX ? 0 : t * (def.d - 0.7)),
-        );
-        merlon.castShadow = true;
-        scene.add(merlon);
+      const topY = baseY + def.h;
+      details.addBox(castleDarkMat, def.w + 0.1, 0.18, def.d + 0.1, def.x, topY - 0.2, def.z);
+      const countX = Math.max(2, Math.round(def.w / 1.5));
+      const countZ = Math.max(2, Math.round(def.d / 1.5));
+      for (const sz of [-1, 1]) {
+        for (let i = 0; i < countX; i++) {
+          const mx = def.x - def.w / 2 + ((i + 0.5) * def.w) / countX;
+          details.addBox(castleStoneMat, 0.72, 0.58, 0.46, mx, topY + 0.29, def.z + sz * (def.d / 2 - 0.23), 0, 0, 0, true);
+        }
+      }
+      for (const sx of [-1, 1]) {
+        for (let i = 0; i < countZ; i++) {
+          const mz = def.z - def.d / 2 + ((i + 0.5) * def.d) / countZ;
+          details.addBox(castleStoneMat, 0.46, 0.58, 0.72, def.x + sx * (def.w / 2 - 0.23), topY + 0.29, mz, 0, 0, 0, true);
+        }
+      }
+      const slitCountX = Math.max(1, Math.floor(def.w / 3));
+      for (let i = 0; i < slitCountX; i++) {
+        const mx = def.x - def.w / 2 + ((i + 0.5) * def.w) / slitCountX;
+        for (const sz of [-1, 1]) {
+          details.addBox(belfryDarkMat, 0.22, Math.min(1.15, def.h * 0.28), 0.06, mx, topY - def.h * 0.35, def.z + sz * (def.d / 2 + 0.01));
+        }
+      }
+      const slitCountZ = Math.max(1, Math.floor(def.d / 3));
+      for (let i = 0; i < slitCountZ; i++) {
+        const mz = def.z - def.d / 2 + ((i + 0.5) * def.d) / slitCountZ;
+        for (const sx of [-1, 1]) {
+          details.addBox(belfryDarkMat, 0.06, Math.min(1.15, def.h * 0.28), 0.22, def.x + sx * (def.w / 2 + 0.01), topY - def.h * 0.35, mz);
+        }
       }
       return;
     }
@@ -693,6 +1025,8 @@ export function buildItalianTown(
       const moss = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.7, 0.14, def.d + 0.04), grassMat), 'VisualOnly');
       moss.position.set(def.x - def.w * 0.08, baseY + def.h + 0.07, def.z);
       scene.add(moss);
+      details.addBox(ruinStoneMat, 0.85, 0.38, 0.65, def.x + def.w * 0.22, baseY + def.h + 0.19, def.z + def.d * 0.16, 0.08, 0.3, 0.08, true);
+      details.addBox(ruinStoneMat, 0.55, 0.26, 0.48, def.x - def.w * 0.24, baseY + def.h + 0.13, def.z - def.d * 0.18, -0.06, 0.5, 0.03, true);
       return;
     }
 
@@ -798,16 +1132,10 @@ export function buildItalianTown(
 
   // Harbor stone bollards & wooden dock posts along West & South seawalls (VisualOnly accents)
   for (let z = -16; z <= 18; z += 5.5) {
-    const post = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.05, 0.65), castleDarkMat), 'VisualOnly');
-    post.position.set(-ARENA_HALF_X - t * 0.25, 1.025, z);
-    post.castShadow = true;
-    scene.add(post);
+    details.addBox(castleDarkMat, 0.65, 2.05, 0.65, -ARENA_HALF_X - t * 0.25, 1.025, z, 0, 0, 0, true);
   }
   for (let x = -26; x <= 26; x += 6.5) {
-    const post = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.05, 0.65), castleDarkMat), 'VisualOnly');
-    post.position.set(x, 1.025, ARENA_HALF_Z + t * 0.25);
-    post.castShadow = true;
-    scene.add(post);
+    details.addBox(castleDarkMat, 0.65, 2.05, 0.65, x, 1.025, ARENA_HALF_Z + t * 0.25, 0, 0, 0, true);
   }
 
   // Round castle watchtowers on NE corners
@@ -817,7 +1145,7 @@ export function buildItalianTown(
     [29.8, -8.0],
     [-11.5, -20.5],
   ];
-  for (const [tx, tz] of towerCoords) {
+  towerCoords.forEach(([tx, tz], index) => {
     const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.25, 7.2, 10), castleStoneMat);
     tower.position.set(tx, 3.6, tz);
     tower.castShadow = true;
@@ -825,7 +1153,11 @@ export function buildItalianTown(
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.3, 0.65, 10), castleDarkMat);
     cap.position.set(tx, 7.3, tz);
     scene.add(cap);
-  }
+    details.addCylinder(castleDarkMat, 5.1, 0.18, tx, 7.66, tz, true);
+    const roofCone = new THREE.ConeGeometry(2.55, 1.65, 10);
+    details.add(roofCone, roofMats[index % roofMats.length], new THREE.Matrix4().makeTranslation(tx, 8.55, tz), true);
+    details.add(new THREE.SphereGeometry(0.16, 8, 6), goldMat, new THREE.Matrix4().makeTranslation(tx, 9.48, tz), true);
+  });
 
   // SW Harbor wooden piers & moored wooden boats outside the seawall
   const addBoat = (x: number, z: number, rotY: number) => {
@@ -951,6 +1283,8 @@ export function buildItalianTown(
 
     healthPads.push({ def, floatingGroup, ringMesh, cooldownUntil: 0 });
   }
+
+  details.flush(scene);
 
   return { healthPads, fountainWater };
 }

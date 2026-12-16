@@ -82,6 +82,12 @@ const ADS_POSE: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [
   smg: { pos: [0.025, -0.165, -0.92], rot: [0.02, 0.035, 0.01] },
 };
 
+/** ADS support-hand offsets from the hip pose: pistol wraps the magazine, SMG stays on the foregrip. */
+const ADS_SUPPORT_OFFSET: Partial<Record<WeaponId, { x: number; y: number; z: number }>> = {
+  pistol: { x: 0.035, y: -0.04, z: 0.085 },
+  smg: { x: 0, y: 0, z: 0 },
+};
+
 /**
  * Exaggerated cartoon-arcade reload choreography:
  * tilt/lift the gun, fling the old magazine spinning out of frame, swing a fresh
@@ -140,7 +146,7 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
 
 const KICK_STRENGTH: Record<WeaponId, number> = { pistol: 0.78, smg: 0.4, sniper: 1.35 };
 const FLASH_SIZE: Record<WeaponId, number> = { pistol: 0.62, smg: 0.68, sniper: 0.96 };
-const VM_SCALE: Record<WeaponId, number> = { pistol: 0.46, smg: 0.45, sniper: 0.4 };
+const VM_SCALE: Record<WeaponId, number> = { pistol: 0.46, smg: 0.45, sniper: 0.48 };
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -193,7 +199,7 @@ export class ViewModel {
       const muzzle = group.userData.muzzle as THREE.Object3D | undefined;
       const flashMat = new THREE.SpriteMaterial({
         map: flare,
-        color: '#fff2c2',
+        color: new THREE.Color('#fff2c2').multiplyScalar(2.0),
         blending: THREE.AdditiveBlending,
         depthTest: false,
         depthWrite: false,
@@ -434,11 +440,12 @@ export class ViewModel {
       let ry = baseRy;
       let rz = baseRz;
 
-      // While aiming, tuck the support arm out of the sightline; keep the grip hand.
-      if (w.parts.leftArm) {
-        w.parts.leftArm.position.x -= 0.24 * ads;
-        w.parts.leftArm.position.y -= 0.05 * ads;
-        w.parts.leftArm.position.z += 0.12 * ads;
+      // While aiming, move the support hand onto the magazine (pistol) or foregrip (SMG).
+      const supportAds = ADS_SUPPORT_OFFSET[id];
+      if (w.parts.leftArm && supportAds) {
+        w.parts.leftArm.position.x += supportAds.x * ads;
+        w.parts.leftArm.position.y += supportAds.y * ads;
+        w.parts.leftArm.position.z += supportAds.z * ads;
       }
 
       // Idle breathing, damped while aiming down sights.

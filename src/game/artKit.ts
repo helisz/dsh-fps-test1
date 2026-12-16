@@ -59,6 +59,205 @@ export function toonMaterial(
   });
 }
 
+type PbrOptions = THREE.MeshPhysicalMaterialParameters;
+
+/** Glossy dielectric surfaces (ice, water, glass) that react to scene.environment. */
+export function pbrMaterial(color: THREE.ColorRepresentation, options: PbrOptions = {}): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    roughness: 0.35,
+    metalness: 0,
+    ...options,
+  });
+}
+
+/** Non-clearcoat PBR for large surfaces; keeps reflections without the extra physical lobe. */
+export function standardMaterial(
+  color: THREE.ColorRepresentation,
+  options: THREE.MeshStandardMaterialParameters = {},
+): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness: 0.3,
+    metalness: 0,
+    ...options,
+  });
+}
+
+/** Metals for gun bodies and town hardware. */
+export function metalMaterial(
+  color: THREE.ColorRepresentation,
+  options: THREE.MeshStandardMaterialParameters = {},
+): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness: 0.3,
+    metalness: 0.85,
+    ...options,
+  });
+}
+
+/** Convert a tiling height field into a tangent-space normal texture. */
+function heightToNormalTexture(heights: Float32Array, size: number, strength: number): THREE.DataTexture {
+  const out = new Uint8Array(size * size * 4);
+  const sample = (x: number, y: number) => heights[((y + size) % size) * size + ((x + size) % size)];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (sample(x + 1, y) - sample(x - 1, y)) * strength;
+      const dy = (sample(x, y + 1) - sample(x, y - 1)) * strength;
+      const nx = -dx;
+      const ny = -dy;
+      const inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+      const i = (y * size + x) * 4;
+      out[i] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+      out[i + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+      out[i + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+      out[i + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(out, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 4;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Normal map for the frozen surfaces: faceted ice with hairline cracks and frost freckles. */
+export function makeIceNormalMap(): THREE.DataTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#7d7d7d';
+  ctx.fillRect(0, 0, size, size);
+  const rng = mulberry32(5150);
+  for (let i = 0; i < 44; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const s = 26 + rng() * 70;
+    const shade = rng() > 0.5 ? 255 : 30;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rng() * Math.PI);
+    ctx.fillStyle = `rgba(${shade},${shade},${shade},0.16)`;
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.6, -s * 0.12);
+    ctx.lineTo(s * 0.12, -s * 0.5);
+    ctx.lineTo(s * 0.6, 0.05 * s);
+    ctx.lineTo(s * 0.08, s * 0.48);
+    ctx.lineTo(-s * 0.42, s * 0.22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  for (let i = 0; i < 30; i++) {
+    let x = rng() * size;
+    let y = rng() * size;
+    ctx.strokeStyle = `rgba(24,24,24,${0.45 + rng() * 0.35})`;
+    ctx.lineWidth = 0.7 + rng() * 1.3;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    const segments = 3 + Math.floor(rng() * 4);
+    for (let s = 0; s < segments; s++) {
+      const nx = x + (rng() - 0.5) * 78;
+      const ny = y + (rng() - 0.5) * 78;
+      ctx.lineTo(nx, ny);
+      if (rng() > 0.55) {
+        ctx.moveTo(nx, ny);
+        ctx.lineTo(nx + (rng() - 0.5) * 40, ny + (rng() - 0.5) * 40);
+        ctx.moveTo(nx, ny);
+      }
+      x = nx;
+      y = ny;
+    }
+    ctx.stroke();
+  }
+  for (let i = 0; i < 160; i++) {
+    ctx.fillStyle = `rgba(255,255,255,${0.25 + rng() * 0.4})`;
+    ctx.beginPath();
+    ctx.arc(rng() * size, rng() * size, 0.6 + rng() * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const pixels = ctx.getImageData(0, 0, size, size).data;
+  const heights = new Float32Array(size * size);
+  for (let i = 0; i < heights.length; i++) heights[i] = pixels[i * 4] / 255;
+  return heightToNormalTexture(heights, size, 2.8);
+}
+
+/** Roughness variation for ice: cracks and frost patches are less glossy than clear ice. */
+export function makeIceRoughnessMap(): THREE.CanvasTexture {
+  const rng = mulberry32(8181);
+  return canvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#adadad';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 52; i++) {
+        const x = rng() * w;
+        const y = rng() * h;
+        const s = 24 + rng() * 90;
+        const gray = Math.round(110 + rng() * 105);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rng() * Math.PI);
+        ctx.fillStyle = `rgba(${gray},${gray},${gray},0.2)`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, s, s * (0.35 + rng() * 0.4), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      for (let i = 0; i < 30; i++) {
+        let x = rng() * w;
+        let y = rng() * h;
+        ctx.strokeStyle = `rgba(246,246,246,${0.25 + rng() * 0.35})`;
+        ctx.lineWidth = 0.8 + rng() * 1.3;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let s = 0; s < 4; s++) {
+          x += (rng() - 0.5) * 70;
+          y += (rng() - 0.5) * 70;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      for (let i = 0; i < 140; i++) {
+        ctx.fillStyle = `rgba(255,255,255,${0.18 + rng() * 0.25})`;
+        ctx.beginPath();
+        ctx.arc(rng() * w, rng() * h, 0.7 + rng() * 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    { srgb: false, repeat: [1, 1], anisotropy: 4 },
+  );
+}
+
+/** Tiling ripple normal map for the Mediterranean sea, canal, and fountain. */
+export function makeWaterNormalMap(repeat = 1): THREE.DataTexture {
+  const size = 128;
+  const heights = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * Math.PI * 2;
+      const v = (y / size) * Math.PI * 2;
+      heights[y * size + x] =
+        0.5 +
+        0.24 * Math.sin(u * 3 + Math.sin(v * 2) * 1.2) +
+        0.17 * Math.sin(v * 5 + Math.cos(u * 2)) +
+        0.1 * Math.sin(u * 7 + v * 3);
+    }
+  }
+  const tex = heightToNormalTexture(heights, size, 1.6);
+  tex.repeat.set(repeat, repeat);
+  return tex;
+}
+
 /** Duplicate/expand geometry so computeVertexNormals() gives crisp, faceted faces. */
 export function faceted(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo.clone();

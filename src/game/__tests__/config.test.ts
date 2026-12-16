@@ -44,11 +44,12 @@ describe('game configuration', () => {
   });
 
   it('sanitizes stored preferences and clamps values', () => {
-    const s = sanitizeSettings({ sensitivity: 99, fov: 3, volume: 10, gore: false });
+    const s = sanitizeSettings({ sensitivity: 99, fov: 3, volume: 10, gore: false, graphics: 'ultra' as never });
     expect(s.sensitivity).toBe(3);
     expect(s.fov).toBe(60);
     expect(s.volume).toBe(1);
     expect(s.gore).toBe(false);
+    expect(s.graphics).toBe('auto');
 
     const c = sanitizeConfig({ blueSize: 99, redSize: -5, difficulty: 'nope' as never, scoreLimit: 9999, timeLimit: 1 });
     expect(c.blueSize).toBe(10);
@@ -71,6 +72,13 @@ describe('game configuration', () => {
       expect(w.scopedSpread).toBeLessThan(w.spreadStanding);
       expect(w.scopedMovingSpread).toBeLessThan(w.spreadMoving);
     }
+  });
+
+  it('keeps supported graphics quality values', () => {
+    expect(sanitizeSettings({ graphics: 'high' }).graphics).toBe('high');
+    expect(sanitizeSettings({ graphics: 'balanced' }).graphics).toBe('balanced');
+    expect(sanitizeSettings({ graphics: 'low' }).graphics).toBe('low');
+    expect(sanitizeSettings({ graphics: 'auto' }).graphics).toBe('auto');
   });
 
   it('formats accuracy safely', () => {

@@ -441,14 +441,15 @@
   top: calc(10px + env(safe-area-inset-top, 0px));
   bottom: auto;
   left: calc(10px + env(safe-area-inset-left, 0px));
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  padding: 6px 10px 6px 6px;
-  border-radius: 14px;
-  background: linear-gradient(120deg, rgba(4, 19, 40, 0.78), rgba(4, 19, 40, 0.58));
-  box-shadow:
-    0 6px 18px rgba(0, 0, 0, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   transition: top 0.18s ease;
 }
 
@@ -456,18 +457,9 @@
   top: calc(52px + env(safe-area-inset-top, 0px));
 }
 
-.app.is-touch .vitals-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  box-shadow:
-    0 3px 0 #8f1e16,
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-}
-
-.app.is-touch .vitals-icon svg {
-  width: 17px;
-  height: 17px;
+.app.is-touch .health-icon {
+  width: 22px;
+  height: 22px;
 }
 
 .app.is-touch .health-main {
