@@ -57,9 +57,14 @@ import {
   type ScoreRow,
   type Team,
   type WeaponId,
+  type ZombieRunResult,
 } from './types';
 import { ViewModel, type ViewState } from './viewmodel';
 import { World } from './world/World';
+import { ALL_WEAPON_ORDER } from './config';
+import { ZOMBIE_SHOP, ZOMBIE_START_WEAPON } from './zombieData';
+import { ZombieMode, type ZombieHost } from './zombieMode';
+import { SPOOKY_PLAYER_SPAWN } from './world/spookyHouseData';
 
 type EndReason = 'score' | 'time';
 
@@ -111,7 +116,7 @@ function pickLanes(count: number): BotLane[] {
   return Array.from({ length: count }, (_, i) => lanes[(i + offset) % 3]);
 }
 
-export class Game {
+export class Game implements ZombieHost {
   readonly store: GameStore;
   readonly canvas: HTMLCanvasElement;
   readonly renderer: THREE.WebGLRenderer;
@@ -134,6 +139,9 @@ export class Game {
   bots: Bot[] = [];
   readonly player: Combatant;
   matchResult: MatchResult | null = null;
+  zombie: ZombieMode | null = null;
+  zombieResult: ZombieRunResult | null = null;
+  private ownedWeapons: WeaponId[] = [...WEAPON_ORDER];
 
   private raf = 0;
   private lastFrame = 0;
@@ -177,11 +185,15 @@ export class Game {
     pistol: WEAPONS.pistol.magSize,
     smg: WEAPONS.smg.magSize,
     sniper: WEAPONS.sniper.magSize,
+    shotgun: WEAPONS.shotgun.magSize,
+    lmg: WEAPONS.lmg.magSize,
   };
   private reserveMags: Record<WeaponId, number> = {
     pistol: WEAPONS.pistol.reserveMags,
     smg: WEAPONS.smg.reserveMags,
     sniper: WEAPONS.sniper.reserveMags,
+    shotgun: WEAPONS.shotgun.reserveMags,
+    lmg: WEAPONS.lmg.reserveMags,
   };
   private reloading = false;
   private reloadStart = 0;
@@ -281,6 +293,8 @@ export class Game {
       // ignore
     }
     this.clearBots();
+    this.zombie?.dispose();
+    this.zombie = null;
     this.input.dispose();
     this.audio.dispose();
     this.postFX?.dispose();
@@ -307,6 +321,9 @@ export class Game {
 
   setMap(mapId: MapId): void {
     if (this.world.mapId === mapId) return;
+    this.zombie?.dispose();
+    this.zombie = null;
+    this.zombieResult = null;
     this.clearBots();
     this.effects.clear();
     this.world.dispose();
@@ -314,7 +331,7 @@ export class Game {
     if (this.debugColliders) this.world.setDebugWireframes(true);
     this.effects = new Effects(this.world.scene);
     this.effects.setGore(this.settings.gore);
-    this.renderer.setClearColor(mapId === 'italian-town' ? '#9cd3f8' : '#bfe8ff', 1);
+    this.renderer.setClearColor(mapId === 'italian-town' ? '#9cd3f8' : mapId === 'spooky-house' ? '#0b1018' : '#bfe8ff', 1);
     this.postFX?.setWorld(this.world.scene);
     this.applyShadowQuality();
     this.syncEnvironment();
@@ -323,6 +340,14 @@ export class Game {
   startMatch(config: MatchConfig, reason: 'new' | 'again' | 'restart' = 'new'): void {
     void reason;
     const cfg = sanitizeConfig(config);
+    if (cfg.mapId === 'spooky-house') {
+      this.startZombieMatch(cfg);
+      return;
+    }
+    this.zombie?.dispose();
+    this.zombie = null;
+    this.zombieResult = null;
+    this.ownedWeapons = [...WEAPON_ORDER];
     this.setMap(cfg.mapId);
     this.world.resetPickups();
     this.clearBots();
@@ -414,6 +439,227 @@ export class Game {
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // Zombie Survival
+  // ---------------------------------------------------------------------------
+
+  private startZombieMatch(cfg: MatchConfig): void {
+    this.zombie?.dispose();
+    this.zombie = null;
+    this.zombieResult = null;
+    this.clearBots();
+    this.setMap('spooky-house');
+    this.world.resetPickups();
+    this.matchConfig = cfg;
+    this.difficultyDef = DIFFICULTIES[cfg.difficulty];
+    this.score = { blue: 0, red: 0 };
+    this.time = 0;
+    this.countdownRemaining = 0;
+    this.botAggroAt = 0;
+    this.matchRunning = true;
+    this.matchResult = null;
+    this.feed = [];
+    this.feedId = 0;
+    this.playerKillStreak = 0;
+    this.playerLastKillAt = -10;
+    this.firstBlood = false;
+    this.warned30 = false;
+    this.warned10 = false;
+    this.lastPublish = -999;
+    this.effects.clear();
+    this.store.clearPendingEvents();
+    this.input.clear();
+    this.shotsFired = 0;
+    this.shotsHit = 0;
+    this.playerDamage = 0;
+    this.playerHeadshotKills = 0;
+    this.player.team = 'blue';
+    this.player.isPlayer = true;
+    this.resetPlayerAt(SPOOKY_PLAYER_SPAWN);
+    this.resetZombieWeaponState();
+    this.playerProtectionUntil = 0;
+    this.stats = new Map();
+    this.stats.set(this.player.id, { kills: 0, deaths: 0 });
+    this.audio.unlock();
+    this.audio.setVolume(this.settings.volume);
+    this.zombie = new ZombieMode(this, cfg.difficulty);
+    this.phase = 'playing';
+    this.pauseReason = '';
+    this.resumeRequested = false;
+    this.pointerLocked = document.pointerLockElement === this.canvas;
+    this.hadPointerLock = this.pointerLocked;
+    this.input.setEnabled(true);
+    this.viewModel.reset();
+    this.camera.fov = this.settings.fov;
+    this.camera.updateProjectionMatrix();
+    if (!this.touchMode) this.requestPointerLock();
+    this.publishNow();
+  }
+
+  private resetZombieWeaponState(): void {
+    this.activeWeapon = ZOMBIE_START_WEAPON;
+    this.ownedWeapons = [ZOMBIE_START_WEAPON];
+    for (const id of ALL_WEAPON_ORDER) {
+      this.mags[id] = WEAPONS[id].magSize;
+      this.reserveMags[id] = WEAPONS[id].reserveMags;
+    }
+    this.reloading = false;
+    this.reloadStart = 0;
+    this.reloadEnd = 0;
+    this.weaponSwitch = null;
+    this.switchLower = 0;
+    this.nextPlayerFireAt = 0;
+    this.bloom = 0;
+    this.scoped = false;
+    this.wasScoped = false;
+    this.viewModel.setActive(ZOMBIE_START_WEAPON);
+    this.player.weaponId = ZOMBIE_START_WEAPON;
+  }
+
+  private getWeaponOrder(): WeaponId[] {
+    return this.zombie ? this.ownedWeapons : WEAPON_ORDER;
+  }
+
+  /** Starts the next wave after the between-wave shop. */
+  public startNextZombieWave(): void {
+    const mode = this.zombie;
+    if (!mode || mode.stage !== 'intermission' || !this.player.alive) return;
+    this.audio.unlock();
+    mode.startNextWave();
+    this.input.clear();
+    this.input.setEnabled(true);
+    this.pauseReason = '';
+    this.phase = 'playing';
+    this.countdownRemaining = 0;
+    this.resumeRequested = false;
+    this.lastPublish = -999;
+    this.hadPointerLock = document.pointerLockElement === this.canvas;
+    this.pointerLocked = this.hadPointerLock;
+    this.viewModel.reset();
+    if (!this.touchMode && !this.pointerLocked) this.requestPointerLock();
+    this.publishNow();
+  }
+
+  /** Host callback: zombie melee and ranged damage both funnel through here. */
+  public zombieDamagePlayer(amount: number, source: string): void {
+    if (!this.zombie || this.phase !== 'playing' || !this.player.alive) return;
+    const damage = Math.max(0, Math.round(amount));
+    if (damage <= 0) return;
+    this.player.health = Math.max(0, this.player.health - damage);
+    const lethal = this.player.health <= 0;
+    this.audio.playerHit(lethal);
+    this.store.emit({ type: 'player-hit', damage, health: this.player.health, lethal });
+    this.recoilPitch += Math.min(0.035, 0.012 + damage * 0.0007);
+    this.recoilYaw += (Math.random() - 0.5) * 0.025;
+    if (!lethal) return;
+    this.playerKillerName = source;
+    this.playerKillerWeapon = null;
+    this.playerKillerHeadshot = false;
+    this.player.alive = false;
+    this.deathT = 0;
+    this.reloading = false;
+    this.weaponSwitch = null;
+    this.switchLower = 0;
+    this.setScoped(false);
+    this.velX = 0;
+    this.velZ = 0;
+    this.endZombieRun();
+  }
+
+  /** Host callback: a wave was cleared, so hand the mouse to the shop overlay. */
+  public zombieReleaseControlForShop(): void {
+    if (this.phase !== 'playing') return;
+    this.input.clear();
+    this.input.setEnabled(false);
+    this.setScoped(false);
+    this.hadPointerLock = false;
+    this.pointerLocked = false;
+    this.releasePointerLock();
+    this.publishNow();
+  }
+
+  /** Host callback: the boss smashes the boarded front entrance. */
+  public zombieBreakFrontDoor(): void {
+    this.world.breakFrontDoor();
+  }
+
+  private endZombieRun(): void {
+    if (!this.zombie || this.phase !== 'playing') return;
+    this.zombieResult = this.zombie.getRunResult();
+    this.phase = 'ended';
+    this.matchRunning = false;
+    this.pauseReason = '';
+    this.resumeRequested = false;
+    this.input.setEnabled(false);
+    this.hadPointerLock = false;
+    this.pointerLocked = false;
+    this.releasePointerLock();
+    this.reloading = false;
+    this.weaponSwitch = null;
+    this.switchLower = 0;
+    this.setScoped(false);
+    this.viewModel.reset();
+    this.audio.matchEnd(false);
+    this.publishNow();
+  }
+
+  private zombieWeaponPrice(id: WeaponId): number | null {
+    if (id === 'smg' || id === 'shotgun' || id === 'lmg') return ZOMBIE_SHOP.weaponPrices[id];
+    return null;
+  }
+
+  private zombieAmmoPrice(id: WeaponId): number | null {
+    if (id === 'pistol' || id === 'smg' || id === 'shotgun' || id === 'lmg') return ZOMBIE_SHOP.ammoPrices[id];
+    return null;
+  }
+
+  public buyZombieWeapon(id: WeaponId): boolean {
+    const mode = this.zombie;
+    if (!mode || !mode.canShop()) return false;
+    if (this.ownedWeapons.includes(id)) return false;
+    const price = this.zombieWeaponPrice(id);
+    if (price === null || !mode.spendPoints(price)) return false;
+    this.ownedWeapons.push(id);
+    this.mags[id] = WEAPONS[id].magSize;
+    this.reserveMags[id] = WEAPONS[id].reserveMags;
+    this.activeWeapon = id;
+    this.player.weaponId = id;
+    this.viewModel.setActive(id);
+    this.reloading = false;
+    this.weaponSwitch = null;
+    this.switchLower = 0;
+    this.setScoped(false);
+    this.audio.weaponReady();
+    this.publishNow();
+    return true;
+  }
+
+  public buyZombieAmmo(id: WeaponId): boolean {
+    const mode = this.zombie;
+    if (!mode || !mode.canShop()) return false;
+    if (!this.ownedWeapons.includes(id)) return false;
+    const price = this.zombieAmmoPrice(id);
+    if (price === null) return false;
+    const def = WEAPONS[id];
+    if (this.mags[id] >= def.magSize && this.reserveMags[id] >= def.reserveMags) return false;
+    if (!mode.spendPoints(price)) return false;
+    this.mags[id] = def.magSize;
+    this.reserveMags[id] = def.reserveMags;
+    this.audio.weaponReady();
+    this.publishNow();
+    return true;
+  }
+
+  public buyZombieHealth(): boolean {
+    const mode = this.zombie;
+    if (!mode || !mode.canShop() || this.player.health >= PLAYER_MAX_HEALTH) return false;
+    if (!mode.spendPoints(ZOMBIE_SHOP.health.price)) return false;
+    this.player.health = Math.min(PLAYER_MAX_HEALTH, this.player.health + ZOMBIE_SHOP.health.amount);
+    this.audio.weaponReady();
+    this.publishNow();
+    return true;
+  }
+
   requestResume(): void {
     if (this.phase !== 'paused') return;
     this.audio.unlock();
@@ -466,6 +712,10 @@ export class Game {
 
   private enterMenu(): void {
     this.clearBots();
+    this.zombie?.dispose();
+    this.zombie = null;
+    this.zombieResult = null;
+    this.ownedWeapons = [...WEAPON_ORDER];
     this.phase = 'menu';
     this.matchRunning = false;
     this.matchResult = null;
@@ -729,11 +979,15 @@ export class Game {
       pistol: WEAPONS.pistol.magSize,
       smg: WEAPONS.smg.magSize,
       sniper: WEAPONS.sniper.magSize,
+      shotgun: WEAPONS.shotgun.magSize,
+      lmg: WEAPONS.lmg.magSize,
     };
     this.reserveMags = {
       pistol: WEAPONS.pistol.reserveMags,
       smg: WEAPONS.smg.reserveMags,
       sniper: WEAPONS.sniper.reserveMags,
+      shotgun: WEAPONS.shotgun.reserveMags,
+      lmg: WEAPONS.lmg.reserveMags,
     };
     this.reloading = false;
     this.reloadStart = 0;
@@ -881,6 +1135,10 @@ export class Game {
   private tick(dt: number): void {
     // Advance simulation time only while the match is actually running.
     if (!this.matchRunning) return;
+    if (this.zombie) {
+      this.tickZombie(dt);
+      return;
+    }
     if (this.countdownRemaining > 0) {
       this.updateCountdown(dt);
       return;
@@ -923,6 +1181,28 @@ export class Game {
     if (this.phase === 'playing' && this.time >= this.matchConfig.timeLimit) {
       this.endMatch('time');
     }
+  }
+
+  /** Zombie Survival loop: the shop freezes player actions between waves. */
+  private tickZombie(dt: number): void {
+    const mode = this.zombie;
+    if (!mode) return;
+    this.time += dt;
+    if (this.phase !== 'playing') return;
+    if (!this.player.alive) {
+      this.updateDeathCamera(dt);
+      return;
+    }
+    if (mode.stage === 'intermission') {
+      mode.update(dt);
+      return;
+    }
+    this.updatePlayerMovement(dt);
+    if (this.phase !== 'playing') return;
+    this.updateActiveCamera(dt);
+    this.updatePlayerCombat();
+    mode.update(dt);
+    if (!this.player.alive) this.updateDeathCamera(dt);
   }
 
   /**
@@ -974,6 +1254,19 @@ export class Game {
 
   private updateMenuCamera(dt: number): void {
     void dt;
+    if (this.world.mapId === 'spooky-house') {
+      const ang = 0.55 + Math.sin(this.menuTime * 0.05) * 0.2;
+      const radius = 19.2;
+      this.camera.position.set(
+        Math.sin(ang) * radius,
+        5.7 + Math.sin(this.menuTime * 0.07) * 0.35,
+        Math.cos(ang) * radius + 2.0,
+      );
+      this.camera.lookAt(0, 1.6, 0);
+      this.camera.fov = 62;
+      this.camera.updateProjectionMatrix();
+      return;
+    }
     const ang = 0.68 + Math.sin(this.menuTime * 0.045) * 0.24;
     const radius = 25.4;
     this.camera.position.set(
@@ -992,7 +1285,7 @@ export class Game {
       ? clamp((this.time - this.reloadStart) / Math.max(0.001, this.reloadEnd - this.reloadStart), 0, 1)
       : 0;
     const state: ViewState = {
-      visible: this.player.alive && this.phase === 'playing',
+      visible: this.player.alive && this.phase === 'playing' && !(this.zombie && this.zombie.stage === 'intermission'),
       weaponId: this.activeWeapon,
       scoped: this.scoped,
       moveAmount: this.moveBob,
@@ -1012,7 +1305,8 @@ export class Game {
 
   private render(): void {
     const sniperScoped = this.scoped && this.activeWeapon === 'sniper';
-    const showViewModel = this.phase === 'playing' && this.player.alive && !sniperScoped;
+    const inZombieShop = !!this.zombie && this.zombie.stage === 'intermission';
+    const showViewModel = this.phase === 'playing' && this.player.alive && !sniperScoped && !inZombieShop;
     if (this.graphics === 'high' && this.postFX) {
       this.postFX.render(showViewModel);
       return;
@@ -1074,6 +1368,7 @@ export class Game {
       !this.weaponSwitch;
 
     let maxSpeed = wantsSprint ? PLAYER_SPRINT_SPEED : PLAYER_WALK_SPEED;
+    maxSpeed *= def.moveSpeedMult ?? 1;
     if (this.scoped) maxSpeed *= def.scopedMoveMult;
     if (this.reloading) maxSpeed *= 0.92;
     if (this.weaponSwitch) maxSpeed *= 0.95;
@@ -1179,14 +1474,16 @@ export class Game {
     const inp = this.input;
     const wheel = inp.consumeWheel();
     let requested: WeaponId | null = null;
+    const order = this.getWeaponOrder();
     if (!this.weaponSwitch) {
-      if (inp.wasPressed('Digit1')) requested = 'pistol';
-      else if (inp.wasPressed('Digit2')) requested = 'smg';
-      else if (inp.wasPressed('Digit3')) requested = 'sniper';
-      else if (wheel !== 0) {
-        const idx = WEAPON_ORDER.indexOf(this.activeWeapon);
-        const next = (idx + (wheel > 0 ? 1 : WEAPON_ORDER.length - 1)) % WEAPON_ORDER.length;
-        requested = WEAPON_ORDER[next];
+      if (inp.wasPressed('Digit1')) requested = order[0] ?? null;
+      else if (inp.wasPressed('Digit2')) requested = order[1] ?? null;
+      else if (inp.wasPressed('Digit3')) requested = order[2] ?? null;
+      else if (inp.wasPressed('Digit4')) requested = order[3] ?? null;
+      else if (wheel !== 0 && order.length > 0) {
+        const idx = Math.max(0, order.indexOf(this.activeWeapon));
+        const next = (idx + (wheel > 0 ? 1 : order.length - 1)) % order.length;
+        requested = order[next];
       }
       if (requested && requested !== this.activeWeapon) this.startWeaponSwitch(requested);
     }
@@ -1225,6 +1522,7 @@ export class Game {
 
   private startWeaponSwitch(target: WeaponId): void {
     if (this.weaponSwitch) return;
+    if (this.zombie && !this.ownedWeapons.includes(target)) return;
     this.reloading = false;
     this.scoped = false;
     this.bloom = 0;
@@ -1288,16 +1586,17 @@ export class Game {
       this.startReload();
       return;
     }
-    const currentIndex = WEAPON_ORDER.indexOf(this.activeWeapon);
-    for (let offset = 1; offset < WEAPON_ORDER.length; offset++) {
-      const id = WEAPON_ORDER[(currentIndex + offset) % WEAPON_ORDER.length];
+    const order = this.getWeaponOrder();
+    const currentIndex = Math.max(0, order.indexOf(this.activeWeapon));
+    for (let offset = 1; offset < order.length; offset++) {
+      const id = order[(currentIndex + offset) % order.length];
       if (this.mags[id] > 0) {
         this.startWeaponSwitch(id);
         return;
       }
     }
-    for (let offset = 1; offset < WEAPON_ORDER.length; offset++) {
-      const id = WEAPON_ORDER[(currentIndex + offset) % WEAPON_ORDER.length];
+    for (let offset = 1; offset < order.length; offset++) {
+      const id = order[(currentIndex + offset) % order.length];
       if (this.reserveMags[id] > 0) {
         this.startWeaponSwitch(id);
         return;
@@ -1358,15 +1657,34 @@ export class Game {
       .addScaledVector(right, this.scoped ? 0.04 : 0.16)
       .addScaledVector(up, this.scoped ? -0.05 : -0.12);
 
-    const result = this.resolveBallistic(
-      this.player,
-      origin,
-      dir,
-      def.range,
-      def.damage,
-      def.headMult,
-      this.activeWeapon,
-    );
+    let result: ShotResult;
+    if (this.zombie) {
+      const pellets = Math.max(1, def.pellets ?? 1);
+      let hitCharacter = false;
+      let kill = false;
+      let headshot = false;
+      let endPoint = origin.clone().addScaledVector(baseDir, def.range);
+      const pelletSpread = spread * (def.pelletSpreadMult ?? 1);
+      for (let i = 0; i < pellets; i++) {
+        const shotDir = i === 0 ? dir : spreadDirection(baseDir, pelletSpread);
+        const shot = this.zombie.resolvePlayerShot(origin, shotDir, def.range, def.damage, def.headMult, this.activeWeapon);
+        if (shot.hit) hitCharacter = true;
+        if (shot.kill) kill = true;
+        headshot = headshot || shot.headshot;
+        if (i === 0 || shot.hit) endPoint = shot.endPoint;
+      }
+      result = { hitCharacter, kill, headshot, endPoint };
+    } else {
+      result = this.resolveBallistic(
+        this.player,
+        origin,
+        dir,
+        def.range,
+        def.damage,
+        def.headMult,
+        this.activeWeapon,
+      );
+    }
 
     const isSniper = this.activeWeapon === 'sniper';
     this.effects.spawnBulletStreak(
@@ -1778,11 +2096,11 @@ export class Game {
       pauseReason: this.pauseReason,
       blueScore: this.score.blue,
       redScore: this.score.red,
-      scoreLimit: this.matchConfig.scoreLimit,
-      timeLeft: this.timeLeft(),
-      countdown: this.countdownRemaining,
-      teamBlueSize: this.matchConfig.blueSize,
-      teamRedSize: this.matchConfig.redSize,
+      scoreLimit: this.zombie ? 0 : this.matchConfig.scoreLimit,
+      timeLeft: this.zombie ? 0 : this.timeLeft(),
+      countdown: this.zombie ? 0 : this.countdownRemaining,
+      teamBlueSize: this.zombie ? 1 : this.matchConfig.blueSize,
+      teamRedSize: this.zombie ? this.zombie.aliveCount : this.matchConfig.redSize,
       player: {
         health: Math.max(0, Math.ceil(this.player.health)),
         maxHealth: PLAYER_MAX_HEALTH,
@@ -1801,12 +2119,26 @@ export class Game {
         spreadPx: this.spreadPx(),
         switching: this.weaponSwitch !== null,
       },
-      weapons: buildWeaponSlots(this.mags, this.reserveMags, this.activeWeapon),
+      weapons: buildWeaponSlots(this.mags, this.reserveMags, this.activeWeapon, this.getWeaponOrder()),
       radar,
       feed: this.feed.slice(),
-      scoreRows: this.buildScoreRows(),
+      scoreRows: this.zombie ? [] : this.buildScoreRows(),
       result: this.matchResult,
       debugColliders: this.debugColliders,
+      zombie: this.zombie
+        ? {
+            stage: this.zombie.stage,
+            wave: this.zombie.wave,
+            remaining: this.zombie.remaining,
+            alive: this.zombie.aliveCount,
+            kills: this.zombie.kills,
+            points: this.zombie.points,
+            ownedWeapons: this.ownedWeapons.slice(),
+            boss: this.zombie.bossHud,
+            lastWaveBonus: this.zombie.lastWaveBonus,
+          }
+        : undefined,
+      zombieResult: this.zombieResult ?? undefined,
     };
     this.store.setSnapshot(snapshot);
   }

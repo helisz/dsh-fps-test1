@@ -52,6 +52,8 @@ import {
   italianSpawnYaw,
 } from './italianTownData';
 import { buildItalianTown, type HealthPadVisual } from './buildItalianTown';
+import { buildSpookyHouse } from './buildSpookyHouse';
+import { SPOOKY_STAIR, spookyGroundHeightAt } from './spookyHouseData';
 
 export type SurfaceKind = ObstacleKind | 'wall' | 'platform' | 'floor' | 'ramp';
 
@@ -115,6 +117,8 @@ export class World {
   private snowPositions: Float32Array | null = null;
   private healthPads: HealthPadVisual[] = [];
   private fountainWater: THREE.Mesh | null = null;
+  private spookyDoorIntact: THREE.Group | null = null;
+  private spookyDoorBroken: THREE.Group | null = null;
   private debugGroup: THREE.Group | null = null;
   private elapsed = 0;
 
@@ -135,6 +139,22 @@ export class World {
       this.nav = new NavGrid({
         blockers: this.interiorBoxes,
         groundHeight: italianGroundHeightAt,
+      });
+    } else if (mapId === 'spooky-house') {
+      this.spawns = { blue: [{ x: 0, z: 7.2 }], red: [] };
+      const built = buildSpookyHouse(
+        this.scene,
+        this.interiorBoxes,
+        this.raySolids,
+        this.boundaryBoxes,
+        (mat) => this.track(mat),
+        makeRampGeometry,
+      );
+      this.spookyDoorIntact = built.frontDoor.intact;
+      this.spookyDoorBroken = built.frontDoor.broken;
+      this.nav = new NavGrid({
+        blockers: this.interiorBoxes,
+        groundHeight: spookyGroundHeightAt,
       });
     } else {
       this.spawns = TEAM_SPAWNS;
@@ -995,7 +1015,9 @@ export class World {
   }
 
   spawnYaw(team: Team): number {
-    return this.mapId === 'italian-town' ? italianSpawnYaw(team) : iceSpawnYaw(team);
+    if (this.mapId === 'italian-town') return italianSpawnYaw(team);
+    if (this.mapId === 'spooky-house') return 0;
+    return iceSpawnYaw(team);
   }
 
   pickBotGoalRect(
@@ -1022,7 +1044,9 @@ export class World {
   }
 
   groundHeight(x: number, z: number): number {
-    return this.mapId === 'italian-town' ? italianGroundHeightAt(x, z) : groundHeightAt(x, z);
+    if (this.mapId === 'italian-town') return italianGroundHeightAt(x, z);
+    if (this.mapId === 'spooky-house') return spookyGroundHeightAt(x, z);
+    return groundHeightAt(x, z);
   }
 
   /** Resolve a walking body against cover and arena bounds. */
@@ -1056,6 +1080,40 @@ export class World {
     const floorHit = rayPlaneY(origin, direction, 0, maxDistance);
     if (floorHit && Math.abs(floorHit.point.x) <= ARENA_HALF_X + 0.2 && Math.abs(floorHit.point.z) <= ARENA_HALF_Z + 0.2) {
       consider(floorHit, 'floor');
+    }
+
+    if (this.mapId === 'spooky-house') {
+      const stair = SPOOKY_STAIR;
+      const landing = rayPlaneY(origin, direction, stair.topY, maxDistance);
+      if (
+        landing &&
+        landing.point.x >= stair.minX - 0.02 &&
+        landing.point.x <= stair.maxX + 0.02 &&
+        landing.point.z >= stair.landingMinZ &&
+        landing.point.z <= stair.landingMaxZ
+      ) {
+        consider(landing, 'platform');
+      }
+      const run = stair.rampMaxZ - stair.rampMinZ;
+      const slope = stair.topY / run;
+      const n = new THREE.Vector3(0, 1, slope);
+      const denom = n.dot(direction);
+      if (Math.abs(denom) > 1e-6) {
+        const c = (stair.topY / run) * stair.rampMaxZ;
+        const t = (c - n.dot(origin)) / denom;
+        if (t >= 0 && t <= maxDistance) {
+          const point = origin.clone().addScaledVector(direction, t);
+          if (
+            point.x >= stair.minX &&
+            point.x <= stair.maxX &&
+            point.z >= stair.rampMinZ &&
+            point.z <= stair.rampMaxZ
+          ) {
+            consider({ distance: t, point, normal: n.clone().normalize() }, 'ramp');
+          }
+        }
+      }
+      return best;
     }
 
     if (this.mapId === 'italian-town') {
@@ -1142,6 +1200,12 @@ export class World {
    * - Green (#00E676): PlayerCollider (interiorBoxes + walkable ramp slopes)
    * - Yellow translucent (#FFD600): OutOfBounds perimeter barriers
    */
+  /** The boss smashes the boarded front entrance; debris keeps the doorway blocked. */
+  breakFrontDoor(): void {
+    if (this.spookyDoorIntact) this.spookyDoorIntact.visible = false;
+    if (this.spookyDoorBroken) this.spookyDoorBroken.visible = true;
+  }
+
   setDebugWireframes(enabled: boolean): void {
     if (!enabled) {
       if (this.debugGroup) this.debugGroup.visible = false;
@@ -1209,6 +1273,16 @@ export class World {
           if (axis === 'x+') line.rotation.y = -Math.PI / 2;
           group.add(line);
         }
+      }
+      if (this.mapId === 'spooky-house') {
+        const stair = SPOOKY_STAIR;
+        const rampGeo = makeRampGeometry(stair.maxX - stair.minX, stair.rampMaxZ - stair.rampMinZ, stair.topY);
+        const edges = new THREE.EdgesGeometry(rampGeo);
+        rampGeo.dispose();
+        const line = new THREE.LineSegments(edges, greenMat);
+        line.position.set(0, stair.topY / 2 + 0.015, (stair.rampMinZ + stair.rampMaxZ) / 2);
+        group.add(line);
+        addBoxEdges(makeBox(stair.minX, stair.maxX, stair.topY - 0.14, stair.topY, stair.landingMinZ, stair.landingMaxZ), greenMat, 0.012);
       }
 
       // 3. Yellow translucent: OutOfBounds boundaries

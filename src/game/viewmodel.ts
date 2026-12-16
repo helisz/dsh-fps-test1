@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { makeFlareTexture } from './artKit';
-import { WEAPON_ORDER, WEAPONS } from './config';
+import { ALL_WEAPON_ORDER, WEAPONS } from './config';
 import type { WeaponId } from './types';
 import { buildGunModel, type GunParts } from './weaponModels';
 
@@ -74,18 +74,24 @@ const BASE_POSE: Record<WeaponId, { pos: [number, number, number]; rot: [number,
   pistol: { pos: [0.25, -0.245, -0.62], rot: [0.015, 0.08, 0.03] },
   smg: { pos: [0.26, -0.255, -0.6], rot: [0.012, 0.095, 0.035] },
   sniper: { pos: [0.27, -0.26, -0.54], rot: [0.01, 0.08, 0.03] },
+  shotgun: { pos: [0.26, -0.285, -0.62], rot: [0.012, 0.08, 0.03] },
+  lmg: { pos: [0.28, -0.31, -0.64], rot: [0.015, 0.07, 0.025] },
 };
 
 /** Iron-sight poses for the two weapons that use ADS rather than a full scope. */
 const ADS_POSE: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
   pistol: { pos: [0.0, -0.085, -0.74], rot: [0.012, 0.0, 0.0] },
   smg: { pos: [0.025, -0.165, -0.92], rot: [0.02, 0.035, 0.01] },
+  shotgun: { pos: [0.012, -0.12, -0.84], rot: [0.02, 0.015, 0.005] },
+  lmg: { pos: [0.02, -0.18, -0.92], rot: [0.02, 0.02, 0.008] },
 };
 
 /** ADS support-hand offsets from the hip pose: pistol wraps the magazine, SMG stays on the foregrip. */
 const ADS_SUPPORT_OFFSET: Partial<Record<WeaponId, { x: number; y: number; z: number }>> = {
   pistol: { x: 0.035, y: -0.04, z: 0.085 },
   smg: { x: 0, y: 0, z: 0 },
+  shotgun: { x: 0, y: 0.01, z: 0 },
+  lmg: { x: 0, y: 0, z: 0 },
 };
 
 /**
@@ -142,11 +148,43 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
     rackRotX: 0.85,
     slapImpulse: 0.064,
   },
+  shotgun: {
+    pose: { x: -0.16, y: 0.14, z: 0.08, rx: 0.3, ry: 0.32, rz: 0.72 },
+    tossOffset: [-0.38, -0.62, -0.35],
+    tossSpin: [-4.5, 1.8, 3.8],
+    swingStart: [-0.46, -0.48, -0.12],
+    swingSpin: [-1.1, 0.7, -1.5],
+    reachOffset: [-0.02, -0.1, 0.1],
+    drop: [0.12, 0.36],
+    insert: [0.4, 0.62],
+    reach: [0.06, 0.18],
+    ret: [0.66, 0.84],
+    rack: [0.56, 0.7, 0.86],
+    rackTravel: 0.11,
+    rackRotX: 0,
+    slapImpulse: 0.06,
+  },
+  lmg: {
+    pose: { x: -0.17, y: 0.15, z: 0.1, rx: 0.26, ry: 0.3, rz: 0.66 },
+    tossOffset: [-0.42, -0.68, -0.28],
+    tossSpin: [-3.8, 1.7, 3.2],
+    swingStart: [-0.48, -0.52, -0.1],
+    swingSpin: [-0.9, 0.6, -1.2],
+    reachOffset: [-0.03, -0.16, 0.08],
+    drop: [0.1, 0.34],
+    insert: [0.42, 0.66],
+    reach: [0.05, 0.17],
+    ret: [0.67, 0.86],
+    rack: [0.72, 0.8, 0.9],
+    rackTravel: 0.1,
+    rackRotX: 0,
+    slapImpulse: 0.07,
+  },
 };
 
-const KICK_STRENGTH: Record<WeaponId, number> = { pistol: 0.78, smg: 0.4, sniper: 1.35 };
-const FLASH_SIZE: Record<WeaponId, number> = { pistol: 0.62, smg: 0.68, sniper: 0.96 };
-const VM_SCALE: Record<WeaponId, number> = { pistol: 0.46, smg: 0.45, sniper: 0.48 };
+const KICK_STRENGTH: Record<WeaponId, number> = { pistol: 0.78, smg: 0.4, sniper: 1.35, shotgun: 1.5, lmg: 0.85 };
+const FLASH_SIZE: Record<WeaponId, number> = { pistol: 0.62, smg: 0.68, sniper: 0.96, shotgun: 0.9, lmg: 0.85 };
+const VM_SCALE: Record<WeaponId, number> = { pistol: 0.46, smg: 0.45, sniper: 0.48, shotgun: 0.48, lmg: 0.46 };
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -188,7 +226,7 @@ export class ViewModel {
     const flare = makeFlareTexture();
     flare.userData.keep = true;
 
-    for (const id of WEAPON_ORDER) {
+    for (const id of ALL_WEAPON_ORDER) {
       const group = buildGunModel(id, { firstPerson: true, team: 'blue' });
       const pose = BASE_POSE[id];
       group.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
@@ -389,7 +427,7 @@ export class ViewModel {
     this.swayX += (swayTargetX - this.swayX) * (1 - Math.exp(-swayLambda * dt));
     this.swayY += (swayTargetY - this.swayY) * (1 - Math.exp(-swayLambda * dt));
 
-    for (const id of WEAPON_ORDER) {
+    for (const id of ALL_WEAPON_ORDER) {
       const w = this.weapons.get(id)!;
       const sniperScoped = state.scoped && id === 'sniper';
       const isActive = state.visible && id === state.weaponId && !sniperScoped;
@@ -490,7 +528,7 @@ export class ViewModel {
         // Firing mechanical blowback: pistol slide and SMG charging handle snap back on every shot.
         if (id === 'pistol' && w.parts.slide && w.rest.slide) {
           w.parts.slide.position.z = w.rest.slide.position.z + Math.min(0.11, w.kick * 0.095);
-        } else if (id === 'smg' && w.parts.bolt && w.rest.bolt) {
+        } else if ((id === 'smg' || id === 'shotgun' || id === 'lmg') && w.parts.bolt && w.rest.bolt) {
           w.parts.bolt.position.z = w.rest.bolt.position.z + Math.min(0.08, w.kick * 0.085);
         }
       }

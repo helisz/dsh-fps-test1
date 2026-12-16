@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { DEFAULT_PREFERENCES, GAME_SUBTITLE, GAME_TITLE, sanitizeConfig, sanitizePreferences, sanitizeSettings } from './game/config';
 import { Game } from './game/Game';
 import { GameStore } from './game/store';
-import type { AppPreferences, GameSettings, MatchConfig } from './game/types';
+import type { AppPreferences, GameSettings, MatchConfig, WeaponId } from './game/types';
 import { Hud } from './ui/Hud';
 import { MainMenu } from './ui/MainMenu';
 import { PauseMenu } from './ui/PauseMenu';
 import { ResultsScreen } from './ui/ResultsScreen';
 import { TouchControls } from './ui/TouchControls';
+import { ZombieShop } from './ui/ZombieShop';
+import { ZombieResultsScreen } from './ui/ZombieResultsScreen';
 import { useFullscreen } from './ui/fullscreen';
 import { SnowflakeIcon } from './ui/icons';
 
@@ -63,7 +65,9 @@ export default function App() {
       game.setTouchMode(touchMode);
       gameRef.current = game;
       setReady(true);
-      if (import.meta.env.DEV) {
+      const debugHandle =
+        import.meta.env.DEV || new URLSearchParams(window.location.search).has('debug');
+      if (debugHandle) {
         const w = window as unknown as WebkitWindow;
         w.__frostbite = game;
         w.__frostbiteStore = store;
@@ -129,6 +133,22 @@ export default function App() {
     gameRef.current?.startMatch(preferences.config, 'again');
   }, [preferences.config]);
 
+  const handleZombieBuyWeapon = useCallback((id: WeaponId) => {
+    gameRef.current?.buyZombieWeapon(id);
+  }, []);
+
+  const handleZombieBuyAmmo = useCallback((id: WeaponId) => {
+    gameRef.current?.buyZombieAmmo(id);
+  }, []);
+
+  const handleZombieBuyHealth = useCallback(() => {
+    gameRef.current?.buyZombieHealth();
+  }, []);
+
+  const handleNextZombieWave = useCallback(() => {
+    gameRef.current?.startNextZombieWave();
+  }, []);
+
   const handleVirtualMove = useCallback((x: number, y: number, force: number) => {
     gameRef.current?.input.setVirtualMove(x, y, force);
   }, []);
@@ -150,6 +170,8 @@ export default function App() {
   }, []);
 
   const phase = snapshot.phase;
+  const isZombie = snapshot.mapId === 'spooky-house' || !!snapshot.zombie;
+  const zombieShopOpen = phase === 'playing' && snapshot.zombie?.stage === 'intermission';
   const gameVisible = ready && !fatal;
   const showFullscreenBtn = fullscreen.supported && !fullscreen.isFullscreen;
 
@@ -185,11 +207,21 @@ export default function App() {
         />
       )}
 
-      {gameVisible && phase !== 'menu' && (
+      {gameVisible && phase !== 'menu' && !(isZombie && phase === 'ended') && (
         <Hud store={store} snapshot={snapshot} gore={preferences.settings.gore} touchMode={touchMode} />
       )}
 
-      {gameVisible && phase === 'playing' && touchMode && snapshot.player.alive && (
+      {gameVisible && zombieShopOpen && (
+        <ZombieShop
+          snapshot={snapshot}
+          onBuyWeapon={handleZombieBuyWeapon}
+          onBuyAmmo={handleZombieBuyAmmo}
+          onBuyHealth={handleZombieBuyHealth}
+          onStartNextWave={handleNextZombieWave}
+        />
+      )}
+
+      {gameVisible && phase === 'playing' && touchMode && snapshot.player.alive && !zombieShopOpen && (
         <TouchControls
           snapshot={snapshot}
           onMove={handleVirtualMove}
@@ -212,7 +244,15 @@ export default function App() {
         />
       )}
 
-      {gameVisible && phase === 'ended' && snapshot.result && (
+      {gameVisible && phase === 'ended' && snapshot.zombieResult && (
+        <ZombieResultsScreen
+          result={snapshot.zombieResult}
+          onPlayAgain={handlePlayAgain}
+          onMenu={handleQuit}
+        />
+      )}
+
+      {gameVisible && phase === 'ended' && !snapshot.zombieResult && snapshot.result && (
         <ResultsScreen result={snapshot.result} onPlayAgain={handlePlayAgain} onMenu={handleQuit} />
       )}
 

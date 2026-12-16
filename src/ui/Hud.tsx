@@ -178,7 +178,8 @@ function BloodSplatter() {
 }
 
 export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
-  const { player, blueScore, redScore, timeLeft, scoreLimit, feed, weapons, scoreRows } = snapshot;
+  const { player, blueScore, redScore, timeLeft, scoreLimit, feed, weapons, scoreRows, zombie } = snapshot;
+  const zombieRun = !!zombie;
   const [hitmarker, setHitmarker] = useState<HitmarkerState | null>(null);
   const [banner, setBanner] = useState<BannerState | null>(null);
   const [killPopup, setKillPopup] = useState<KillPopupState | null>(null);
@@ -236,7 +237,7 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
   }, [store]);
 
   useEffect(() => {
-    if (snapshot.phase !== 'playing') {
+    if (snapshot.phase !== 'playing' || zombieRun) {
       setShowScore(false);
       return;
     }
@@ -258,7 +259,7 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
       window.removeEventListener('keyup', handleUp);
       window.removeEventListener('blur', handleBlur);
     };
-  }, [snapshot.phase]);
+  }, [snapshot.phase, zombieRun]);
 
   useEffect(() => {
     let frames = 0;
@@ -287,7 +288,7 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
   const crosshairStyle = { '--gap': `${player.spreadPx}px` } as CSSProperties;
 
   return (
-    <div className={`hud-root${sniperScoped ? ' is-scoped' : ''}${ads ? ' is-ads' : ''}`}>
+    <div className={`hud-root${sniperScoped ? ' is-scoped' : ''}${ads ? ' is-ads' : ''}${zombieRun ? ' is-zombie' : ''}`}>
       {snapshot.phase === 'playing' && (
         <div className="fps-counter" aria-label="Frames per second">
           {fps ?? '--'} FPS
@@ -338,26 +339,53 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
         </div>
       )}
 
-      <header className="hud-top">
-        <div className="scoreboard-pill" aria-label="Match score">
-          <div className="score-side score-side--blue">
-            <span className="score-team">BLUE</span>
-            <span className="score-value">{blueScore}</span>
+      {zombie ? (
+        <header className="hud-top hud-top--zombie">
+          <div className="zombie-wave-pill" aria-label="Zombie Survival status">
+            <div className="zombie-wave-left">
+              <span className="zombie-wave-kicker">{zombie.stage === 'intermission' ? 'INTERMISSION' : 'WAVE'}</span>
+              <strong className="zombie-wave-number">{zombie.wave}</strong>
+            </div>
+            <div className="zombie-wave-right">
+              <span><i>LEFT</i><b>{zombie.remaining}</b></span>
+              <span><i>KILLS</i><b>{zombie.kills}</b></span>
+              <span><i>POINTS</i><b>{zombie.points}</b></span>
+            </div>
           </div>
-          <div className="score-middle">
-            <span className={`match-timer${timeLeft <= 30 && snapshot.phase === 'playing' ? ' is-low' : ''}`}>
-              {formatTime(timeLeft)}
-            </span>
-            <span className="match-rule">FIRST TO {scoreLimit}</span>
+          {zombie.boss && (
+            <div className="zombie-boss-panel" role="group" aria-label={`${zombie.boss.name} health`}>
+              <div className="zombie-boss-head">
+                <span>{zombie.boss.name.toUpperCase()}</span>
+                <b>{Math.ceil(zombie.boss.health)} / {zombie.boss.maxHealth}</b>
+              </div>
+              <div className="zombie-boss-track">
+                <span style={{ width: `${clamp01(zombie.boss.health / zombie.boss.maxHealth) * 100}%` }} />
+              </div>
+            </div>
+          )}
+        </header>
+      ) : (
+        <header className="hud-top">
+          <div className="scoreboard-pill" aria-label="Match score">
+            <div className="score-side score-side--blue">
+              <span className="score-team">BLUE</span>
+              <span className="score-value">{blueScore}</span>
+            </div>
+            <div className="score-middle">
+              <span className={`match-timer${timeLeft <= 30 && snapshot.phase === 'playing' ? ' is-low' : ''}`}>
+                {formatTime(timeLeft)}
+              </span>
+              <span className="match-rule">FIRST TO {scoreLimit}</span>
+            </div>
+            <div className="score-side score-side--red">
+              <span className="score-value">{redScore}</span>
+              <span className="score-team">RED</span>
+            </div>
           </div>
-          <div className="score-side score-side--red">
-            <span className="score-value">{redScore}</span>
-            <span className="score-team">RED</span>
-          </div>
-        </div>
-      </header>
+        </header>
+      )}
 
-      <Minimap mapId={snapshot.mapId} blips={snapshot.radar} />
+      {!zombieRun && <Minimap mapId={snapshot.mapId} blips={snapshot.radar} />}
 
       <div className="kill-feed" aria-live="polite">
         {feed
@@ -438,7 +466,7 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
           style={{ '--banner-duration': `${banner.duration}ms` } as CSSProperties}
           role="status"
         >
-          <SnowflakeIcon className="hud-banner-flake" size={26} />
+          {zombieRun ? <SkullIcon className="hud-banner-flake" size={26} /> : <SnowflakeIcon className="hud-banner-flake" size={26} />}
           <span className="hud-banner-text">{banner.text}</span>
           {banner.sub && <span className="hud-banner-sub">{banner.sub}</span>}
         </div>
@@ -505,10 +533,14 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
       </div>
 
       <div className="hud-hint" aria-hidden="true">
-        <kbd>TAB</kbd> SCOREBOARD <span className="hint-sep">·</span> <kbd>ESC</kbd> PAUSE
+        {zombieRun ? (
+          <><kbd>ESC</kbd> PAUSE <span className="hint-sep">·</span> <kbd>F1</kbd> COLLIDERS</>
+        ) : (
+          <><kbd>TAB</kbd> SCOREBOARD <span className="hint-sep">·</span> <kbd>ESC</kbd> PAUSE</>
+        )}
       </div>
 
-      {!player.alive && (
+      {!player.alive && !zombieRun && (
         <div className="death-overlay" role="alert">
           <div className="death-shade" />
           <div className="death-card">

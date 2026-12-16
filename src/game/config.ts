@@ -19,6 +19,7 @@ export interface MapMeta {
   tag: string;
   blurb: string;
   size: string;
+  mode: 'tdm' | 'zombie';
 }
 
 export const MAPS: readonly MapMeta[] = [
@@ -28,6 +29,7 @@ export const MAPS: readonly MapMeta[] = [
     tag: 'Symmetrical · 3 lanes',
     blurb: 'Central frozen bastion flanked by snow bunkers, crate cover, and crystal sightlines.',
     size: '60 × 40m',
+    mode: 'tdm',
   },
   {
     id: 'italian-town',
@@ -35,6 +37,15 @@ export const MAPS: readonly MapMeta[] = [
     tag: 'Asymmetric · Coastal',
     blurb: 'Mediterranean harbor and hilltop castle linked by a fountain piazza, canal bridges, and ruins.',
     size: '60 × 40m',
+    mode: 'tdm',
+  },
+  {
+    id: 'spooky-house',
+    name: 'Spooky House',
+    tag: 'Zombie survival · Solo',
+    blurb: 'A boarded-up manor surrounded by graves. Hold the rooms, survive the waves, and spend points between them.',
+    size: '24 × 18m interior',
+    mode: 'zombie',
   },
 ];
 
@@ -86,6 +97,10 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
 };
 
 export const WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'sniper'];
+/** Weapons that exist in the game; Zombie Survival unlocks two extra ones. */
+export const ALL_WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'sniper', 'shotgun', 'lmg'];
+/** Player-accessible weapon pool for Zombie Survival, in shop display order. */
+export const ZOMBIE_WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'shotgun', 'lmg'];
 /** The player deploys holding the all-rounder primary rather than the sidearm. */
 export const DEFAULT_PRIMARY_WEAPON: WeaponId = 'smg';
 
@@ -200,6 +215,84 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     botPauseMin: 0.9,
     botPauseMax: 1.5,
     botFireIntervalMult: 1.65,
+  },
+  shotgun: {
+    id: 'shotgun',
+    name: 'Rustbore 12',
+    shortName: 'RUSTBORE',
+    blurb: 'Pump-action. Eight pellets of close-range problem solving.',
+    mode: 'semi',
+    damage: 16,
+    headMult: 1.35,
+    magSize: 6,
+    reserveMags: 4,
+    fireInterval: 0.82,
+    reloadTime: 2.35,
+    range: 32,
+    spreadStanding: 0.052,
+    spreadMoving: 0.074,
+    spreadJumping: 0.095,
+    bloomPerShot: 0.006,
+    maxBloom: 0.018,
+    bloomRecovery: 0.03,
+    scopedSpread: 0.038,
+    scopedMovingSpread: 0.058,
+    scopeFov: 86,
+    scopeSens: 0.9,
+    scopedMoveMult: 0.85,
+    recoilPitch: 0.034,
+    recoilYaw: 0.015,
+    recoilRecovery: 7,
+    crosshairMinPx: 14,
+    pellets: 8,
+    pelletSpreadMult: 1,
+    moveSpeedMult: 1,
+    botAimErrorDeg: 2.6,
+    botRangeMin: 2,
+    botRangeMax: 10,
+    botBurstMin: 1,
+    botBurstMax: 1,
+    botPauseMin: 0.8,
+    botPauseMax: 1.2,
+    botFireIntervalMult: 1.6,
+  },
+  lmg: {
+    id: 'lmg',
+    name: 'M250 Butcher',
+    shortName: 'BUTCHER',
+    blurb: 'Belt-fed. Tear a hallway apart and ask questions later.',
+    mode: 'auto',
+    damage: 24,
+    headMult: 1.6,
+    magSize: 80,
+    reserveMags: 2,
+    fireInterval: 0.075,
+    reloadTime: 3.3,
+    range: 95,
+    spreadStanding: 0.008,
+    spreadMoving: 0.014,
+    spreadJumping: 0.03,
+    bloomPerShot: 0.0025,
+    maxBloom: 0.03,
+    bloomRecovery: 0.022,
+    scopedSpread: 0.0045,
+    scopedMovingSpread: 0.0075,
+    scopeFov: 64,
+    scopeSens: 0.72,
+    scopedMoveMult: 0.78,
+    recoilPitch: 0.0052,
+    recoilYaw: 0.0042,
+    recoilRecovery: 9,
+    crosshairMinPx: 5,
+    moveSpeedMult: 0.9,
+    botAimErrorDeg: 2,
+    botRangeMin: 4,
+    botRangeMax: 24,
+    botBurstMin: 5,
+    botBurstMax: 9,
+    botPauseMin: 0.4,
+    botPauseMax: 0.7,
+    botFireIntervalMult: 1.2,
   },
 };
 
@@ -343,7 +436,8 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
 
 export function sanitizeConfig(input: Partial<MatchConfig> | null | undefined): MatchConfig {
   const raw = input ?? {};
-  const mapId: MapId = raw.mapId === 'italian-town' ? 'italian-town' : 'ice-arena';
+  const mapId: MapId =
+    raw.mapId === 'italian-town' || raw.mapId === 'spooky-house' ? raw.mapId : 'ice-arena';
   const clampTeam = (v: unknown, fallback: number) =>
     Math.round(clamp(typeof v === 'number' && Number.isFinite(v) ? v : fallback, TEAM_SIZE_MIN, TEAM_SIZE_MAX));
   const difficulty: Difficulty =

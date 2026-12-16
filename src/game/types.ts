@@ -1,11 +1,11 @@
 export type Team = 'blue' | 'red';
 export type Difficulty = 'easy' | 'normal' | 'hard';
-export type WeaponId = 'pistol' | 'smg' | 'sniper';
+export type WeaponId = 'pistol' | 'smg' | 'sniper' | 'shotgun' | 'lmg';
 export type WeaponMode = 'semi' | 'auto' | 'bolt';
 export type GamePhase = 'menu' | 'playing' | 'paused' | 'ended';
 export type BotLane = 'west' | 'mid' | 'east';
 export type MatchOutcome = 'victory' | 'defeat' | 'draw';
-export type MapId = 'ice-arena' | 'italian-town';
+export type MapId = 'ice-arena' | 'italian-town' | 'spooky-house';
 export type GraphicsQuality = 'auto' | 'high' | 'balanced' | 'low';
 export type ResolvedGraphicsQuality = Exclude<GraphicsQuality, 'auto'>;
 
@@ -60,6 +60,12 @@ export interface WeaponDef {
   recoilRecovery: number;
   /** Crosshair gap is derived from the current cone. */
   crosshairMinPx: number;
+  /** Pellets fired per trigger pull (shotguns). Defaults to 1. */
+  pellets?: number;
+  /** Extra spread multiplier applied to each pellet. Defaults to 1. */
+  pelletSpreadMult?: number;
+  /** Movement speed multiplier while the weapon is held. Defaults to 1. */
+  moveSpeedMult?: number;
   botAimErrorDeg: number;
   botRangeMin: number;
   botRangeMax: number;
@@ -222,6 +228,40 @@ export interface GameSnapshot {
   scoreRows: ScoreRow[];
   result: MatchResult | null;
   debugColliders: boolean;
+  /** Present only while a Zombie Survival run is active. */
+  zombie?: ZombieStateHud;
+  /** Present after a Zombie Survival run ends. */
+  zombieResult?: ZombieRunResult;
+}
+
+export type ZombieStage = 'combat' | 'intermission';
+
+export interface ZombieBossHud {
+  name: string;
+  health: number;
+  maxHealth: number;
+}
+
+export interface ZombieStateHud {
+  stage: ZombieStage;
+  wave: number;
+  /** Zombies still alive or waiting to spawn in this wave. */
+  remaining: number;
+  alive: number;
+  kills: number;
+  points: number;
+  ownedWeapons: WeaponId[];
+  boss: ZombieBossHud | null;
+  /** Points awarded for clearing the last wave. */
+  lastWaveBonus: number;
+}
+
+export interface ZombieRunResult {
+  wave: number;
+  kills: number;
+  headshots: number;
+  points: number;
+  durationSeconds: number;
 }
 
 export type BannerTone = 'info' | 'danger' | 'win' | 'lose' | 'warn';
@@ -237,7 +277,7 @@ export const PLAYER_ID = 'player';
 export const PLAYER_NAME = 'YOU';
 
 export function isWeaponId(value: unknown): value is WeaponId {
-  return value === 'pistol' || value === 'smg' || value === 'sniper';
+  return (value === 'pistol' || value === 'smg' || value === 'sniper' || value === 'shotgun' || value === 'lmg');
 }
 
 export function isDifficulty(value: unknown): value is Difficulty {

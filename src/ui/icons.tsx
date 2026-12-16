@@ -136,6 +136,23 @@ export function WeaponIcon({ weapon, size, ...props }: IconProps & { weapon: Wea
           <rect x="83" y="15" width="8" height="4" rx="1.4" />
         </g>
       )}
+      {weapon === 'shotgun' && (
+        <g fill="currentColor">
+          <path d="M5 15h12l3-3h7l2 3h34l6 2v4H64l-2 3H43l-2-3H20l-4 5H5z" />
+          <rect x="34" y="18" width="24" height="5" rx="1.6" />
+          <rect x="67" y="18" width="22" height="4" rx="1.5" opacity=".7" />
+          <rect x="49" y="10" width="7" height="2.4" rx="1" />
+        </g>
+      )}
+      {weapon === 'lmg' && (
+        <g fill="currentColor">
+          <path d="M4 15h10v-4h6v4h18l4-2h22l4 2h16l4 1v5H70l-2 2H50l-2 4H35l-1-4H4z" />
+          <rect x="26" y="21" width="18" height="7" rx="1.8" />
+          <path d="M74 21l6 8h3l-3-8zM84 21l6 8h2l-2-8z" opacity=".8" />
+          <rect x="18" y="11" width="6" height="3" rx="1" />
+          <rect x="87" y="15" width="8" height="5" rx="1.5" />
+        </g>
+      )}
     </svg>
   );
 }

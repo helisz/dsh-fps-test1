@@ -27,24 +27,31 @@ export function PauseMenu({
         <div className="pause-main">
           <div className="pause-head">
             <span className="eyebrow">
-              <SnowflakeIcon size={16} /> Match on ice
+              <SnowflakeIcon size={16} /> {snapshot.zombie ? 'Spooky House · night on hold' : 'Match on ice'}
             </span>
             <h2>PAUSED</h2>
-            <p className="pause-reason">{snapshot.pauseReason || 'Take a breath. The bots will wait.'}</p>
+            <p className="pause-reason">
+              {snapshot.pauseReason ||
+                (snapshot.zombie ? 'Take a breath. The dead will wait.' : 'Take a breath. The bots will wait.')}
+            </p>
           </div>
 
           <div className="pause-score">
             <div className="pause-score-side pause-score-side--blue">
-              <span>BLUE</span>
-              <strong>{snapshot.blueScore}</strong>
+              <span>{snapshot.zombie ? 'WAVE' : 'BLUE'}</span>
+              <strong>{snapshot.zombie ? snapshot.zombie.wave : snapshot.blueScore}</strong>
             </div>
             <div className="pause-score-mid">
               <TargetIcon size={20} />
-              <span>FIRST TO {snapshot.scoreLimit}</span>
+              <span>
+                {snapshot.zombie
+                  ? `${snapshot.zombie.remaining} LEFT · ${snapshot.zombie.points} POINTS`
+                  : `FIRST TO ${snapshot.scoreLimit}`}
+              </span>
             </div>
             <div className="pause-score-side pause-score-side--red">
-              <strong>{snapshot.redScore}</strong>
-              <span>RED</span>
+              <strong>{snapshot.zombie ? snapshot.zombie.kills : snapshot.redScore}</strong>
+              <span>{snapshot.zombie ? 'KILLS' : 'RED'}</span>
             </div>
           </div>
 
@@ -55,7 +62,7 @@ export function PauseMenu({
             </button>
             <div className="pause-secondary-actions">
               <button type="button" className="btn btn--ghost" onClick={onRestart}>
-                Restart match
+                {snapshot.zombie ? 'Restart run' : 'Restart match'}
               </button>
               <button type="button" className="btn btn--ghost" onClick={onQuit}>
                 Quit to menu
@@ -102,7 +109,7 @@ export function PauseMenu({
                   <span>Jump</span>
                 </div>
                 <div>
-                  <kbd>1 2 3</kbd>
+                  <kbd>{snapshot.zombie ? '1 2 3 4' : '1 2 3'}</kbd>
                   <span>Weapons</span>
                 </div>
                 <div>

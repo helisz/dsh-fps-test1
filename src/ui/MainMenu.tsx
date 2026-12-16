@@ -13,7 +13,7 @@ import type { Difficulty, GameSettings, MatchConfig } from '../game/types';
 import { HowToPlay } from './HowToPlay';
 import { SettingsFields } from './SettingsFields';
 import { useFullscreen } from './fullscreen';
-import { FullscreenIcon, SnowflakeIcon, TargetIcon } from './icons';
+import { FullscreenIcon, SkullIcon, SnowflakeIcon, TargetIcon } from './icons';
 
 interface MainMenuProps {
   config: MatchConfig;
@@ -38,6 +38,7 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
   const bots = blueBots + config.redSize;
   const difficulty = DIFFICULTIES[config.difficulty];
   const activeMap = MAPS.find((m) => m.id === config.mapId) ?? MAPS[0];
+  const activeMode = activeMap.mode;
 
   useEffect(() => {
     if (!modal) return;
@@ -98,7 +99,7 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
                   >
                     <div className="map-card-top">
                       <span className="map-card-badge">
-                        <SnowflakeIcon size={14} />
+                        {map.mode === 'zombie' ? <SkullIcon size={14} /> : <SnowflakeIcon size={14} />}
                         {map.tag}
                       </span>
                       <span className="map-card-state">{isSelected ? 'Selected' : 'Select'}</span>
@@ -109,7 +110,7 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
                       <span>
                         <TargetIcon size={13} /> {map.size}
                       </span>
-                      <span>Team Deathmatch</span>
+                      <span>{map.mode === 'zombie' ? 'Zombie Survival' : 'Team Deathmatch'}</span>
                     </div>
                   </button>
                 );
@@ -131,11 +132,15 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
                     <span className="deploy-glow" aria-hidden="true" />
                     <span className="deploy-label">DEPLOY</span>
                     <span className="deploy-sub">
-                      {activeMap.name.toUpperCase()} · {deployLabel} · {bots} {bots === 1 ? 'BOT' : 'BOTS'}
+                      {activeMode === 'zombie'
+                        ? `${activeMap.name.toUpperCase()} · SOLO · ${difficulty.label.toUpperCase()}`
+                        : `${activeMap.name.toUpperCase()} · ${deployLabel} · ${bots} ${bots === 1 ? 'BOT' : 'BOTS'}`}
                     </span>
                   </button>
                 </div>
 
+                {activeMode === 'tdm' && (
+                  <>
                 <div className="squad-card squad-card--blue">
                   <div className="squad-copy">
                     <span className="squad-label">Blue squad</span>
@@ -215,9 +220,29 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
                     ))}
                   </div>
                 </div>
+                  </>
+                )}
+
+                {activeMode === 'zombie' && (
+                  <div className="zombie-brief">
+                    <div className="zombie-brief-head">
+                      <span className="panel-kicker">Solo PvE</span>
+                      <h3>Survive the Night</h3>
+                    </div>
+                    <p className="zombie-brief-copy">
+                      You are the only blue survivor. Zombies climb through eight windows, press the hall, and send a
+                      brute through the front door every fifth wave.
+                    </p>
+                    <div className="zombie-brief-grid">
+                      <span><strong>START</strong> P-9 sidearm</span>
+                      <span><strong>BUY</strong> SMG · Shotgun · LMG</span>
+                      <span><strong>HOLD</strong> The manor · 1 life</span>
+                    </div>
+                  </div>
+                )}
 
                 <div className="option-block">
-                  <span className="option-label">Bot difficulty</span>
+                  <span className="option-label">{activeMode === 'zombie' ? 'Difficulty' : 'Bot difficulty'}</span>
                   <div className="segmented segmented--three">
                     {DIFFICULTY_ORDER.map((id) => (
                       <button
@@ -230,9 +255,14 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
                       </button>
                     ))}
                   </div>
-                  <p className="option-help">{difficulty.blurb}</p>
+                  <p className="option-help">
+                    {activeMode === 'zombie'
+                      ? 'Easy, Normal and Hard scale zombie health, damage and wave size. More zombies, tougher brutes.'
+                      : difficulty.blurb}
+                  </p>
                 </div>
 
+                {activeMode === 'tdm' && (
                 <div className="option-split">
                   <div className="option-block">
                     <span className="option-label">Kill limit</span>
@@ -265,15 +295,25 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
                     </div>
                   </div>
                 </div>
+                )}
 
                 <div className="setup-summary">
                   <span className="setup-summary-icon">
                     <SnowflakeIcon size={18} />
                   </span>
                   <span>
-                    <strong>{config.blueSize} vs {config.redSize}</strong> on <strong>{activeMap.name}</strong> ·{' '}
-                    {bots} {bots === 1 ? 'bot' : 'bots'} on the ice · first to {config.scoreLimit} or{' '}
-                    {config.timeLimit / 60} minutes.
+                    {activeMode === 'zombie' ? (
+                      <>
+                        <strong>Spooky House</strong> · Solo · {difficulty.label} · waves of walkers, runners,
+                        spitters and a brute every fifth wave.
+                      </>
+                    ) : (
+                      <>
+                        <strong>{config.blueSize} vs {config.redSize}</strong> on <strong>{activeMap.name}</strong> ·{' '}
+                        {bots} {bots === 1 ? 'bot' : 'bots'} on the ice · first to {config.scoreLimit} or{' '}
+                        {config.timeLimit / 60} minutes.
+                      </>
+                    )}
                   </span>
                 </div>
               </div>
@@ -318,6 +358,20 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
             <span className="deploy-sub">
               {deployLabel} · {bots} {bots === 1 ? 'BOT' : 'BOTS'} · {difficulty.label.toUpperCase()}
             </span>
+          </button>
+
+          <button
+            type="button"
+            className="title-zombie-btn"
+            onClick={() => {
+              onConfigChange({ ...config, mapId: 'spooky-house' });
+              setModal(null);
+              setView('deploy');
+            }}
+          >
+            <span className="title-zombie-kicker">Solo PvE</span>
+            <strong>ZOMBIE SURVIVAL</strong>
+            <span className="title-zombie-sub">Hold the Spooky House · Waves · Points shop</span>
           </button>
 
           <div className="title-secondary-row">

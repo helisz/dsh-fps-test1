@@ -6,14 +6,15 @@ import {
   WEAPON_ORDER,
   WEAPONS,
 } from './config';
-import type { GameEvent, GameSnapshot, WeaponSlotHud } from './types';
+import type { GameEvent, GameSnapshot, WeaponId, WeaponSlotHud } from './types';
 
 export function buildWeaponSlots(
   mags: Record<string, number>,
   reserveMags: Record<string, number>,
   active: string,
+  order: readonly WeaponId[] = WEAPON_ORDER,
 ): WeaponSlotHud[] {
-  return WEAPON_ORDER.map((id) => ({
+  return order.map((id) => ({
     id,
     name: WEAPONS[id].name,
     shortName: WEAPONS[id].shortName,

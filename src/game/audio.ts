@@ -215,6 +215,15 @@ export class AudioManager {
       this.burst(out, 0.085, 0.36, 'highpass', 1050, 0.7);
       this.burst(out, 0.065, 0.23, 'bandpass', 2400, 0.9);
       this.tone(out, 'triangle', 230, 92, 0.075, 0.22);
+    } else if (weapon === 'shotgun') {
+      this.burst(out, 0.3, 0.8, 'lowpass', 620, 0.4);
+      this.burst(out, 0.2, 0.55, 'bandpass', 1500, 0.7);
+      this.burst(out, 0.12, 0.25, 'highpass', 3000, 0.9);
+      this.tone(out, 'sine', 120, 50, 0.25, 0.5);
+    } else if (weapon === 'lmg') {
+      this.burst(out, 0.07, 0.32, 'highpass', 1100, 0.7);
+      this.burst(out, 0.055, 0.2, 'bandpass', 2300, 0.9);
+      this.tone(out, 'triangle', 170, 78, 0.07, 0.28);
     } else {
       this.burst(out, 0.52, 0.82, 'lowpass', 760, 0.35);
       this.burst(out, 0.36, 0.55, 'bandpass', 1900, 0.5);
@@ -237,7 +246,7 @@ export class AudioManager {
   reload(weapon: WeaponId): void {
     const out = this.out();
     if (!out) return;
-    const slower = weapon === 'sniper' ? 1.2 : 1;
+    const slower = weapon === 'sniper' ? 1.2 : weapon === 'lmg' ? 1.35 : weapon === 'shotgun' ? 1.15 : 1;
     this.burst(out, 0.035, 0.22, 'highpass', 2500, 1, 0.12);
     this.burst(out, 0.05, 0.2, 'bandpass', 900, 1, 0.32 * slower);
     this.tone(out, 'triangle', 150, 80, 0.08, 0.17, 0.62 * slower);
@@ -318,5 +327,77 @@ export class AudioManager {
     if (!out) return;
     this.burst(out, 0.04, 0.13, 'highpass', 2600, 1, 0.0);
     this.tone(out, 'square', 520, 300, 0.035, 0.045, 0.02);
+  }
+
+  zombieGrowl(kind: 'walker' | 'runner' | 'spitter' | 'brute', spatial?: Spatial): void {
+    const out = this.out(spatial, 1);
+    if (!out) return;
+    const base = kind === 'brute' ? 54 : kind === 'spitter' ? 74 : kind === 'runner' ? 142 : 98;
+    const duration = kind === 'brute' ? 1.05 : 0.7;
+    this.tone(out, 'sawtooth', base * 1.45, base * 0.72, duration, kind === 'brute' ? 0.17 : 0.1);
+    this.tone(out, 'square', base * 0.82, base * 0.5, duration * 0.8, 0.035);
+    this.burst(out, duration * 0.8, kind === 'brute' ? 0.1 : 0.065, 'bandpass', kind === 'spitter' ? 480 : 290, 1.5, 0, 0.05);
+  }
+
+  zombieAttack(spatial?: Spatial): void {
+    const out = this.out(spatial, 1);
+    if (!out) return;
+    this.tone(out, 'sawtooth', 210, 105, 0.22, 0.12);
+    this.burst(out, 0.16, 0.1, 'bandpass', 520, 1.2, 0, 0.01);
+  }
+
+  zombieThrow(spatial?: Spatial): void {
+    const out = this.out(spatial, 1);
+    if (!out) return;
+    this.tone(out, 'triangle', 190, 430, 0.36, 0.1);
+    this.burst(out, 0.34, 0.1, 'bandpass', 760, 0.8, 0.1, 0.08);
+  }
+
+  gooSplat(spatial?: Spatial): void {
+    const out = this.out(spatial, 1);
+    if (!out) return;
+    this.burst(out, 0.3, 0.17, 'lowpass', 320, 0.5, 0, 0.005);
+    this.burst(out, 0.22, 0.1, 'bandpass', 720, 0.8, 0.02, 0.01);
+    this.tone(out, 'sine', 180, 62, 0.24, 0.09);
+  }
+
+  zombieDeath(spatial?: Spatial): void {
+    const out = this.out(spatial, 1);
+    if (!out) return;
+    this.tone(out, 'sawtooth', 155, 42, 0.62, 0.1);
+    this.burst(out, 0.5, 0.09, 'bandpass', 330, 1.1, 0.04, 0.02);
+  }
+
+  bossSlam(spatial?: Spatial): void {
+    const out = this.out(spatial, 1);
+    if (!out) return;
+    this.tone(out, 'sine', 74, 26, 0.5, 0.22);
+    this.burst(out, 0.4, 0.2, 'lowpass', 190, 0.5, 0.1, 0.02);
+    this.burst(out, 0.2, 0.09, 'bandpass', 900, 0.8, 0.14, 0.01);
+  }
+
+  bossDoorBreak(spatial?: Spatial): void {
+    const out = this.out(spatial, 1);
+    if (!out) return;
+    this.tone(out, 'sine', 64, 28, 0.6, 0.24);
+    this.burst(out, 0.5, 0.25, 'lowpass', 260, 0.4, 0, 0.01);
+    this.burst(out, 0.36, 0.16, 'highpass', 1300, 0.6, 0.06, 0.01);
+    this.burst(out, 0.3, 0.1, 'bandpass', 640, 1.0, 0.18, 0.01);
+  }
+
+  waveStart(): void {
+    const out = this.out();
+    if (!out) return;
+    this.tone(out, 'sawtooth', 92, 68, 0.9, 0.16);
+    this.tone(out, 'triangle', 138, 104, 0.9, 0.1, 0.06);
+    this.burst(out, 0.6, 0.07, 'lowpass', 260, 0.5, 0.02, 0.08);
+  }
+
+  waveClear(): void {
+    const out = this.out();
+    if (!out) return;
+    this.tone(out, 'triangle', 300, 420, 0.35, 0.1);
+    this.tone(out, 'triangle', 430, 620, 0.5, 0.09, 0.18);
+    this.burst(out, 0.5, 0.04, 'highpass', 2800, 0.5, 0.15, 0.2);
   }
 }

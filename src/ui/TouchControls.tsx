@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import nipplejs from 'nipplejs';
-import { WEAPON_ORDER } from '../game/config';
 import type { GameSnapshot } from '../game/types';
 import { useFullscreen } from './fullscreen';
 import { FullscreenIcon, JumpIcon, ReloadIcon, TargetIcon, WeaponIcon } from './icons';
@@ -90,8 +89,9 @@ export function TouchControls({
   const { supported: fullscreenSupported, isFullscreen, toggle: toggleFullscreen } = useFullscreen();
 
   const player = snapshot.player;
-  const weaponIndex = WEAPON_ORDER.indexOf(player.weaponId);
-  const nextWeapon = WEAPON_ORDER[(weaponIndex + 1) % WEAPON_ORDER.length];
+  const weaponOrder = snapshot.weapons.map((w) => w.id);
+  const weaponIndex = Math.max(0, weaponOrder.indexOf(player.weaponId));
+  const nextWeapon = weaponOrder.length > 0 ? weaponOrder[(weaponIndex + 1) % weaponOrder.length] : player.weaponId;
   const isSniper = player.weaponId === 'sniper';
 
   // nipplejs owns the left stick's DOM and multi-touch tracking.
@@ -203,7 +203,7 @@ export function TouchControls({
           type="button"
           className={`touch-btn touch-btn--swap${player.switching ? ' is-busy' : ''}`}
           aria-label={`Switch to ${nextWeapon}`}
-          onPointerDown={tap(() => onVirtualKey(`Digit${WEAPON_ORDER.indexOf(nextWeapon) + 1}`))}
+          onPointerDown={tap(() => onVirtualKey(`Digit${weaponOrder.indexOf(nextWeapon) + 1}`))}
         >
           <WeaponIcon weapon={player.weaponId} size={44} />
           <span className="touch-btn-label">SWAP</span>

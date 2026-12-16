@@ -1,6 +1,6 @@
 # FROSTBITE — Ice Arena FPS
 
-A fast, colorful, single-player arena FPS that runs in the browser. **React + TypeScript + three.js**. One original snow arena, three weapons, adjustable 1v1–10v10 bot team deathmatch, English UI, optional cartoon gore — now with **touch controls, iron-sight ADS, CS2-style reloads, a 3-second countdown, FOV presets and fullscreen**.
+A fast, colorful, single-player browser FPS built with **React + TypeScript + three.js**. Two team-deathmatch maps plus the Spooky House Zombie Survival map, five weapons, adjustable 1v1–10v10 bot deathmatch and a solo wave-based zombie mode. English UI, optional cartoon gore, touch controls, iron-sight ADS, CS2-style reloads, a 3-second countdown, FOV presets and fullscreen.
 
 **Live demo (GitHub Pages):** https://helisz.github.io/dsh-fps-test1/
 
@@ -31,10 +31,11 @@ Other scripts: `npm run typecheck`, `npm test` (Vitest logic tests).
 
 ## What is in the game
 
-- **One original map, “Frostbite”**: a small snow arena with two spawn pockets, a ramped central ice plateau, a central ice bastion, left/right flank routes, crates, snowbanks, ice walls, crystal pillars, team banners, snow, fog and distant mountains. 60 × 40 m playable footprint.
-- **Single-player team deathmatch**: blue (you + friendly bots) vs red bots. First to the kill limit or highest score when the timer expires. Tied at zero is a draw. No friendly fire. No bomb, economy or buy menu.
+- **Three maps**: Ice Arena (snowy 60 × 40 m TDM arena with a central ramped ice plateau, flank routes and crystal cover), Italian Town (60 × 40 m TDM harbor, piazza, castle and bell tower) and Spooky House (24 × 18 m interior plus a walled graveyard for Zombie Survival).
+- **Single-player team deathmatch**: blue (you + friendly bots) vs red bots. First to the kill limit or highest score when the timer expires. Tied at zero is a draw. No friendly fire. No bomb, economy or buy menu in TDM.
+- **Zombie Survival (solo PvE)**: select Spooky House from the map list or the title shortcut. You are the only blue survivor; eight windows and a breakable front door feed walkers, runners, spitters and a fifth-wave brute into the house. Points from kills and wave clears are spent in a between-wave shop on ammo, health and four weapons.
 - **Adjustable squads**: 1–10 per team. Blue always includes you, so the default 5v5 is **you + 4 allied bots vs 5 enemy bots** (9 bots). Presets: 1v1, 3v3, 5v5, 10v10. 10v10 fields 19 bots.
-- **Three weapons, all carried at once**: P-9 Sidearm, Rattler SMG, Longshot 90 sniper. All three have **CS2-inspired reload choreography** — gun tilt, old magazine out, support hand bringing a spare magazine in, slide / charging handle / bolt rack, and settle.
+- **Weapons**: TDM carries the P-9 Sidearm, Rattler SMG and Longshot 90 sniper at once. Zombie Survival starts with the P-9 and unlocks the Rattler, Rustbore 12 shotgun and M250 Butcher LMG in its shop. All five use the same CS2-inspired reload choreography — gun tilt, old magazine out, support hand bringing a spare magazine in, slide / charging handle / bolt rack, and settle.
 - **Default primary is the Rattler SMG**. When the active magazine reaches zero, the next loaded weapon is drawn automatically; if every magazine is empty, the current weapon reloads. Manual `R` reload still works normally.
 - **Aim down sights**: hold right mouse (desktop) or AIM (touch) with the P-9 or Rattler for a modest zoom and tighter spread; the Longshot uses its full sniper scope. Iron sights never show the sniper scope overlay.
 - **Moderate spread**: reduced hip-fire, movement, jump and bloom values with tight ADS cones; crosshair gap stays synced to the real cone.
@@ -62,7 +63,25 @@ Other scripts: `npm run typecheck`, `npm test` (Vitest logic tests).
 - Headshot multipliers: P-9 ×2, Rattler ×1.5, Longshot ×1.5. Longshot body damage is 100.
 - Reload times: P-9 1.25 s, Rattler 1.70 s, Longshot 2.35 s.
 
-All balance values live in `src/game/config.ts`. Difficulty only changes AI behaviour (reaction time, aim error, sight range, burst discipline, movement speed), not health or damage.
+All balance values live in `src/game/config.ts`. In TDM, difficulty only changes AI behaviour (reaction time, aim error, sight range, burst discipline, movement speed), not health or damage.
+
+### Zombie Survival
+
+- **Solo PvE**: one blue player, no friendly bots and no respawns. The exterior graveyard is out of bounds; the playable area is the house. The central stairs lead to a short landing only — there is no second floor.
+- **Windows and front door**: eight windows (two on each side) are zombie entry points. Walkers, runners and spitters climb through and path to the player; the brute enters through the boarded front entrance on boss waves, smashing the door into visible debris that still seals the exit.
+- **Enemies** (base values on Normal):
+
+| Enemy | First wave | Base behaviour | Points |
+|---|---|---|---|
+| Walker | 1 | Melee bite, 10 damage; 90 HP | 15 |
+| Runner | 3 | Faster, lighter melee; 55 HP | 20 |
+| Spitter | 2 | Lobs a goo projectile; 2 m AoE for 12 damage, no lingering effect; 110 HP | 35 |
+| Brute (mini-boss) | Every 5th wave | 900+ HP; telegraphed ground slam for 28 damage | 250 |
+
+- **Waves**: 6 walkers on wave 1, 8 walkers + 2 spitters on wave 2, and a brute every fifth wave; later waves add more walkers, runners and spitters. The HUD shows wave, zombies remaining, kills, points and a boss bar while the brute is alive. Easy / Normal / Hard scale zombie health, damage, speed and wave size.
+- **Economy**: kills pay points and clearing a wave pays 50 + 25 × wave. The between-wave shop sells the Rattler SMG (800), Rustbore 12 shotgun (1000) and M250 Butcher LMG (1800); ammo refills cost 100 / 180 / 250 / 400 and health is +50 for 300. Every weapon, its ammo and upgrades persist across waves; buying a weapon equips it immediately and the number keys follow the owned slot order.
+- **Stairs and bounds**: a simple ramp/staircase and landing are walkable; zombies with a nav path follow you there. House walls, window sills and the boarded front entrance are physical geometry; the graveyard perimeter is made of stone boundary walls. Press **F1** to show bullet hitboxes (red), player colliders (green, including the stair ramp and landing) and out-of-bounds walls (yellow).
+- **Shop controls**: the shop opens automatically between waves. Buy weapons, ammo and health with the mouse or touch, then press **START WAVE n+1**. Actions are frozen until then.
 
 ### Controls — desktop
 
@@ -74,7 +93,7 @@ All balance values live in `src/game/config.ts`. Difficulty only changes AI beha
 | Right click | Aim down iron sights (P-9, Rattler) / scope (Longshot) |
 | `Shift` | Sprint (forward) |
 | `Space` | Jump |
-| `1` / `2` / `3` or wheel | Switch weapon |
+| `1`–`4` or wheel | Switch weapon (TDM uses 1–3; Zombie Survival follows the owned weapon slots) |
 | `R` | Reload the current magazine |
 | `Tab` (hold) | Scoreboard |
 | `Esc` | Pause / release mouse |
@@ -87,7 +106,7 @@ All balance values live in `src/game/config.ts`. Difficulty only changes AI beha
 | Drag the right side of the screen | Look |
 | **FIRE** (hold) | Fire |
 | **AIM / SCOPE** (hold) | Iron sights on P-9 / Rattler, full scope on Longshot |
-| **SWAP** | Draw the next weapon (matches the desktop 1/2/3 cycle) |
+| **SWAP** | Draw the next owned weapon (matches the desktop number-key cycle) |
 | **RELOAD** | Reload current magazine |
 | **JUMP** | Jump |
 | Pause button (top-right) | Pause; resume without pointer lock |
@@ -133,14 +152,15 @@ Match, player and display settings live in the main menu and pause menu and are 
 - **Input**: `InputManager` merges keyboard/mouse events with virtual joystick, look-drag, mouse-button and key-press inputs. Touch mode is auto-detected (`pointer: coarse`, or hover-less touch screens) and can be overridden with `?touch=1`. It bypasses pointer lock entirely; pause/resume work without capture, and visibility loss auto-pauses.
 - **Touch UI**: `TouchControls` mounts only while alive and playing. nipplejs owns the left stick; pointer capture handles the look zone and hold buttons so multiple fingers can fire, aim and move at once. The centered fullscreen button uses the Fullscreen API (with a WebKit fallback) and toggles to EXIT.
 - **World**: the same obstacle definitions drive collision, bullet raycasts and nav-grid blockers. Platform tops and ramp planes are intersectable by rays; boundary walls, cover and the bastion block both movement and bullets.
+- **Zombie mode**: `ZombieMode` owns the wave queue, points/shop state, window vaults, enemy pathing, projectiles and boss entry. `Game` remains the single engine and branches its tick, damage, ammo/inventory and snapshot for zombie runs. `buildSpookyHouse` and `spookyHouseData` supply the interiors, graveyard, window links, stair heights and door-break visuals; interior doorways are wide enough for both zombie and brute nav paths. New weapons live in `WEAPONS` while the TDM weapon order stays unchanged.
 - **Combat**: hitscan rays against world AABBs/planes and character head spheres + body boxes. Damage, headshots, kills, feed entries, stats and win conditions all go through one resolver.
-- **Audio**: WebAudio synthesizers for all three weapons, reloads, footsteps, hit markers, kills, damage, countdown beeps, match start/end and ambient wind. The audio context unlocks on deploy/resume.
+- **Audio**: WebAudio synthesizers for all five weapons, reloads, footsteps, hit markers, kills, damage, countdown beeps, match start/end, ambient wind, zombie growls and attacks, goo projectiles, boss slams and wave stingers. The audio context unlocks on deploy/resume.
 - **Pointer lock**: desktop deploy/resume request mouse capture. Escape pauses explicitly even if the browser does not release pointer lock itself. Capture failure falls back to a pause overlay rather than breaking the match. Right-click context menus are suppressed so ADS works reliably while captured.
 - **Deployment**: Vite `base: './'`, relative favicon path, and a GitHub Actions Pages workflow (checkout → Node 22 → `npm ci` → `npm run build` → upload `dist` → deploy).
 
 ```
 src/
-  App.tsx                    overlay routing, touch detection, preferences
+  App.tsx                    overlay routing, touch detection, preferences, debug handle (?debug=1)
   game/
     Game.ts                  match loop, countdown, player, hitscan, kills, snapshots
     bot.ts                   bot state machine, movement, firing, respawn
@@ -155,19 +175,25 @@ src/
     physics.ts               ray/AABB/sphere/character tests, circle collision
     world/mapData.ts         arena geometry, cover, spawns, ground heights
     world/World.ts           environment art, raycasts, nav build, snow, sky
+    world/buildSpookyHouse.ts Spooky House art, colliders, windows, stairs, graveyard
+    world/spookyHouseData.ts window vault links, spawn coordinates, stair heights
+    zombieData.ts            waves, enemy stats, shop prices
+    zombieModels.ts          procedural walker/runner/spitter/brute rigs + animation
+    zombieMode.ts            zombie waves, AI, vaulting, projectiles, scoring
     store.ts                 snapshot + event store used by React
     types.ts                 shared types
-  ui/                        MainMenu, Hud, TouchControls, PauseMenu, ResultsScreen, Settings…
+  ui/                        MainMenu, Hud, TouchControls, PauseMenu, ResultsScreen, ZombieShop, ZombieResultsScreen, Settings…
   styles/                    base, menu, HUD, overlays, touch (mobile HUD/controls/compact layouts)
-  game/__tests__/            Vitest tests for nav/config/physics
+  game/__tests__/            Vitest tests for nav/config/physics/zombie data
 docs/                        requirements, iterations and screenshots
 .github/workflows/deploy.yml GitHub Pages deployment
 ```
 
 ## QA performed
 
-- `npm test`: **14 tests** across navigation connectivity, ramp access, map spawns, config sanitization, SMG default / ADS tighter than hip fire, weapon/difficulty invariants, hitscan math and movement collision.
+- `npm test`: **27 tests** across navigation connectivity, ramp access, map spawns, config sanitization, SMG default / ADS tighter than hip fire, weapon/difficulty invariants, hitscan math, movement collision and Zombie Survival wave/enemy/shop/map data.
 - `npm run build`: type-check plus production Vite build (relative base).
+- **Zombie Survival smoke tests (headless Chrome, production bundle):** mode entry and four enemy models; real walker melee (health 100 → 90); spitter AoE (100 → 88); brute walk and front-door break; normal wave spawning with window approach → vault → chase pathing (all six zombies reached the player and dealt damage); shop purchases for all three weapons, ammo and health; wave 2 launch with all purchased weapons retained; death → results → retry; and a TDM startup regression. No page exceptions were raised. The cross-check bundle was produced with an equivalent TypeScript-transform Vite config because this sandbox denies esbuild's temporary-file cleanup.
 - Headless Chrome (Playwright) checks during development:
   - **Desktop:** default SMG + 30 rounds; 3-second countdown freezes movement, firing, bots and clock; HUD 3→2→1 then FIGHT; right-click ADS on SMG (FOV 90→78, no scope overlay, dot crosshair) and sniper scope (FOV 26, overlay, viewmodel hidden); empty magazine auto-switches SMG→Longshot; manual reload; FOV preset 105 saves to localStorage, applies live and restores after reload; pause/resume/restart/quit; scoreboard, gore and results paths remain from v1.
   - **Mobile (844×390, DPR 2, touch):** auto touch detection; nipplejs joystick moves/sprints; right-side drag turns; hold FIRE spends ammo; hold AIM gives ADS with FOV 78 and no scope overlay; empty mag auto-switches to scope-capable sniper; hold SCOPE gives scope overlay; JUMP lifts the player; SWAP cycles to P-9; pause/resume without pointer lock; fullscreen toggles on/off and the button label updates; no console/page errors.
@@ -180,8 +206,9 @@ docs/                        requirements, iterations and screenshots
 ## Known limits / tuning notes
 
 - Single-player only. No online multiplayer, matchmaking, LAN, accounts or backend.
-- One map and three weapons; no bomb mode, economy/buy menu, grenades, melee, vehicles, killcam or spectator mode.
+- Two TDM maps plus the Spooky House zombie map. TDM carries three weapons; Zombie Survival adds a four-weapon shop (pistol, SMG, shotgun, LMG). There is no bomb mode, player melee, grenades, vehicles, killcam or spectator mode.
 - **Touch supports Chromium-based mobile browsers** (tested with headless Chrome mobile emulation at 667×375, 844×390 and 1024×768). Safari/Firefox are not part of the acceptance baseline. iOS Safari does not expose element fullscreen on iPhone, so the FULLSCREEN button hides itself there; rotate the device manually.
+- **Zombie Survival scope**: one mini-boss type (the brute), no barricade/repair system, no revive or co-op, and runs are not saved. Pause/resume does not persist a run across page reloads. Append `?debug=1` to the URL to expose the game and store on `window` for manual inspection.
 - No gamepad support. Desktop is keyboard + mouse only.
 - Bot AI is a lightweight tactical layer, not a squad-command simulation: bots do not throw grenades or use voice, occasionally bunch up, and pathing is limited to the baked nav grid.
 - **Round length note**: with aggressive 5v5 bot squads, the default first-to-30 match often ends by kills in around a minute of bot fighting. Use the setup screen to raise the kill limit (45/60), lengthen the timer, lower difficulty or reduce team sizes if you prefer longer rounds.

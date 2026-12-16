@@ -156,7 +156,7 @@ function attachMagazine(group: THREE.Group, parts: GunParts, magazine: THREE.Obj
 }
 
 /**
- * Builds one of the three weapons with its barrel pointing down -Z.
+ * Builds any weapon with its barrel pointing down -Z.
  * The returned group carries userData.muzzle and userData.parts.
  */
 export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE.Group {
@@ -239,6 +239,73 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
     }
     const muzzle = new THREE.Object3D();
     muzzle.position.set(0, 0.058, -0.67);
+    group.add(muzzle);
+    group.userData.muzzle = muzzle;
+  } else if (weapon === 'shotgun') {
+    // Receiver, barrel and under-barrel tube.
+    part(group, box(0.14, 0.15, 0.34), m.metal, 0, 0.035, -0.03, { outline });
+    part(group, box(0.15, 0.11, 0.2), m.dark, 0, 0.05, -0.24, { outline });
+    part(group, cylZ(0.026, 0.56), m.dark, 0, 0.075, -0.47);
+    part(group, cylZ(0.022, 0.48), m.light, 0, 0.018, -0.43);
+    part(group, box(0.13, 0.035, 0.14), accent, 0, 0.1, -0.23, { outline: 0 });
+    // Pump forend (moves during the rack animation).
+    const pump = new THREE.Group();
+    group.add(pump);
+    part(pump, box(0.14, 0.115, 0.28), m.wood, 0, 0.018, -0.44, { outline });
+    part(pump, box(0.145, 0.022, 0.2), m.dark, 0, -0.035, -0.44);
+    parts.bolt = pump;
+    // Wood stock and grip.
+    part(group, box(0.09, 0.14, 0.34), m.wood, 0, 0.005, 0.29, { outline });
+    part(group, box(0.1, 0.18, 0.04), m.dark, 0, -0.005, 0.48, { outline });
+    part(group, box(0.095, 0.17, 0.1), m.grip, 0, -0.095, 0.1, { rx: -0.25, outline });
+    part(group, box(0.07, 0.018, 0.09), m.dark, 0, -0.04, 0.04);
+    // Top rail and bead sight.
+    part(group, box(0.04, 0.024, 0.36), m.dark, 0, 0.132, -0.06);
+    part(group, box(0.022, 0.036, 0.024), m.dark, 0, 0.158, -0.28);
+    part(group, box(0.03, 0.03, 0.006), m.glow, 0, 0.16, -0.325, { noShadow: true });
+    if (fp) {
+      parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.1, 0.08], [0.22, -0.32, 0.34]);
+      parts.leftArm = addArm(group, m, 'left', team, [-0.005, 0.005, -0.44], [-0.2, -0.3, 0.1]);
+    }
+    const muzzle = new THREE.Object3D();
+    muzzle.position.set(0, 0.075, -0.77);
+    group.add(muzzle);
+    group.userData.muzzle = muzzle;
+  } else if (weapon === 'lmg') {
+    // Heavy receiver and long barrel shroud.
+    part(group, box(0.18, 0.2, 0.44), m.metal, 0, 0.04, -0.04, { outline });
+    part(group, box(0.16, 0.14, 0.4), m.dark, 0, 0.045, -0.43, { outline });
+    part(group, box(0.16, 0.05, 0.26), m.light, 0, 0.125, -0.44, { outline });
+    part(group, cylZ(0.03, 0.46), m.dark, 0, 0.06, -0.83);
+    part(group, cylZ(0.045, 0.1, 8), m.light, 0, 0.06, -1.08);
+    part(group, box(0.04, 0.06, 0.2), m.dark, 0, 0.1, -0.95);
+    // Top rail, carry handle and sights.
+    part(group, box(0.06, 0.04, 0.4), m.dark, 0, 0.158, -0.09);
+    part(group, box(0.035, 0.04, 0.03), m.dark, 0, 0.198, -0.27);
+    part(group, box(0.04, 0.04, 0.025), m.dark, 0, 0.195, 0.08);
+    part(group, box(0.03, 0.03, 0.008), m.glow, 0, 0.205, -0.33, { noShadow: true });
+    part(group, box(0.045, 0.075, 0.48), m.dark, 0, 0.135, -0.27);
+    // Stock and grip.
+    part(group, box(0.09, 0.17, 0.32), m.dark, 0, 0.02, 0.32, { outline });
+    part(group, box(0.1, 0.2, 0.04), m.grip, 0, 0.02, 0.49, { outline });
+    part(group, box(0.1, 0.18, 0.11), m.grip, 0, -0.115, 0.17, { rx: -0.2, outline });
+    // Big box magazine.
+    const magazine = new THREE.Group();
+    group.add(magazine);
+    part(magazine, box(0.2, 0.22, 0.24), m.light, 0.02, -0.12, -0.04, { outline });
+    part(magazine, box(0.21, 0.035, 0.25), accent, 0.02, -0.235, -0.04);
+    attachMagazine(group, parts, magazine, fp);
+    // Charging handle.
+    parts.bolt = part(group, box(0.14, 0.03, 0.04), m.light, 0.06, 0.09, 0.09);
+    // Folded bipod.
+    part(group, box(0.018, 0.012, 0.34), m.dark, 0.09, -0.05, -0.69);
+    part(group, box(0.018, 0.012, 0.34), m.dark, -0.09, -0.05, -0.69);
+    if (fp) {
+      parts.rightArm = addArm(group, m, 'right', team, [0.02, -0.11, 0.14], [0.23, -0.31, 0.36]);
+      parts.leftArm = addArm(group, m, 'left', team, [-0.005, -0.035, -0.38], [-0.2, -0.31, 0.06]);
+    }
+    const muzzle = new THREE.Object3D();
+    muzzle.position.set(0, 0.06, -1.14);
     group.add(muzzle);
     group.userData.muzzle = muzzle;
   } else {
