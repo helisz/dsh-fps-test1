@@ -5,6 +5,7 @@ export type WeaponMode = 'semi' | 'auto' | 'bolt';
 export type GamePhase = 'menu' | 'playing' | 'paused' | 'ended';
 export type BotLane = 'west' | 'mid' | 'east';
 export type MatchOutcome = 'victory' | 'defeat' | 'draw';
+export type MapId = 'ice-arena' | 'italian-town';
 
 export interface GameSettings {
   sensitivity: number;
@@ -14,6 +15,7 @@ export interface GameSettings {
 }
 
 export interface MatchConfig {
+  mapId: MapId;
   blueSize: number;
   redSize: number;
   difficulty: Difficulty;

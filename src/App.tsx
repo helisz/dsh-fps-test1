@@ -95,6 +95,12 @@ export default function App() {
     gameRef.current?.setSettings(preferences.settings);
   }, [preferences.settings]);
 
+  useEffect(() => {
+    if (snapshot.phase === 'menu') {
+      gameRef.current?.setMap(preferences.config.mapId);
+    }
+  }, [preferences.config.mapId, snapshot.phase]);
+
   const updateConfig = useCallback((config: MatchConfig) => {
     setPreferences((prev) => ({ ...prev, config: sanitizeConfig(config) }));
   }, []);

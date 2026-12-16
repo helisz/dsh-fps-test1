@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import type { Game } from './Game';
 import {
   BOT_EYE_HEIGHT,
-  BOT_LANE_X,
   BOT_RADIUS,
   BOT_WALK_SPEED,
   DIFFICULTIES,
@@ -315,20 +314,11 @@ export class Bot implements Combatant {
 
   private pickAdvanceGoal(now: number): void {
     const nav = this.game.world.nav;
-    const teamSign = this.team === 'blue' ? 1 : -1;
-    const [minX, maxX] = BOT_LANE_X[this.lane];
-    let z1: number;
-    let z2: number;
-    if (this.isSniper) {
-      // Snipers hold their own half and look for long lanes.
-      z1 = teamSign * 2.5;
-      z2 = teamSign * 16;
-    } else {
-      // Rifle bots push across the middle into enemy territory.
-      z1 = teamSign * -17;
-      z2 = teamSign * 0.5;
-    }
-    if (z1 > z2) [z1, z2] = [z2, z1];
+    const { minX, maxX, minZ: z1, maxZ: z2 } = this.game.world.pickBotGoalRect(
+      this.team,
+      this.lane,
+      this.isSniper,
+    );
     const cur = this.advanceGoal;
     for (let attempt = 0; attempt < 6; attempt++) {
       const p = nav.randomPointInRect(minX, maxX, z1, z2);

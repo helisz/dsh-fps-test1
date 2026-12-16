@@ -3,6 +3,7 @@ import type {
   Difficulty,
   DifficultyDef,
   GameSettings,
+  MapId,
   MatchConfig,
   Team,
   WeaponDef,
@@ -11,6 +12,31 @@ import type {
 
 export const GAME_TITLE = 'FROSTBITE';
 export const GAME_SUBTITLE = 'ICE ARENA';
+
+export interface MapMeta {
+  id: MapId;
+  name: string;
+  tag: string;
+  blurb: string;
+  size: string;
+}
+
+export const MAPS: readonly MapMeta[] = [
+  {
+    id: 'ice-arena',
+    name: 'Ice Arena',
+    tag: 'Symmetrical · 3 lanes',
+    blurb: 'Central frozen bastion flanked by snow bunkers, crate cover, and crystal sightlines.',
+    size: '60 × 40m',
+  },
+  {
+    id: 'italian-town',
+    name: 'Italian Town',
+    tag: 'Asymmetric · Coastal',
+    blurb: 'Mediterranean harbor and hilltop castle linked by a fountain piazza, canal bridges, and ruins.',
+    size: '60 × 40m',
+  },
+];
 
 export const PLAYER_MAX_HEALTH = 100;
 export const RESPAWN_TIME = 3;
@@ -45,6 +71,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 };
 
 export const DEFAULT_MATCH_CONFIG: MatchConfig = {
+  mapId: 'ice-arena',
   blueSize: 5,
   redSize: 5,
   difficulty: 'normal',
@@ -311,6 +338,7 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
 
 export function sanitizeConfig(input: Partial<MatchConfig> | null | undefined): MatchConfig {
   const raw = input ?? {};
+  const mapId: MapId = raw.mapId === 'italian-town' ? 'italian-town' : 'ice-arena';
   const clampTeam = (v: unknown, fallback: number) =>
     Math.round(clamp(typeof v === 'number' && Number.isFinite(v) ? v : fallback, TEAM_SIZE_MIN, TEAM_SIZE_MAX));
   const difficulty: Difficulty =
@@ -326,6 +354,7 @@ export function sanitizeConfig(input: Partial<MatchConfig> | null | undefined): 
       ? Math.round(clamp(raw.timeLimit, 60, 1200))
       : DEFAULT_MATCH_CONFIG.timeLimit;
   return {
+    mapId,
     blueSize: clampTeam(raw.blueSize, DEFAULT_MATCH_CONFIG.blueSize),
     redSize: clampTeam(raw.redSize, DEFAULT_MATCH_CONFIG.redSize),
     difficulty,

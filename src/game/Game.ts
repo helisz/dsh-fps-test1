@@ -46,6 +46,7 @@ import {
   type GamePhase,
   type GameSettings,
   type GameSnapshot,
+  type MapId,
   type MatchConfig,
   type MatchOutcome,
   type MatchResult,
@@ -56,7 +57,6 @@ import {
 } from './types';
 import { ViewModel, type ViewState } from './viewmodel';
 import { World } from './world/World';
-import { TEAM_SPAWNS, spawnYaw } from './world/mapData';
 
 type EndReason = 'score' | 'time';
 
@@ -113,8 +113,8 @@ export class Game {
   readonly canvas: HTMLCanvasElement;
   readonly renderer: THREE.WebGLRenderer;
   readonly camera: THREE.PerspectiveCamera;
-  readonly world: World;
-  readonly effects: Effects;
+  world: World;
+  effects: Effects;
   readonly viewModel: ViewModel;
   readonly input: InputManager;
   readonly audio: AudioManager;
@@ -288,9 +288,22 @@ export class Game {
     }
   }
 
+  setMap(mapId: MapId): void {
+    if (this.world.mapId === mapId) return;
+    this.clearBots();
+    this.effects.clear();
+    this.world.dispose();
+    this.world = new World(mapId);
+    this.effects = new Effects(this.world.scene);
+    this.effects.setGore(this.settings.gore);
+    this.renderer.setClearColor(mapId === 'italian-town' ? '#9cd3f8' : '#bfe8ff', 1);
+  }
+
   startMatch(config: MatchConfig, reason: 'new' | 'again' | 'restart' = 'new'): void {
     void reason;
     const cfg = sanitizeConfig(config);
+    this.setMap(cfg.mapId);
+    this.world.resetPickups();
     this.clearBots();
     this.matchConfig = cfg;
     this.difficultyDef = DIFFICULTIES[cfg.difficulty];
@@ -346,7 +359,7 @@ export class Game {
         const spawn = this.pickFreeSpawn(team, id);
         const name = names[nameCursor % names.length] ?? `Snowbot ${nameCursor + 1}`;
         nameCursor++;
-        const bot = new Bot(this, id, name, team, weapons[i], lanes[i], spawn, spawnYaw(team));
+        const bot = new Bot(this, id, name, team, weapons[i], lanes[i], spawn, this.world.spawnYaw(team));
         this.stats.set(id, { kills: 0, deaths: 0 });
         this.bots.push(bot);
       }
@@ -581,7 +594,7 @@ export class Game {
   }
 
   private pickFreeSpawn(team: Team, excludeId?: string): { x: number; z: number } {
-    const spawns = TEAM_SPAWNS[team];
+    const spawns = this.world.spawns[team];
     const occupied = this.getCombatants().filter((c) => c.alive && c.id !== excludeId);
     let best = spawns[0];
     let bestMinDist = -Infinity;
@@ -608,7 +621,7 @@ export class Game {
     this.player.alive = true;
     this.player.health = PLAYER_MAX_HEALTH;
     this.player.weaponId = DEFAULT_PRIMARY_WEAPON;
-    this.yaw = 0;
+    this.yaw = this.world.spawnYaw('blue');
     this.pitch = 0;
     this.velX = 0;
     this.velY = 0;
@@ -665,7 +678,7 @@ export class Game {
 
   private respawnBot(bot: Bot): void {
     const spawn = this.pickFreeSpawn(bot.team, bot.id);
-    bot.respawn(spawn, spawnYaw(bot.team));
+    bot.respawn(spawn, this.world.spawnYaw(bot.team));
   }
 
   private bumpStat(id: string, key: 'kills' | 'deaths'): void {
@@ -762,19 +775,19 @@ export class Game {
 
     if (this.phase === 'playing') {
       this.tick(dt);
-      this.world.update(dt, this.camera.position.x, this.camera.position.z);
+      this.world.update(dt, this.camera.position.x, this.camera.position.z, this.time);
       this.effects.update(dt);
       if (this.phase === 'playing') this.updateViewModel(dt);
       this.publishIfDue();
     } else if (this.phase === 'menu') {
       this.menuTime += dt;
       this.updateMenuCamera(dt);
-      this.world.update(dt, this.camera.position.x, this.camera.position.z);
+      this.world.update(dt, this.camera.position.x, this.camera.position.z, 0);
       this.effects.update(dt);
     } else if (this.phase === 'paused') {
-      this.world.update(dt, this.camera.position.x, this.camera.position.z);
+      this.world.update(dt, this.camera.position.x, this.camera.position.z, this.time);
     } else {
-      this.world.update(dt, this.camera.position.x, this.camera.position.z);
+      this.world.update(dt, this.camera.position.x, this.camera.position.z, this.time);
       this.effects.update(dt);
     }
 
@@ -1024,6 +1037,15 @@ export class Game {
     this.landKick *= Math.exp(-12 * dt);
     if (moving) {
       this.bobPhase += dt * (wantsSprint ? 12.8 : 9.6) * (0.55 + 0.45 * Math.min(1, horizSpeed / PLAYER_WALK_SPEED));
+    }
+
+    if (this.player.health < PLAYER_MAX_HEALTH) {
+      const healed = this.world.tryCollectHealth(this.player.x, this.player.z, this.time);
+      if (healed > 0) {
+        this.player.health = Math.min(PLAYER_MAX_HEALTH, this.player.health + healed);
+        this.audio.weaponReady();
+        this.emitBanner(`+${healed} HP`, 'MEDKIT COLLECTED', 'info', 1200);
+      }
     }
 
     this.player.weaponId = this.activeWeapon;

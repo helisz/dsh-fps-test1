@@ -64,11 +64,12 @@ export interface NavBuildInput {
   blockers: Box3[];
   clearance?: number;
   extraBlocked?: (x: number, z: number) => boolean;
+  groundHeight?: (x: number, z: number) => number;
 }
 
 /**
  * A compact walkability grid plus A* + string-pulled paths.
- * The grid includes the central plateau and ramps; height steps are used to block
+ * The grid includes elevated platforms and ramps; height steps are used to block
  * routes that would require jumping.
  */
 export class NavGrid {
@@ -80,12 +81,14 @@ export class NavGrid {
   private clearance: number;
   private blockers: Box3[];
   private extraBlocked?: (x: number, z: number) => boolean;
+  private heightFn: (x: number, z: number) => number;
   private walkableCount = 0;
 
   constructor(input: NavBuildInput) {
     this.blockers = input.blockers;
     this.clearance = input.clearance ?? NAV_CLEARANCE;
     this.extraBlocked = input.extraBlocked;
+    this.heightFn = input.groundHeight ?? groundHeightAt;
     this.rebuild();
   }
 
@@ -96,7 +99,7 @@ export class NavGrid {
       for (let i = 0; i < this.cols; i++) {
         const idx = this.idx(i, j);
         const { x, z } = this.center(i, j);
-        const h = groundHeightAt(x, z);
+        const h = this.heightFn(x, z);
         this.heights[idx] = h;
         const ok = this.isPointBuildable(x, z);
         this.walkable[idx] = ok ? 1 : 0;
@@ -290,7 +293,7 @@ export class NavGrid {
       if (Math.abs(x) > 29.62 || Math.abs(z) > 19.62) return false;
       if (!isClearOfBoxes(x, z, this.clearance - 0.02, this.blockers)) return false;
       if (this.extraBlocked?.(x, z)) return false;
-      const h = groundHeightAt(x, z);
+      const h = this.heightFn(x, z);
       if (Math.abs(h - prevH) > NAV_MAX_STEP + 0.03) return false;
       prevH = h;
     }

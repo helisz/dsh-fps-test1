@@ -3,6 +3,7 @@ import {
   DIFFICULTIES,
   GAME_SUBTITLE,
   GAME_TITLE,
+  MAPS,
   SCORE_LIMIT_OPTIONS,
   TEAM_SIZE_MAX,
   TEAM_SIZE_MIN,
@@ -26,28 +27,17 @@ interface MainMenuProps {
 type MenuView = 'home' | 'deploy';
 type MenuModal = 'settings' | 'howto' | null;
 
-const MAPS = [
-  {
-    id: 'ice-arena',
-    name: 'Ice Arena',
-    tag: 'Symmetrical · 3 lanes',
-    blurb: 'Central frozen bastion flanked by snow bunkers, crate cover, and crystal sightlines.',
-    size: '60 × 40m',
-  },
-] as const;
-
 const PRESETS = [1, 3, 5, 10];
 const DIFFICULTY_ORDER: Difficulty[] = ['easy', 'normal', 'hard'];
 
 export function MainMenu({ config, settings, onConfigChange, onSettingsChange, onDeploy, touchMode }: MainMenuProps) {
   const [view, setView] = useState<MenuView>('home');
   const [modal, setModal] = useState<MenuModal>(null);
-  const [selectedMap, setSelectedMap] = useState<string>(MAPS[0].id);
   const fullscreen = useFullscreen();
   const blueBots = config.blueSize - 1;
   const bots = blueBots + config.redSize;
   const difficulty = DIFFICULTIES[config.difficulty];
-  const activeMap = MAPS.find((m) => m.id === selectedMap) ?? MAPS[0];
+  const activeMap = MAPS.find((m) => m.id === config.mapId) ?? MAPS[0];
 
   useEffect(() => {
     if (!modal) return;
@@ -104,7 +94,7 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
                     role="radio"
                     aria-checked={isSelected}
                     className={`map-card${isSelected ? ' is-selected' : ''}`}
-                    onClick={() => setSelectedMap(map.id)}
+                    onClick={() => setConfig({ mapId: map.id })}
                   >
                     <div className="map-card-top">
                       <span className="map-card-badge">

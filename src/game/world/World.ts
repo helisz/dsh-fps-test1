@@ -30,9 +30,24 @@ import {
   WALL_THICKNESS,
   clampToArena,
   groundHeightAt,
+  spawnYaw as iceSpawnYaw,
   type ObstacleDef,
+  type SpawnDef,
 } from './mapData';
 import type { ObstacleKind } from './mapData';
+import { BOT_LANE_X } from '../config';
+import type { BotLane, MapId, Team } from '../types';
+import {
+  CASTLE_MAX_Z,
+  CASTLE_MIN_X,
+  CASTLE_RAMPS,
+  ITALIAN_CASTLE_HEIGHT,
+  ITALIAN_TEAM_SPAWNS,
+  italianBotGoalRect,
+  italianGroundHeightAt,
+  italianSpawnYaw,
+} from './italianTownData';
+import { buildItalianTown, type HealthPadVisual } from './buildItalianTown';
 
 export type SurfaceKind = ObstacleKind | 'wall' | 'platform' | 'floor' | 'ramp';
 
@@ -83,34 +98,57 @@ const SKY_FRAG = /* glsl */ `
 `;
 
 export class World {
+  readonly mapId: MapId;
   readonly scene = new THREE.Scene();
   readonly interiorBoxes: THREE.Box3[] = [];
   readonly nav: NavGrid;
   readonly raySolids: RaySolid[] = [];
   readonly materials: THREE.Material[] = [];
-  private snowPoints!: THREE.Points;
+  readonly spawns: Record<Team, SpawnDef[]>;
+  private snowPoints: THREE.Points | null = null;
   private snowFlakes: SnowFlake[] = [];
-  private snowPositions!: Float32Array;
+  private snowPositions: Float32Array | null = null;
+  private healthPads: HealthPadVisual[] = [];
+  private fountainWater: THREE.Mesh | null = null;
   private elapsed = 0;
 
-  constructor() {
-    this.scene.background = new THREE.Color('#bfe8ff');
-    this.scene.fog = new THREE.Fog(0xc7e9ff, 68, 195);
+  constructor(mapId: MapId = 'ice-arena') {
+    this.mapId = mapId;
+    if (mapId === 'italian-town') {
+      this.spawns = ITALIAN_TEAM_SPAWNS;
+      const built = buildItalianTown(
+        this.scene,
+        this.interiorBoxes,
+        this.raySolids,
+        (mat) => this.track(mat),
+        makeRampGeometry,
+      );
+      this.healthPads = built.healthPads;
+      this.fountainWater = built.fountainWater;
+      this.nav = new NavGrid({
+        blockers: this.interiorBoxes,
+        groundHeight: italianGroundHeightAt,
+      });
+    } else {
+      this.spawns = TEAM_SPAWNS;
+      this.scene.background = new THREE.Color('#bfe8ff');
+      this.scene.fog = new THREE.Fog(0xc7e9ff, 68, 195);
 
-    this.setupLights();
-    this.buildSky();
-    this.buildFloor();
-    this.buildWalls();
-    this.buildPlatform();
-    this.buildObstacles();
-    this.buildBanners();
-    this.buildSpawnPads();
-    this.buildScenery();
-    this.buildSnow();
+      this.setupLights();
+      this.buildSky();
+      this.buildFloor();
+      this.buildWalls();
+      this.buildPlatform();
+      this.buildObstacles();
+      this.buildBanners();
+      this.buildSpawnPads();
+      this.buildScenery();
+      this.buildSnow();
 
-    this.addWallColliders();
-    const blockers = this.interiorBoxes;
-    this.nav = new NavGrid({ blockers });
+      this.addWallColliders();
+      const blockers = this.interiorBoxes;
+      this.nav = new NavGrid({ blockers });
+    }
   }
 
   dispose(): void {
@@ -840,25 +878,91 @@ export class World {
     this.scene.add(this.snowPoints);
   }
 
-  update(dt: number, cameraX: number, cameraZ: number): void {
+  update(dt: number, cameraX: number, cameraZ: number, matchTime = 0): void {
     this.elapsed += dt;
-    this.snowPoints.position.set(cameraX, 0, cameraZ);
     const t = this.elapsed;
-    for (let i = 0; i < this.snowFlakes.length; i++) {
-      const f = this.snowFlakes[i];
-      f.y -= f.speed * dt;
-      if (f.y < 0) f.y += 14;
-      const drift = Math.sin(t * 0.7 + f.phase) * f.drift;
-      const drift2 = Math.cos(t * 0.45 + f.phase * 1.7) * f.drift * 0.6;
-      this.snowPositions[i * 3] = Math.cos(f.angle) * f.radius + drift;
-      this.snowPositions[i * 3 + 1] = f.y;
-      this.snowPositions[i * 3 + 2] = Math.sin(f.angle) * f.radius + drift2;
+
+    if (this.snowPoints && this.snowPositions) {
+      this.snowPoints.position.set(cameraX, 0, cameraZ);
+      for (let i = 0; i < this.snowFlakes.length; i++) {
+        const f = this.snowFlakes[i];
+        f.y -= f.speed * dt;
+        if (f.y < 0) f.y += 14;
+        const drift = Math.sin(t * 0.7 + f.phase) * f.drift;
+        const drift2 = Math.cos(t * 0.45 + f.phase * 1.7) * f.drift * 0.6;
+        this.snowPositions[i * 3] = Math.cos(f.angle) * f.radius + drift;
+        this.snowPositions[i * 3 + 1] = f.y;
+        this.snowPositions[i * 3 + 2] = Math.sin(f.angle) * f.radius + drift2;
+      }
+      (this.snowPoints.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     }
-    (this.snowPoints.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+
+    if (this.fountainWater) {
+      this.fountainWater.position.y = 0.78 + Math.sin(t * 3.2) * 0.025;
+    }
+
+    for (const pad of this.healthPads) {
+      const ready = matchTime >= pad.cooldownUntil;
+      pad.floatingGroup.visible = ready;
+      pad.ringMesh.visible = ready;
+      if (ready) {
+        pad.floatingGroup.position.y = 0.86 + Math.sin(t * 2.8) * 0.1;
+        pad.floatingGroup.rotation.y = t * 1.7;
+      }
+    }
+  }
+
+  resetPickups(): void {
+    for (const pad of this.healthPads) {
+      pad.cooldownUntil = 0;
+      pad.floatingGroup.visible = true;
+      pad.ringMesh.visible = true;
+    }
+  }
+
+  /** If a ready health pad is within pickup range, consume it and return healed HP. */
+  tryCollectHealth(x: number, z: number, matchTime: number): number {
+    for (const pad of this.healthPads) {
+      if (matchTime < pad.cooldownUntil) continue;
+      if (Math.hypot(x - pad.def.x, z - pad.def.z) <= 1.35) {
+        pad.cooldownUntil = matchTime + pad.def.cooldown;
+        pad.floatingGroup.visible = false;
+        pad.ringMesh.visible = false;
+        return pad.def.healAmount;
+      }
+    }
+    return 0;
+  }
+
+  spawnYaw(team: Team): number {
+    return this.mapId === 'italian-town' ? italianSpawnYaw(team) : iceSpawnYaw(team);
+  }
+
+  pickBotGoalRect(
+    team: Team,
+    lane: BotLane,
+    isSniper: boolean,
+  ): { minX: number; maxX: number; minZ: number; maxZ: number } {
+    if (this.mapId === 'italian-town') {
+      return italianBotGoalRect(team, lane, isSniper);
+    }
+    const teamSign = team === 'blue' ? 1 : -1;
+    const [minX, maxX] = BOT_LANE_X[lane];
+    let z1: number;
+    let z2: number;
+    if (isSniper) {
+      z1 = teamSign * 2.5;
+      z2 = teamSign * 16;
+    } else {
+      z1 = teamSign * -17;
+      z2 = teamSign * 0.5;
+    }
+    if (z1 > z2) [z1, z2] = [z2, z1];
+    return { minX, maxX, minZ: z1, maxZ: z2 };
   }
 
   groundHeight(x: number, z: number): number {
-    return groundHeightAt(x, z);
+    return this.mapId === 'italian-town' ? italianGroundHeightAt(x, z) : groundHeightAt(x, z);
   }
 
   /** Resolve a walking body against cover and arena bounds. */
@@ -894,13 +998,58 @@ export class World {
       consider(floorHit, 'floor');
     }
 
-    // Plateau surface.
+    if (this.mapId === 'italian-town') {
+      // NE Castle terrace top & stone retaining wall.
+      const castleBox = makeBox(
+        (CASTLE_MIN_X + ARENA_HALF_X) / 2,
+        0,
+        (-ARENA_HALF_Z + CASTLE_MAX_Z) / 2,
+        ARENA_HALF_X - CASTLE_MIN_X,
+        ITALIAN_CASTLE_HEIGHT,
+        CASTLE_MAX_Z - -ARENA_HALF_Z,
+      );
+      consider(rayBox(origin, direction, castleBox, maxDistance), 'platform');
+
+      // Three stone staircase ramp surfaces.
+      const { main, north, east } = CASTLE_RAMPS;
+      for (const r of [main, north]) {
+        const run = r.maxX - r.minX;
+        const slope = ITALIAN_CASTLE_HEIGHT / run;
+        const n = new THREE.Vector3(-slope, 1, 0);
+        const denom = n.dot(direction);
+        if (Math.abs(denom) < 1e-6) continue;
+        const t = (-slope * r.minX - n.dot(origin)) / denom;
+        if (t < 0 || t > maxDistance) continue;
+        const point = origin.clone().addScaledVector(direction, t);
+        if (point.x >= r.minX - 0.01 && point.x <= r.maxX + 0.01 && point.z >= r.minZ && point.z <= r.maxZ) {
+          consider({ distance: t, point, normal: n.clone().normalize() }, 'ramp');
+        }
+      }
+      {
+        const run = east.maxZ - east.minZ;
+        const slope = ITALIAN_CASTLE_HEIGHT / run;
+        const n = new THREE.Vector3(0, 1, slope);
+        const denom = n.dot(direction);
+        if (Math.abs(denom) >= 1e-6) {
+          const t = (slope * east.maxZ - n.dot(origin)) / denom;
+          if (t >= 0 && t <= maxDistance) {
+            const point = origin.clone().addScaledVector(direction, t);
+            if (point.x >= east.minX && point.x <= east.maxX && point.z >= east.minZ - 0.01 && point.z <= east.maxZ + 0.01) {
+              consider({ distance: t, point, normal: n.clone().normalize() }, 'ramp');
+            }
+          }
+        }
+      }
+      return best;
+    }
+
+    // Ice Arena plateau surface.
     const topHit = rayPlaneY(origin, direction, PLATFORM_HEIGHT, maxDistance);
     if (topHit && Math.abs(topHit.point.x) <= PLATFORM_HALF && Math.abs(topHit.point.z) <= PLATFORM_HALF) {
       consider(topHit, 'platform');
     }
 
-    // Ramp top planes.
+    // Ice Arena ramp top planes.
     const constC = PLATFORM_HEIGHT + PLATFORM_HALF / RAMP_RUN;
     for (const s of [1, -1]) {
       const n = new THREE.Vector3(0, 1, s / RAMP_RUN);
