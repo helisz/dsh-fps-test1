@@ -1168,13 +1168,16 @@ export class Game {
   }
 
   /**
-   * When a magazine runs dry, cycle to the next weapon that still has rounds.
-   * If every magazine is empty, reload the current weapon if it has reserve mags,
-   * or switch to another weapon that still has reserve mags.
+   * When a magazine runs dry, reload immediately if reserve magazines remain.
+   * Only switch to another weapon once the current weapon is completely out of reserve mags.
    */
   private handleEmptyMagazine(): void {
     if (!this.player.alive || this.phase !== 'playing') return;
     if (this.reloading || this.weaponSwitch) return;
+    if (this.reserveMags[this.activeWeapon] > 0) {
+      this.startReload();
+      return;
+    }
     const currentIndex = WEAPON_ORDER.indexOf(this.activeWeapon);
     for (let offset = 1; offset < WEAPON_ORDER.length; offset++) {
       const id = WEAPON_ORDER[(currentIndex + offset) % WEAPON_ORDER.length];
@@ -1182,10 +1185,6 @@ export class Game {
         this.startWeaponSwitch(id);
         return;
       }
-    }
-    if (this.reserveMags[this.activeWeapon] > 0) {
-      this.startReload();
-      return;
     }
     for (let offset = 1; offset < WEAPON_ORDER.length; offset++) {
       const id = WEAPON_ORDER[(currentIndex + offset) % WEAPON_ORDER.length];

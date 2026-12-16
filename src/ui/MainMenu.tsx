@@ -67,10 +67,10 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
       type="button"
       className={`menu-fullscreen${fullscreen.isFullscreen ? ' is-on' : ''}`}
       aria-label={fullscreen.isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+      title={fullscreen.isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
       onClick={() => void fullscreen.toggle()}
     >
-      <FullscreenIcon size={14} />
-      <span>{fullscreen.isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
+      <FullscreenIcon size={18} />
     </button>
   ) : null;
 

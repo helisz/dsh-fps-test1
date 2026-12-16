@@ -188,13 +188,13 @@ export function TouchControls({
           type="button"
           className={`touch-fullscreen${isFullscreen ? ' is-on' : ''}`}
           aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+          title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
           onClick={(event) => {
             event.stopPropagation();
             void toggleFullscreen();
           }}
         >
-          <FullscreenIcon size={15} />
-          <span>{isFullscreen ? 'EXIT FULLSCREEN' : 'FULLSCREEN'}</span>
+          <FullscreenIcon size={18} />
         </button>
       )}
 
@@ -220,14 +220,13 @@ export function TouchControls({
         </button>
 
         <HoldButton
-          className={`touch-btn--aim${player.scoped ? ' is-active' : ''}`}
-          label={isSniper ? 'Aim down scope' : 'Aim down sights'}
-          onDown={() => onVirtualMouse(2, true)}
-          onUp={() => onVirtualMouse(2, false)}
+          className="touch-btn--aim"
+          label="Fire"
+          onDown={() => onVirtualMouse(0, true)}
+          onUp={() => onVirtualMouse(0, false)}
           onDrag={onLook}
         >
-          <TargetIcon size={22} />
-          <span className="touch-btn-label">{isSniper ? 'SCOPE' : 'AIM'}</span>
+          <span className="touch-btn-label touch-btn-label--fire">FIRE</span>
         </HoldButton>
 
         <button
@@ -241,13 +240,14 @@ export function TouchControls({
         </button>
 
         <HoldButton
-          className="touch-btn--fire"
-          label="Fire"
-          onDown={() => onVirtualMouse(0, true)}
-          onUp={() => onVirtualMouse(0, false)}
+          className={`touch-btn--fire${player.scoped ? ' is-active' : ''}`}
+          label={isSniper ? 'Aim down scope' : 'Aim down sights'}
+          onDown={() => onVirtualMouse(2, true)}
+          onUp={() => onVirtualMouse(2, false)}
           onDrag={onLook}
         >
-          <span className="touch-fire-label">FIRE</span>
+          <TargetIcon size={28} />
+          <span className="touch-fire-label">{isSniper ? 'SCOPE' : 'AIM'}</span>
         </HoldButton>
       </div>
     </div>

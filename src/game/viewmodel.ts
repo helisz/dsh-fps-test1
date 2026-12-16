@@ -79,7 +79,7 @@ const BASE_POSE: Record<WeaponId, { pos: [number, number, number]; rot: [number,
 /** Iron-sight poses for the two weapons that use ADS rather than a full scope. */
 const ADS_POSE: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
   pistol: { pos: [0.0, -0.085, -0.74], rot: [0.012, 0.0, 0.0] },
-  smg: { pos: [0.0, -0.13, -0.82], rot: [0.012, 0.0, 0.0] },
+  smg: { pos: [0.025, -0.165, -0.92], rot: [0.02, 0.035, 0.01] },
 };
 
 /**
