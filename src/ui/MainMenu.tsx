@@ -13,7 +13,7 @@ import type { Difficulty, GameSettings, MatchConfig } from '../game/types';
 import { HowToPlay } from './HowToPlay';
 import { SettingsFields } from './SettingsFields';
 import { useFullscreen } from './fullscreen';
-import { BotIcon, FullscreenIcon, SnowflakeIcon, TargetIcon } from './icons';
+import { FullscreenIcon, SnowflakeIcon, TargetIcon } from './icons';
 
 interface MainMenuProps {
   config: MatchConfig;
@@ -122,15 +122,18 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
           <section className="menu-panel" aria-label="Match setup">
             <div className="panel-body">
               <div className="match-tab">
-                <div className="panel-heading">
+                <div className="panel-heading panel-heading--deploy">
                   <div>
                     <span className="panel-kicker">Before you drop in</span>
                     <h2>Match setup</h2>
                   </div>
-                  <span className="bot-budget">
-                    <BotIcon size={18} />
-                    {bots} bots
-                  </span>
+                  <button type="button" className="deploy-button deploy-button--header" onClick={onDeploy}>
+                    <span className="deploy-glow" aria-hidden="true" />
+                    <span className="deploy-label">DEPLOY</span>
+                    <span className="deploy-sub">
+                      {activeMap.name.toUpperCase()} · {deployLabel} · {bots} {bots === 1 ? 'BOT' : 'BOTS'}
+                    </span>
+                  </button>
                 </div>
 
                 <div className="squad-card squad-card--blue">
@@ -276,30 +279,6 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
               </div>
             </div>
           </section>
-
-          <div className="deploy-bottom-cta">
-            <div className="deploy-block">
-              <button type="button" className="deploy-button" onClick={onDeploy}>
-                <span className="deploy-glow" aria-hidden="true" />
-                <span className="deploy-label">DEPLOY</span>
-                <span className="deploy-sub">
-                  {activeMap.name.toUpperCase()} · {deployLabel} · {bots} {bots === 1 ? 'BOT' : 'BOTS'} ·{' '}
-                  {difficulty.label.toUpperCase()}
-                </span>
-              </button>
-              <p className="deploy-hint">
-                {touchMode ? (
-                  <>
-                    Left stick moves · drag right side or hold AIM/FIRE to look. Tap DEPLOY to start.
-                  </>
-                ) : (
-                  <>
-                    Your mouse is captured on deploy. Press <kbd>ESC</kbd> to pause.
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
         </div>
       </div>
     );
