@@ -341,7 +341,10 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
           <div className="ammo-line">
             <span className={`ammo-mag${player.ammo === 0 ? ' is-empty' : ''}`}>{player.ammo}</span>
             <span className="ammo-slash">/</span>
-            <span className="ammo-reserve">∞</span>
+            <span className={`ammo-reserve${player.reserveMags === 0 ? ' is-empty' : ''}`}>
+              {player.reserveMags}
+              <span className="ammo-reserve-unit">{player.reserveMags === 1 ? ' MAG' : ' MAGS'}</span>
+            </span>
           </div>
           <div className="weapon-status">
             {player.reloading ? (
@@ -353,6 +356,8 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
               </>
             ) : player.switching ? (
               <span className="status-text">SWITCHING</span>
+            ) : player.ammo === 0 && player.reserveMags === 0 ? (
+              <span className="status-text status-text--warn">NO MAGS</span>
             ) : player.weaponId === 'sniper' ? (
               <span className="status-text status-text--soft">
                 {player.scoped ? 'SCOPED' : touchMode ? 'SCOPE' : 'RMB TO SCOPE'}
@@ -375,6 +380,7 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
               <span className="slot-key">{i + 1}</span>
               <WeaponIcon weapon={w.id} size={46} />
               <span className="slot-mag">{w.mag}</span>
+              <span className="slot-mags">×{w.reserveMags}</span>
             </div>
           ))}
         </div>

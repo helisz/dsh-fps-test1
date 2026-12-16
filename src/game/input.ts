@@ -24,6 +24,7 @@ export class InputManager {
   private pressed = new Set<string>();
   private mouseDown = new Set<number>();
   private mousePressed = new Set<number>();
+  private mouseReleased = new Set<number>();
   private dx = 0;
   private dy = 0;
   private wheel = 0;
@@ -89,6 +90,7 @@ export class InputManager {
   };
 
   private handleMouseUp = (event: MouseEvent): void => {
+    if (this.mouseDown.has(event.button)) this.mouseReleased.add(event.button);
     this.mouseDown.delete(event.button);
   };
 
@@ -112,6 +114,7 @@ export class InputManager {
     this.pressed.clear();
     this.mouseDown.clear();
     this.mousePressed.clear();
+    this.mouseReleased.clear();
     this.dx = 0;
     this.dy = 0;
     this.wheel = 0;
@@ -124,6 +127,7 @@ export class InputManager {
   endFrame(): void {
     this.pressed.clear();
     this.mousePressed.clear();
+    this.mouseReleased.clear();
     this.wheel = 0;
   }
 
@@ -141,6 +145,10 @@ export class InputManager {
 
   wasMousePressed(button: number): boolean {
     return this.mousePressed.has(button);
+  }
+
+  wasMouseReleased(button: number): boolean {
+    return this.mouseReleased.has(button);
   }
 
   consumeLook(): { dx: number; dy: number } {
@@ -190,6 +198,7 @@ export class InputManager {
 
   setVirtualMouse(button: number, down: boolean): void {
     if (!down) {
+      if (this.mouseDown.has(button)) this.mouseReleased.add(button);
       this.mouseDown.delete(button);
       return;
     }

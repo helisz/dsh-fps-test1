@@ -35,6 +35,7 @@ export interface WeaponDef {
   damage: number;
   headMult: number;
   magSize: number;
+  reserveMags: number;
   fireInterval: number;
   reloadTime: number;
   range: number;
@@ -76,6 +77,13 @@ export interface DifficultyDef {
   burstLenMult: number;
   burstPauseMult: number;
   moveSpeedMult: number;
+  thinkMin: number;
+  thinkMax: number;
+  turnRate: number;
+  strafeSwitchMin: number;
+  strafeSwitchMax: number;
+  strafeSpeedMult: number;
+  erraticStrength: number;
 }
 
 export interface NavPoint {
@@ -164,6 +172,7 @@ export interface PlayerHud {
   weaponId: WeaponId;
   ammo: number;
   magSize: number;
+  reserveMags: number;
   reloading: boolean;
   reloadProgress: number;
   scoped: boolean;
@@ -176,6 +185,7 @@ export interface WeaponSlotHud {
   name: string;
   shortName: string;
   mag: number;
+  reserveMags: number;
   active: boolean;
 }
 

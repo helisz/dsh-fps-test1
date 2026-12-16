@@ -8,12 +8,17 @@ import {
 } from './config';
 import type { GameEvent, GameSnapshot, WeaponSlotHud } from './types';
 
-export function buildWeaponSlots(mags: Record<string, number>, active: string): WeaponSlotHud[] {
+export function buildWeaponSlots(
+  mags: Record<string, number>,
+  reserveMags: Record<string, number>,
+  active: string,
+): WeaponSlotHud[] {
   return WEAPON_ORDER.map((id) => ({
     id,
     name: WEAPONS[id].name,
     shortName: WEAPONS[id].shortName,
     mag: mags[id] ?? WEAPONS[id].magSize,
+    reserveMags: reserveMags[id] ?? WEAPONS[id].reserveMags,
     active: id === active,
   }));
 }
@@ -40,6 +45,7 @@ export function createInitialSnapshot(): GameSnapshot {
       weaponId: DEFAULT_PRIMARY_WEAPON,
       ammo: WEAPONS[DEFAULT_PRIMARY_WEAPON].magSize,
       magSize: WEAPONS[DEFAULT_PRIMARY_WEAPON].magSize,
+      reserveMags: WEAPONS[DEFAULT_PRIMARY_WEAPON].reserveMags,
       reloading: false,
       reloadProgress: 0,
       scoped: false,
@@ -48,6 +54,7 @@ export function createInitialSnapshot(): GameSnapshot {
     },
     weapons: buildWeaponSlots(
       { pistol: WEAPONS.pistol.magSize, smg: WEAPONS.smg.magSize, sniper: WEAPONS.sniper.magSize },
+      { pistol: WEAPONS.pistol.reserveMags, smg: WEAPONS.smg.reserveMags, sniper: WEAPONS.sniper.reserveMags },
       DEFAULT_PRIMARY_WEAPON,
     ),
     feed: [],

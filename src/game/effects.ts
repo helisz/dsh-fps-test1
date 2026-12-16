@@ -17,6 +17,12 @@ interface TracerSlot {
   life: number;
   maxLife: number;
   active: boolean;
+  moving: boolean;
+  from: THREE.Vector3;
+  dir: THREE.Vector3;
+  totalLen: number;
+  streakLen: number;
+  thickness: number;
 }
 
 interface FlashSlot {
@@ -164,7 +170,19 @@ export class Effects {
       mesh.visible = false;
       mesh.frustumCulled = false;
       this.scene.add(mesh);
-      this.tracers.push({ mesh, mat, life: 0, maxLife: 0.08, active: false });
+      this.tracers.push({
+        mesh,
+        mat,
+        life: 0,
+        maxLife: 0.08,
+        active: false,
+        moving: false,
+        from: new THREE.Vector3(),
+        dir: new THREE.Vector3(0, 0, -1),
+        totalLen: 0,
+        streakLen: 0,
+        thickness: 0.012,
+      });
     }
   }
 
@@ -368,14 +386,100 @@ export class Effects {
     const slot = this.tracers.find((t) => !t.active);
     if (!slot) return;
     slot.active = true;
+    slot.moving = false;
     slot.life = life;
     slot.maxLife = life;
+    slot.thickness = thickness;
     slot.mesh.visible = true;
     slot.mesh.position.copy(from).addScaledVector(dir, 0.5);
     slot.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.clone().normalize());
     slot.mesh.scale.set(thickness, thickness, len);
     slot.mat.color.set(color);
     slot.mat.opacity = 0.9;
+  }
+
+  /** High-velocity flying bullet streak that visibly zips from muzzle to impact point. */
+  spawnBulletStreak(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    color = '#fff0b3',
+    thickness = 0.018,
+    speed = 165,
+    streakLen = 4.2,
+  ): void {
+    const delta = to.clone().sub(from);
+    const len = delta.length();
+    if (len < 0.25) return;
+    const slot = this.tracers.find((t) => !t.active);
+    if (!slot) return;
+    const dir = delta.multiplyScalar(1 / len);
+    const flight = Math.max(0.045, Math.min(0.16, len / speed));
+    slot.active = true;
+    slot.moving = true;
+    slot.life = flight;
+    slot.maxLife = flight;
+    slot.from.copy(from);
+    slot.dir.copy(dir);
+    slot.totalLen = len;
+    slot.streakLen = Math.min(streakLen, len * 0.65);
+    slot.thickness = thickness;
+    slot.mesh.visible = true;
+    slot.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+    slot.mesh.position.copy(from).addScaledVector(dir, slot.streakLen * 0.5);
+    slot.mesh.scale.set(thickness, thickness, slot.streakLen);
+    slot.mat.color.set(color);
+    slot.mat.opacity = 0.98;
+  }
+
+  /** Muzzle sparks + ejected brass shell casing for tactile firing feedback. */
+  spawnMuzzleSparks(
+    muzzle: THREE.Vector3,
+    forward: THREE.Vector3,
+    right: THREE.Vector3,
+    up: THREE.Vector3,
+    heavy = false,
+  ): void {
+    const sparkCount = heavy ? 5 : 3;
+    for (let i = 0; i < sparkCount; i++) {
+      const dir = this.randomDir(forward, heavy ? 0.55 : 0.42, 0.08);
+      const speed = (heavy ? 6.5 : 4.6) + Math.random() * 3.8;
+      this.spawnParticle(
+        muzzle.x,
+        muzzle.y,
+        muzzle.z,
+        dir.x * speed,
+        dir.y * speed,
+        dir.z * speed,
+        0.07 + Math.random() * 0.07,
+        heavy ? 0.022 : 0.014,
+        new THREE.Color(i % 2 === 0 ? '#fff4c2' : '#ffaa44'),
+        3.5,
+        2.5,
+      );
+    }
+
+    // Eject a spinning brass casing to the right of the chamber.
+    const ejectOrigin = muzzle
+      .clone()
+      .addScaledVector(forward, -0.45)
+      .addScaledVector(right, 0.08)
+      .addScaledVector(up, 0.02);
+    const sideSpeed = (heavy ? 2.5 : 2.0) + Math.random() * 0.8;
+    const upSpeed = (heavy ? 1.8 : 1.35) + Math.random() * 0.55;
+    const fwdSpeed = 0.35 + (Math.random() - 0.5) * 0.45;
+    this.spawnParticle(
+      ejectOrigin.x,
+      ejectOrigin.y,
+      ejectOrigin.z,
+      right.x * sideSpeed + up.x * upSpeed + forward.x * fwdSpeed,
+      right.y * sideSpeed + up.y * upSpeed + forward.y * fwdSpeed,
+      right.z * sideSpeed + up.z * upSpeed + forward.z * fwdSpeed,
+      0.48 + Math.random() * 0.16,
+      heavy ? 0.02 : 0.014,
+      new THREE.Color('#e8be5a'),
+      11.5,
+      0.35,
+    );
   }
 
   spawnMuzzleFlash(position: THREE.Vector3, scale = 0.35): void {
@@ -482,7 +586,18 @@ export class Effects {
         t.mesh.visible = false;
         continue;
       }
-      t.mat.opacity = 0.88 * (t.life / t.maxLife);
+      if (t.moving) {
+        const progress = 1 - t.life / t.maxLife;
+        const head = Math.min(t.totalLen, progress * (t.totalLen + t.streakLen));
+        const tail = Math.max(0, head - t.streakLen);
+        const segLen = Math.max(0.05, head - tail);
+        const mid = (head + tail) * 0.5;
+        t.mesh.position.copy(t.from).addScaledVector(t.dir, mid);
+        t.mesh.scale.set(t.thickness, t.thickness, segLen);
+        t.mat.opacity = 0.96 * Math.min(1, (t.life / t.maxLife) * 2.2);
+      } else {
+        t.mat.opacity = 0.88 * (t.life / t.maxLife);
+      }
     }
 
     for (const f of this.flashes) {

@@ -477,13 +477,13 @@
 }
 
 .app.is-touch .hud-weapon {
-  top: calc(78px + env(safe-area-inset-top, 0px));
-  right: auto;
+  top: calc(62px + env(safe-area-inset-top, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
   bottom: auto;
-  left: calc(10px + env(safe-area-inset-left, 0px));
+  left: auto;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 2px;
   width: auto;
   min-width: 0;
@@ -491,6 +491,7 @@
   border-radius: 0;
   background: none;
   box-shadow: none;
+  text-align: right;
 }
 
 .app.is-touch .hud-weapon .weapon-art,
@@ -499,16 +500,14 @@
 }
 
 .app.is-touch .weapon-readout {
-  display: grid;
-  grid-template-columns: auto auto;
-  align-items: baseline;
-  column-gap: 6px;
-  row-gap: 1px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
   min-width: 0;
 }
 
 .app.is-touch .weapon-readout .hud-label {
-  grid-column: 1 / -1;
   overflow: hidden;
   max-width: 170px;
   color: #effaff;
@@ -519,6 +518,7 @@
 }
 
 .app.is-touch .ammo-line {
+  justify-content: flex-end;
   gap: 3px;
   margin: 0;
 }
@@ -536,8 +536,15 @@
   color: #e4f7ff;
 }
 
+.app.is-touch .ammo-reserve.is-empty {
+  color: #ff8a72;
+}
+
+.app.is-touch .ammo-reserve-unit {
+  font-size: 8px;
+}
+
 .app.is-touch .weapon-status {
-  align-self: end;
   justify-content: flex-end;
   gap: 4px;
   min-height: 0;
@@ -761,12 +768,55 @@
     overflow: hidden;
   }
 
-  .menu-hero {
+  .main-menu--deploy {
+    align-items: stretch;
+  }
+
+  .menu-hero,
+  .deploy-left {
     flex: 0 0 34%;
     min-width: 0;
     max-width: 320px;
     gap: 12px;
     padding-top: 2px;
+  }
+
+  .deploy-left {
+    min-height: 100%;
+    height: 100%;
+  }
+
+  .deploy-map-section {
+    gap: 8px;
+  }
+
+  .deploy-back {
+    padding: 5px 10px;
+    font-size: 9px;
+  }
+
+  .deploy-map-header h2 {
+    font-size: 22px;
+  }
+
+  .map-card {
+    gap: 5px;
+    padding: 10px 12px;
+    border-radius: 13px;
+  }
+
+  .map-card-title {
+    font-size: 20px;
+  }
+
+  .map-card-blurb {
+    font-size: 10px;
+    line-height: 1.3;
+  }
+
+  .map-card-meta {
+    padding-top: 5px;
+    font-size: 8px;
   }
 
   .menu-topline {

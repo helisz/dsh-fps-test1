@@ -23,6 +23,9 @@ describe('game configuration', () => {
       expect(w.headMult).toBeGreaterThanOrEqual(1);
     }
     expect(WEAPONS.sniper.damage).toBeGreaterThanOrEqual(100);
+    expect(WEAPONS.pistol.reserveMags).toBe(4);
+    expect(WEAPONS.smg.reserveMags).toBe(3);
+    expect(WEAPONS.sniper.reserveMags).toBe(2);
   });
 
   it('keeps difficulty changes strictly in the AI domain', () => {
@@ -34,6 +37,10 @@ describe('game configuration', () => {
     }
     expect(DIFFICULTIES.easy.reactionMin).toBeGreaterThan(DIFFICULTIES.hard.reactionMin);
     expect(DIFFICULTIES.easy.aimErrorMult).toBeGreaterThan(DIFFICULTIES.hard.aimErrorMult);
+    expect(DIFFICULTIES.hard.turnRate).toBeGreaterThan(DIFFICULTIES.easy.turnRate);
+    expect(DIFFICULTIES.hard.erraticStrength).toBeGreaterThan(DIFFICULTIES.normal.erraticStrength);
+    expect(DIFFICULTIES.normal.erraticStrength).toBeGreaterThan(DIFFICULTIES.easy.erraticStrength);
+    expect(DIFFICULTIES.hard.strafeSwitchMin).toBeLessThan(DIFFICULTIES.easy.strafeSwitchMin);
   });
 
   it('sanitizes stored preferences and clamps values', () => {

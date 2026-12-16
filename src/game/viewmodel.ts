@@ -49,8 +49,14 @@ interface WeaponView {
 
 interface ReloadMotion {
   pose: { x: number; y: number; z: number; rx: number; ry: number; rz: number };
-  /** How far the magazine travels when it leaves the mag well. */
-  dropOffset: [number, number, number];
+  /** Trajectory vector for flinging the empty magazine out of the well. */
+  tossOffset: [number, number, number];
+  /** Spin (radians) applied as the empty magazine tumbles away. */
+  tossSpin: [number, number, number];
+  /** Starting arc offset for swinging the fresh magazine into the well. */
+  swingStart: [number, number, number];
+  /** Flourish rotation as the fresh magazine swings in. */
+  swingSpin: [number, number, number];
   /** Where the support hand goes to meet the magazine. */
   reachOffset: [number, number, number];
   drop: [number, number];
@@ -60,6 +66,8 @@ interface ReloadMotion {
   rack: [number, number, number];
   rackTravel: number;
   rackRotX: number;
+  /** Upward gun jolt when the fresh magazine slams home. */
+  slapImpulse: number;
 }
 
 const BASE_POSE: Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }> = {
@@ -75,51 +83,63 @@ const ADS_POSE: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [
 };
 
 /**
- * CS2-flavoured reload choreography, expressed as fractions of the reload time:
- * tilt the gun, drop the old magazine, bring in a spare, seat it, rack the
- * slide/charging handle/bolt, then settle back into the firing pose.
+ * Exaggerated cartoon-arcade reload choreography:
+ * tilt/lift the gun, fling the old magazine spinning out of frame, swing a fresh
+ * magazine in on a wide arc and slap it home, rack the slide/bolt, then snap back.
  */
 const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
   pistol: {
-    pose: { x: -0.1, y: 0.085, z: 0.045, rx: 0.04, ry: 0.17, rz: 0.42 },
-    dropOffset: [0, -0.17, 0.02],
-    reachOffset: [0.055, -0.025, 0.085],
-    drop: [0.12, 0.32],
-    insert: [0.38, 0.58],
-    reach: [0.06, 0.16],
-    ret: [0.64, 0.82],
-    rack: [0.64, 0.72, 0.82],
-    rackTravel: 0.058,
+    pose: { x: -0.14, y: 0.11, z: 0.06, rx: 0.14, ry: 0.36, rz: 0.88 },
+    tossOffset: [-0.42, -0.52, -0.18],
+    tossSpin: [-3.2, 2.4, 5.2],
+    swingStart: [-0.36, -0.44, 0.14],
+    swingSpin: [0.9, -0.8, -1.3],
+    reachOffset: [0.075, -0.04, 0.1],
+    drop: [0.1, 0.34],
+    insert: [0.38, 0.6],
+    reach: [0.05, 0.16],
+    ret: [0.65, 0.84],
+    rack: [0.65, 0.74, 0.85],
+    rackTravel: 0.095,
     rackRotX: 0,
+    slapImpulse: 0.048,
   },
   smg: {
-    pose: { x: -0.11, y: 0.105, z: 0.05, rx: 0.03, ry: 0.2, rz: 0.48 },
-    dropOffset: [0, -0.26, 0.03],
-    reachOffset: [0, -0.15, 0.13],
-    drop: [0.14, 0.34],
-    insert: [0.4, 0.6],
-    reach: [0.08, 0.2],
-    ret: [0.64, 0.82],
-    rack: [0.66, 0.74, 0.84],
-    rackTravel: 0.05,
+    pose: { x: -0.15, y: 0.14, z: 0.08, rx: 0.22, ry: 0.34, rz: 0.82 },
+    tossOffset: [-0.38, -0.62, -0.35],
+    tossSpin: [-4.5, 1.8, 3.8],
+    swingStart: [-0.46, -0.48, -0.12],
+    swingSpin: [-1.1, 0.7, -1.5],
+    reachOffset: [-0.02, -0.18, 0.14],
+    drop: [0.12, 0.36],
+    insert: [0.4, 0.62],
+    reach: [0.06, 0.18],
+    ret: [0.66, 0.84],
+    rack: [0.68, 0.76, 0.87],
+    rackTravel: 0.085,
     rackRotX: 0,
+    slapImpulse: 0.058,
   },
   sniper: {
-    pose: { x: -0.1, y: 0.1, z: 0.06, rx: 0.03, ry: 0.16, rz: 0.4 },
-    dropOffset: [0, -0.2, 0.02],
-    reachOffset: [0.02, -0.08, 0.28],
-    drop: [0.1, 0.3],
-    insert: [0.36, 0.56],
+    pose: { x: -0.18, y: 0.16, z: 0.14, rx: 0.78, ry: 0.24, rz: 0.52 },
+    tossOffset: [-0.32, -0.58, -0.22],
+    tossSpin: [-3.8, 2.1, 4.4],
+    swingStart: [-0.34, -0.52, 0.12],
+    swingSpin: [0.8, -0.6, -1.1],
+    reachOffset: [0.03, -0.1, 0.28],
+    drop: [0.12, 0.34],
+    insert: [0.38, 0.6],
     reach: [0.05, 0.16],
-    ret: [0.62, 0.82],
-    rack: [0.62, 0.7, 0.82],
-    rackTravel: 0.075,
-    rackRotX: 0.3,
+    ret: [0.64, 0.84],
+    rack: [0.64, 0.74, 0.86],
+    rackTravel: 0.12,
+    rackRotX: 0.85,
+    slapImpulse: 0.064,
   },
 };
 
-const KICK_STRENGTH: Record<WeaponId, number> = { pistol: 0.62, smg: 0.3, sniper: 1.15 };
-const FLASH_SIZE: Record<WeaponId, number> = { pistol: 0.52, smg: 0.58, sniper: 0.78 };
+const KICK_STRENGTH: Record<WeaponId, number> = { pistol: 0.78, smg: 0.4, sniper: 1.35 };
+const FLASH_SIZE: Record<WeaponId, number> = { pistol: 0.62, smg: 0.68, sniper: 0.96 };
 const VM_SCALE: Record<WeaponId, number> = { pistol: 0.46, smg: 0.45, sniper: 0.4 };
 
 function clamp01(value: number): number {
@@ -269,45 +289,65 @@ export class ViewModel {
     }
   }
 
-  /** CS2-style per-weapon reload: magazine out/in, hand follow-through, slide/bolt rack. */
-  private applyReloadChoreography(id: WeaponId, w: WeaponView, progress: number): void {
+  /** Exaggerated per-weapon reload: fling old mag spinning out, swing fresh mag in, slap home, rack slide/bolt. */
+  private applyReloadChoreography(id: WeaponId, w: WeaponView, progress: number): { slap: number; rack: number } {
     const motion = RELOAD_MOTION[id];
     const p = clamp01(progress);
 
-    const dropT = smooth(p, motion.drop[0], motion.drop[1]);
+    const dropRaw = clamp01((p - motion.drop[0]) / Math.max(0.0001, motion.drop[1] - motion.drop[0]));
+    const dropT = dropRaw * dropRaw; // accelerating toss
     const insertT = smooth(p, motion.insert[0], motion.insert[1]);
     const reachT = smooth(p, motion.reach[0], motion.reach[1]);
     const returnT = smooth(p, motion.ret[0], motion.ret[1]);
     const rack = smooth(p, motion.rack[0], motion.rack[1]) - smooth(p, motion.rack[1], motion.rack[2]);
 
-    const drop = new THREE.Vector3(...motion.dropOffset);
+    const toss = new THREE.Vector3(...motion.tossOffset);
+    const swing = new THREE.Vector3(...motion.swingStart);
     const reach = new THREE.Vector3(...motion.reachOffset);
 
-    // Magazine: the loaded magazine drops out, then the hidden spare travels up.
+    // Magazine: old magazine gets tossed spinning out, then fresh magazine swings in on a wide arc.
     if (w.parts.magazine && w.rest.magazine && w.parts.magazineSpare && w.rest.magazineSpare) {
       const loaded = w.parts.magazine;
       const spare = w.parts.magazineSpare;
       if (p < motion.drop[1] - 0.001) {
         loaded.visible = true;
         spare.visible = false;
-        loaded.position.copy(w.rest.magazine.position).addScaledVector(drop, dropT);
+        loaded.position.copy(w.rest.magazine.position).addScaledVector(toss, dropT);
+        // Little upward pop at the start of the toss so it feels flung, not dropped.
+        loaded.position.y += Math.sin(dropRaw * Math.PI) * 0.085;
+        loaded.rotation.set(
+          w.rest.magazine.rotation.x + motion.tossSpin[0] * dropRaw,
+          w.rest.magazine.rotation.y + motion.tossSpin[1] * dropRaw,
+          w.rest.magazine.rotation.z + motion.tossSpin[2] * dropRaw,
+        );
       } else if (p < motion.insert[0]) {
         loaded.visible = false;
         spare.visible = false;
       } else {
         loaded.visible = false;
         spare.visible = true;
-        spare.position.copy(w.rest.magazineSpare.position).addScaledVector(drop, 1 - insertT);
-        spare.rotation.copy(w.rest.magazineSpare.rotation);
+        const remain = 1 - insertT;
+        // Wide sweeping arc as the hand swings the new magazine up into the well.
+        const arcOut = Math.sin(insertT * Math.PI) * 0.14;
+        spare.position.copy(w.rest.magazineSpare.position).addScaledVector(swing, remain);
+        spare.position.x -= arcOut;
+        spare.rotation.set(
+          w.rest.magazineSpare.rotation.x + motion.swingSpin[0] * remain,
+          w.rest.magazineSpare.rotation.y + motion.swingSpin[1] * remain,
+          w.rest.magazineSpare.rotation.z + motion.swingSpin[2] * remain,
+        );
       }
     }
 
-    // Support hand follows the magazine out and back in, then returns to the handguard.
+    // Support hand follows the toss-and-swing motion dramatically, then returns to the handguard.
     if (w.parts.leftArm && w.rest.leftArm) {
+      const handTrack = p < motion.insert[0]
+        ? toss.clone().multiplyScalar(dropT * 0.45)
+        : swing.clone().multiplyScalar((1 - insertT) * 0.85);
       const offset = reach
         .clone()
         .multiplyScalar(reachT * (1 - returnT))
-        .addScaledVector(drop, Math.max(0, dropT - insertT));
+        .add(handTrack.multiplyScalar(1 - returnT));
       w.parts.leftArm.position.copy(w.rest.leftArm).add(offset);
     }
 
@@ -322,6 +362,11 @@ export class ViewModel {
         rackObject.rotation.x += rack * motion.rackRotX;
       }
     }
+
+    // Crisp upward jolt right as the fresh magazine seats.
+    const slapWindow = clamp01((p - (motion.insert[1] - 0.03)) / 0.1);
+    const slap = slapWindow > 0 && slapWindow < 1 ? Math.sin(slapWindow * Math.PI) * motion.slapImpulse : 0;
+    return { slap, rack };
   }
 
   update(dt: number, state: ViewState): void {
@@ -421,8 +466,8 @@ export class ViewModel {
       if (state.reloading) {
         const p = clamp01(state.reloadProgress);
         const motion = RELOAD_MOTION[id];
-        const inT = smooth(p, 0, 0.12);
-        const outT = smooth(p, 0.82, 1);
+        const inT = smooth(p, 0, 0.14);
+        const outT = smooth(p, 0.84, 1);
         const poseT = inT * (1 - outT);
         x += motion.pose.x * poseT;
         y += motion.pose.y * poseT;
@@ -430,7 +475,17 @@ export class ViewModel {
         rx += motion.pose.rx * poseT;
         ry += motion.pose.ry * poseT;
         rz += motion.pose.rz * poseT;
-        this.applyReloadChoreography(id, w, p);
+        const { slap, rack } = this.applyReloadChoreography(id, w, p);
+        y += slap;
+        rx += slap * 1.4 - rack * 0.08;
+        z += rack * 0.03;
+      } else if (w.kick > 0.004) {
+        // Firing mechanical blowback: pistol slide and SMG charging handle snap back on every shot.
+        if (id === 'pistol' && w.parts.slide && w.rest.slide) {
+          w.parts.slide.position.z = w.rest.slide.position.z + Math.min(0.11, w.kick * 0.095);
+        } else if (id === 'smg' && w.parts.bolt && w.rest.bolt) {
+          w.parts.bolt.position.z = w.rest.bolt.position.z + Math.min(0.08, w.kick * 0.085);
+        }
       }
 
       // Weapon swap lowers the old gun / lifts the new one.
@@ -438,11 +493,11 @@ export class ViewModel {
       rx -= 0.56 * state.switchLower;
 
       // Recoil.
-      z += w.kick * 0.045;
-      y += w.kick * 0.012;
-      rx += w.kick * 0.075;
-      ry += w.kickYaw * 0.035;
-      rz += w.kickYaw * 0.018;
+      z += w.kick * 0.056;
+      y += w.kick * 0.015;
+      rx += w.kick * 0.092;
+      ry += w.kickYaw * 0.04;
+      rz += w.kickYaw * 0.022;
 
       // Mouse-look sway (subtle, keeps the gun feeling attached to the hands).
       const swayScale = (1 - 0.65 * state.sprintAmount) * (1 - 0.65 * ads);

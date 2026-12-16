@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import nipplejs from 'nipplejs';
 import { WEAPON_ORDER } from '../game/config';
 import type { GameSnapshot } from '../game/types';
+import { useFullscreen } from './fullscreen';
 import { FullscreenIcon, JumpIcon, ReloadIcon, TargetIcon, WeaponIcon } from './icons';
 
 interface TouchControlsProps {
@@ -18,12 +19,14 @@ interface HoldButtonProps {
   label: string;
   onDown: () => void;
   onUp: () => void;
+  onDrag?: (dx: number, dy: number) => void;
   children: ReactNode;
 }
 
 /** A button that stays active while a finger is held down (captured per pointer). */
-function HoldButton({ className, label, onDown, onUp, children }: HoldButtonProps) {
+function HoldButton({ className, label, onDown, onUp, onDrag, children }: HoldButtonProps) {
   const pointerId = useRef<number | null>(null);
+  const lastPos = useRef({ x: 0, y: 0 });
   const [pressed, setPressed] = useState(false);
 
   const handleDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -33,8 +36,17 @@ function HoldButton({ className, label, onDown, onUp, children }: HoldButtonProp
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     pointerId.current = event.pointerId;
+    lastPos.current = { x: event.clientX, y: event.clientY };
     setPressed(true);
     onDown();
+  };
+
+  const handleMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (pointerId.current !== event.pointerId || !onDrag) return;
+    const dx = event.clientX - lastPos.current.x;
+    const dy = event.clientY - lastPos.current.y;
+    lastPos.current = { x: event.clientX, y: event.clientY };
+    if (dx !== 0 || dy !== 0) onDrag(dx, dy);
   };
 
   const handleUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -53,6 +65,7 @@ function HoldButton({ className, label, onDown, onUp, children }: HoldButtonProp
       className={`touch-btn ${className}${pressed ? ' is-pressed' : ''}`}
       aria-label={label}
       onPointerDown={handleDown}
+      onPointerMove={handleMove}
       onPointerUp={handleUp}
       onPointerCancel={handleUp}
       onLostPointerCapture={handleUp}
@@ -61,26 +74,6 @@ function HoldButton({ className, label, onDown, onUp, children }: HoldButtonProp
       {children}
     </button>
   );
-}
-
-type FullscreenDocument = Document & {
-  webkitFullscreenElement?: Element | null;
-  webkitExitFullscreen?: () => Promise<void> | void;
-};
-
-type FullscreenElement = HTMLElement & {
-  webkitRequestFullscreen?: () => Promise<void> | void;
-};
-
-function currentFullscreenElement(): Element | null {
-  const doc = document as FullscreenDocument;
-  return document.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
-}
-
-function canUseFullscreen(): boolean {
-  if (typeof document === 'undefined') return false;
-  const root = document.documentElement as FullscreenElement;
-  return typeof root.requestFullscreen === 'function' || typeof root.webkitRequestFullscreen === 'function';
 }
 
 export function TouchControls({
@@ -94,43 +87,12 @@ export function TouchControls({
   const stickRef = useRef<HTMLDivElement | null>(null);
   const lookPointer = useRef<number | null>(null);
   const lookLast = useRef({ x: 0, y: 0 });
-  const [fullscreenSupported] = useState(() => canUseFullscreen());
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const { supported: fullscreenSupported, isFullscreen, toggle: toggleFullscreen } = useFullscreen();
 
   const player = snapshot.player;
   const weaponIndex = WEAPON_ORDER.indexOf(player.weaponId);
   const nextWeapon = WEAPON_ORDER[(weaponIndex + 1) % WEAPON_ORDER.length];
   const isSniper = player.weaponId === 'sniper';
-
-  useEffect(() => {
-    const sync = () => setIsFullscreen(Boolean(currentFullscreenElement()));
-    sync();
-    document.addEventListener('fullscreenchange', sync);
-    document.addEventListener('webkitfullscreenchange', sync as EventListener);
-    return () => {
-      document.removeEventListener('fullscreenchange', sync);
-      document.removeEventListener('webkitfullscreenchange', sync as EventListener);
-    };
-  }, []);
-
-  const toggleFullscreen = async () => {
-    try {
-      if (currentFullscreenElement()) {
-        const doc = document as FullscreenDocument;
-        if (typeof document.exitFullscreen === 'function') await document.exitFullscreen();
-        else await doc.webkitExitFullscreen?.();
-      } else {
-        const root = document.documentElement as FullscreenElement;
-        if (typeof root.requestFullscreen === 'function') {
-          await root.requestFullscreen({ navigationUI: 'hide' });
-        } else {
-          await root.webkitRequestFullscreen?.();
-        }
-      }
-    } catch {
-      // Browsers can reject fullscreen (permissions, embedded frame, iOS); the game stays playable.
-    }
-  };
 
   // nipplejs owns the left stick's DOM and multi-touch tracking.
   useEffect(() => {
@@ -262,6 +224,7 @@ export function TouchControls({
           label={isSniper ? 'Aim down scope' : 'Aim down sights'}
           onDown={() => onVirtualMouse(2, true)}
           onUp={() => onVirtualMouse(2, false)}
+          onDrag={onLook}
         >
           <TargetIcon size={22} />
           <span className="touch-btn-label">{isSniper ? 'SCOPE' : 'AIM'}</span>
@@ -282,6 +245,7 @@ export function TouchControls({
           label="Fire"
           onDown={() => onVirtualMouse(0, true)}
           onUp={() => onVirtualMouse(0, false)}
+          onDrag={onLook}
         >
           <span className="touch-fire-label">FIRE</span>
         </HoldButton>

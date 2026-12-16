@@ -11,7 +11,8 @@ import {
 import type { Difficulty, GameSettings, MatchConfig } from '../game/types';
 import { HowToPlay } from './HowToPlay';
 import { SettingsFields } from './SettingsFields';
-import { BotIcon, FlameIcon, SnowflakeIcon, TargetIcon } from './icons';
+import { useFullscreen } from './fullscreen';
+import { BotIcon, FlameIcon, FullscreenIcon, SnowflakeIcon, TargetIcon } from './icons';
 
 interface MainMenuProps {
   config: MatchConfig;
@@ -22,22 +23,36 @@ interface MainMenuProps {
   touchMode: boolean;
 }
 
-type MenuTab = 'match' | 'settings' | 'howto';
+type MenuTab = 'settings' | 'howto';
+type MenuView = 'home' | 'deploy';
 
 const TABS: Array<{ id: MenuTab; label: string }> = [
-  { id: 'match', label: 'Match setup' },
   { id: 'settings', label: 'Settings' },
   { id: 'howto', label: 'How to play' },
 ];
+
+const MAPS = [
+  {
+    id: 'ice-arena',
+    name: 'Ice Arena',
+    tag: 'Symmetrical · 3 lanes',
+    blurb: 'Central frozen bastion flanked by snow bunkers, crate cover, and crystal sightlines.',
+    size: '60 × 40m',
+  },
+] as const;
 
 const PRESETS = [1, 3, 5, 10];
 const DIFFICULTY_ORDER: Difficulty[] = ['easy', 'normal', 'hard'];
 
 export function MainMenu({ config, settings, onConfigChange, onSettingsChange, onDeploy, touchMode }: MainMenuProps) {
-  const [tab, setTab] = useState<MenuTab>('match');
+  const [view, setView] = useState<MenuView>('home');
+  const [tab, setTab] = useState<MenuTab>('settings');
+  const [selectedMap, setSelectedMap] = useState<string>(MAPS[0].id);
+  const fullscreen = useFullscreen();
   const blueBots = config.blueSize - 1;
   const bots = blueBots + config.redSize;
   const difficulty = DIFFICULTIES[config.difficulty];
+  const activeMap = MAPS.find((m) => m.id === selectedMap) ?? MAPS[0];
 
   const setConfig = (patch: Partial<MatchConfig>) => onConfigChange({ ...config, ...patch });
   const setTeam = (team: 'blue' | 'red', value: number) => {
@@ -47,88 +62,95 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
   };
   const deployLabel = `${config.blueSize}v${config.redSize}`;
 
-  return (
-    <div className="main-menu">
-      <div className="menu-hero">
-        <div className="menu-topline">
-          <span className="eyebrow">
-            <SnowflakeIcon size={16} />
-            Bot-powered team deathmatch
-          </span>
-          <span className="menu-version">Local build 1.1</span>
-        </div>
+  const fullscreenButton = fullscreen.supported ? (
+    <button
+      type="button"
+      className={`menu-fullscreen${fullscreen.isFullscreen ? ' is-on' : ''}`}
+      aria-label={fullscreen.isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+      onClick={() => void fullscreen.toggle()}
+    >
+      <FullscreenIcon size={14} />
+      <span>{fullscreen.isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
+    </button>
+  ) : null;
 
-        <div className="menu-title-block">
-          <div className="title-row">
-            <h1 className="menu-title">{GAME_TITLE}</h1>
-            <SnowflakeIcon className="title-snowflake" size={58} />
+  if (view === 'deploy') {
+    return (
+      <div className="main-menu main-menu--deploy">
+        {fullscreenButton}
+        <div className="deploy-left">
+          <div className="deploy-map-section">
+            <button type="button" className="deploy-back" onClick={() => setView('home')}>
+              <span aria-hidden="true">←</span> Back
+            </button>
+
+            <div className="deploy-map-header">
+              <span className="panel-kicker">Select battlefield</span>
+              <h2>Map selection</h2>
+            </div>
+
+            <div className="map-list" role="radiogroup" aria-label="Map selection">
+              {MAPS.map((map) => {
+                const isSelected = map.id === activeMap.id;
+                return (
+                  <button
+                    key={map.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    className={`map-card${isSelected ? ' is-selected' : ''}`}
+                    onClick={() => setSelectedMap(map.id)}
+                  >
+                    <div className="map-card-top">
+                      <span className="map-card-badge">
+                        <SnowflakeIcon size={14} />
+                        {map.tag}
+                      </span>
+                      <span className="map-card-state">{isSelected ? 'Selected' : 'Select'}</span>
+                    </div>
+                    <strong className="map-card-title">{map.name}</strong>
+                    <p className="map-card-blurb">{map.blurb}</p>
+                    <div className="map-card-meta">
+                      <span>
+                        <TargetIcon size={13} /> {map.size}
+                      </span>
+                      <span>Team Deathmatch</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="menu-subtitle">{GAME_SUBTITLE}</div>
-          <p className="menu-tagline">Fast guns. Cold blood. One frozen arena.</p>
-          <div className="feature-chips">
-            <span>
-              <FlameIcon size={14} /> Three weapons
-            </span>
-            <span>
-              <TargetIcon size={14} /> One frozen arena
-            </span>
-            <span>
-              <BotIcon size={14} /> Bots with opinions
-            </span>
-          </div>
-        </div>
 
-        <div className="deploy-block">
-          <button type="button" className="deploy-button" onClick={onDeploy}>
-            <span className="deploy-glow" aria-hidden="true" />
-            <span className="deploy-label">DEPLOY</span>
-            <span className="deploy-sub">
-              {deployLabel} · {bots} {bots === 1 ? 'BOT' : 'BOTS'} · {difficulty.label.toUpperCase()}
-            </span>
-          </button>
-          <p className="deploy-hint">
-            {touchMode ? (
-              <>
-                Left stick moves · drag the right side to look · full-tilt stick sprints. Tap DEPLOY to start.
-              </>
-            ) : (
-              <>
-                Your mouse is captured on deploy. Press <kbd>ESC</kbd> to pause.
-              </>
-            )}
-          </p>
-        </div>
-
-        <div className="menu-footnote">
-          <span>
-            <span className="dot dot--blue" /> Blue squad: you + {blueBots} {blueBots === 1 ? 'bot' : 'bots'}
-          </span>
-          <span>
-            <span className="dot dot--red" /> Red squad: {config.redSize} {config.redSize === 1 ? 'bot' : 'bots'}
-          </span>
-        </div>
-      </div>
-
-      <div className="menu-panel-wrap">
-        <section className="menu-panel" aria-label="Game setup">
-          <div className="panel-tabs" role="tablist" aria-label="Setup sections">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                className={`panel-tab${tab === t.id ? ' is-active' : ''}`}
-                onClick={() => setTab(t.id)}
-              >
-                {t.label}
+          <div className="deploy-bottom-cta">
+            <div className="deploy-block">
+              <button type="button" className="deploy-button" onClick={onDeploy}>
+                <span className="deploy-glow" aria-hidden="true" />
+                <span className="deploy-label">DEPLOY</span>
+                <span className="deploy-sub">
+                  {activeMap.name.toUpperCase()} · {deployLabel} · {bots} {bots === 1 ? 'BOT' : 'BOTS'} ·{' '}
+                  {difficulty.label.toUpperCase()}
+                </span>
               </button>
-            ))}
+              <p className="deploy-hint">
+                {touchMode ? (
+                  <>
+                    Left stick moves · drag right side or hold FIRE/AIM to look. Tap DEPLOY to start.
+                  </>
+                ) : (
+                  <>
+                    Your mouse is captured on deploy. Press <kbd>ESC</kbd> to pause.
+                  </>
+                )}
+              </p>
+            </div>
           </div>
+        </div>
 
-          <div className="panel-body">
-            {tab === 'match' && (
-              <div className="match-tab" role="tabpanel">
+        <div className="menu-panel-wrap">
+          <section className="menu-panel" aria-label="Match setup">
+            <div className="panel-body">
+              <div className="match-tab">
                 <div className="panel-heading">
                   <div>
                     <span className="panel-kicker">Before you drop in</span>
@@ -275,13 +297,100 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
                     <SnowflakeIcon size={18} />
                   </span>
                   <span>
-                    <strong>{config.blueSize} vs {config.redSize}</strong> · {bots} {bots === 1 ? 'bot' : 'bots'} on the ice · first
-                    to {config.scoreLimit} or {config.timeLimit / 60} minutes. Changes apply when you next deploy.
+                    <strong>{config.blueSize} vs {config.redSize}</strong> on <strong>{activeMap.name}</strong> ·{' '}
+                    {bots} {bots === 1 ? 'bot' : 'bots'} on the ice · first to {config.scoreLimit} or{' '}
+                    {config.timeLimit / 60} minutes.
                   </span>
                 </div>
               </div>
-            )}
+            </div>
+          </section>
+        </div>
+      </div>
+    );
+  }
 
+  return (
+    <div className="main-menu">
+      {fullscreenButton}
+      <div className="menu-hero">
+        <div className="menu-topline">
+          <span className="eyebrow">
+            <SnowflakeIcon size={16} />
+            Bot-powered team deathmatch
+          </span>
+          <span className="menu-version">Local build 1.1</span>
+        </div>
+
+        <div className="menu-title-block">
+          <div className="title-row">
+            <h1 className="menu-title">{GAME_TITLE}</h1>
+            <SnowflakeIcon className="title-snowflake" size={58} />
+          </div>
+          <div className="menu-subtitle">{GAME_SUBTITLE}</div>
+          <p className="menu-tagline">Fast guns. Cold blood. One frozen arena.</p>
+          <div className="feature-chips">
+            <span>
+              <FlameIcon size={14} /> Three weapons
+            </span>
+            <span>
+              <TargetIcon size={14} /> One frozen arena
+            </span>
+            <span>
+              <BotIcon size={14} /> Bots with opinions
+            </span>
+          </div>
+        </div>
+
+        <div className="deploy-block">
+          <button type="button" className="deploy-button" onClick={() => setView('deploy')}>
+            <span className="deploy-glow" aria-hidden="true" />
+            <span className="deploy-label">DEPLOY</span>
+            <span className="deploy-sub">
+              {deployLabel} · {bots} {bots === 1 ? 'BOT' : 'BOTS'} · {difficulty.label.toUpperCase()}
+            </span>
+          </button>
+          <p className="deploy-hint">
+            {touchMode ? (
+              <>
+                Tap DEPLOY to pick a map and configure your match.
+              </>
+            ) : (
+              <>
+                Click DEPLOY to pick a map and configure your match.
+              </>
+            )}
+          </p>
+        </div>
+
+        <div className="menu-footnote">
+          <span>
+            <span className="dot dot--blue" /> Blue squad: you + {blueBots} {blueBots === 1 ? 'bot' : 'bots'}
+          </span>
+          <span>
+            <span className="dot dot--red" /> Red squad: {config.redSize} {config.redSize === 1 ? 'bot' : 'bots'}
+          </span>
+        </div>
+      </div>
+
+      <div className="menu-panel-wrap">
+        <section className="menu-panel" aria-label="Game options">
+          <div className="panel-tabs" role="tablist" aria-label="Menu sections">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                className={`panel-tab${tab === t.id ? ' is-active' : ''}`}
+                onClick={() => setTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="panel-body">
             {tab === 'settings' && (
               <div className="settings-tab" role="tabpanel">
                 <div className="panel-heading">

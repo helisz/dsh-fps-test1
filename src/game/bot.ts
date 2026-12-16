@@ -5,6 +5,7 @@ import {
   BOT_LANE_X,
   BOT_RADIUS,
   BOT_WALK_SPEED,
+  DIFFICULTIES,
   RESPAWN_TIME,
   WEAPONS,
 } from './config';
@@ -28,8 +29,6 @@ interface AdvanceGoal {
   z: number;
 }
 
-const BOT_THINK_MIN = 0.15;
-const BOT_THINK_MAX = 0.23;
 const LAST_SEEN_MEMORY = 2.7;
 
 export class Bot implements Combatant {
@@ -78,7 +77,10 @@ export class Bot implements Combatant {
   private holdUntil = 0;
   private nextPathRefreshAt = 0;
   private strafeDir = 1;
+  private strafeDepthDir = 0;
   private strafeUntil = 0;
+  private strafePauseUntil = 0;
+  private zigzagPhase: number;
   private speedRatio = 0;
   private stepDistance = 0;
   private stuckTime = 0;
@@ -107,6 +109,7 @@ export class Bot implements Combatant {
     this.y = game.world.groundHeight(spawn.x, spawn.z);
     this.yaw = yaw;
     this.scanSeed = Math.random() * 10;
+    this.zigzagPhase = Math.random() * Math.PI * 2;
     this.rig = createBotRig(team, weaponId);
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;
@@ -114,8 +117,9 @@ export class Bot implements Combatant {
     this.nextThinkAt = game.time + 0.05 + Math.random() * 0.12;
   }
 
+  /** Enemy (red) bots scale with the selected match difficulty; friendly (blue) bots stay balanced at Normal. */
   get difficultyDef(): DifficultyDef {
-    return this.game.difficultyDef;
+    return this.team === 'red' ? this.game.difficultyDef : DIFFICULTIES.normal;
   }
 
   get isSniper(): boolean {
@@ -381,13 +385,30 @@ export class Bot implements Combatant {
         this.mode = 'hold';
         this.path = null;
         this.advanceGoal = null;
+        const diff = this.difficultyDef;
+        if (diff.erraticStrength > 0.5 && now >= this.strafeUntil) {
+          this.strafeDir = Math.random() > 0.5 ? 1 : -1;
+          this.strafeUntil = now + diff.strafeSwitchMin + Math.random() * (diff.strafeSwitchMax - diff.strafeSwitchMin);
+        }
       } else {
         this.mode = 'strafe';
         this.path = null;
         this.advanceGoal = null;
+        const diff = this.difficultyDef;
         if (now >= this.strafeUntil) {
-          this.strafeDir = Math.random() > 0.5 ? 1 : -1;
-          this.strafeUntil = now + 0.55 + Math.random() * 0.9;
+          // On higher difficulties, flip direction aggressively and mix in diagonal forward/back weaving + stutter-steps.
+          const flipChance = 0.5 + diff.erraticStrength * 0.38;
+          this.strafeDir = Math.random() < flipChance ? -this.strafeDir : this.strafeDir;
+          if (diff.erraticStrength > 0.15) {
+            const roll = Math.random();
+            this.strafeDepthDir = roll < 0.35 * diff.erraticStrength ? 1 : roll < 0.7 * diff.erraticStrength ? -1 : 0;
+            if (Math.random() < 0.28 * diff.erraticStrength) {
+              this.strafePauseUntil = now + 0.08 + Math.random() * 0.12;
+            }
+          } else {
+            this.strafeDepthDir = 0;
+          }
+          this.strafeUntil = now + diff.strafeSwitchMin + Math.random() * (diff.strafeSwitchMax - diff.strafeSwitchMin);
         }
       }
       return;
@@ -604,12 +625,13 @@ export class Bot implements Combatant {
       this.reloading = false;
     }
 
+    const diff = this.difficultyDef;
     if (now >= this.nextThinkAt) {
       this.think(now);
-      this.nextThinkAt = now + BOT_THINK_MIN + Math.random() * (BOT_THINK_MAX - BOT_THINK_MIN);
+      this.nextThinkAt = now + diff.thinkMin + Math.random() * (diff.thinkMax - diff.thinkMin);
     }
 
-    let speed = BOT_WALK_SPEED * this.difficultyDef.moveSpeedMult;
+    let speed = BOT_WALK_SPEED * diff.moveSpeedMult;
     if (this.reloading) speed *= 0.9;
     if (this.isSniper) speed *= 0.9;
     let desiredYaw: number | null = null;
@@ -617,7 +639,7 @@ export class Bot implements Combatant {
     const target = this.targetActor;
 
     if (this.mode === 'strafe' && this.targetVisible && target) {
-      // Strafe perpendicular to the target and keep the gun pointed at it.
+      // Strafe perpendicular to the target (with erratic diagonal/stutter-step dodging on higher difficulty).
       const dx = target.x - this.x;
       const dz = target.z - this.z;
       const len = Math.hypot(dx, dz) || 1;
@@ -625,19 +647,54 @@ export class Bot implements Combatant {
       const uz = dz / len;
       const px = -uz * this.strafeDir;
       const pz = ux * this.strafeDir;
-      const strafeSpeed = speed * (this.weaponId === 'smg' ? 0.58 : 0.44);
-      const res = this.moveToward(this.x + px * 2.5, this.z + pz * 2.5, strafeSpeed, dt);
+
+      if (now < this.strafePauseUntil) {
+        // Sudden micro-stop (counter-strafe) to throw off player tracking before snapping another burst.
+        moved = 0;
+        desiredYaw = this.yawToFace(target.x, target.z);
+      } else {
+        const depthWeight = diff.erraticStrength > 0.15 ? this.strafeDepthDir * (0.45 * diff.erraticStrength) : 0;
+        const jitter = diff.erraticStrength > 0.2 ? 0.85 + 0.3 * Math.sin(now * 9.5 + this.zigzagPhase) : 1;
+        let mx = px + ux * depthWeight;
+        let mz = pz + uz * depthWeight;
+        const mLen = Math.hypot(mx, mz) || 1;
+        mx /= mLen;
+        mz /= mLen;
+        const baseStrafe = this.weaponId === 'smg' ? 0.62 : 0.48;
+        const strafeSpeed = speed * baseStrafe * diff.strafeSpeedMult * jitter;
+        const res = this.moveToward(this.x + mx * 2.5, this.z + mz * 2.5, strafeSpeed, dt);
+        moved = res.moved;
+        desiredYaw = this.yawToFace(target.x, target.z);
+        if (res.moved < 0.002) {
+          this.strafeDir *= -1;
+          this.strafeDepthDir *= -1;
+          this.strafeUntil = now + Math.max(0.18, diff.strafeSwitchMin);
+        }
+      }
+    } else if (this.mode === 'hold' && this.targetVisible && target && diff.erraticStrength > 0.5 && now < this.nextShotAt - 0.16) {
+      // Hard snipers peek-strafe between shots, then stop cleanly right before pulling the trigger.
+      const dx = target.x - this.x;
+      const dz = target.z - this.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const px = -(dz / len) * this.strafeDir;
+      const pz = (dx / len) * this.strafeDir;
+      const res = this.moveToward(this.x + px * 2.0, this.z + pz * 2.0, speed * 0.55 * diff.strafeSpeedMult, dt);
       moved = res.moved;
       desiredYaw = this.yawToFace(target.x, target.z);
-      if (res.moved < 0.002) {
-        this.strafeDir *= -1;
-        this.strafeUntil = now + 0.4;
-      }
+      if (res.moved < 0.002) this.strafeDir *= -1;
     } else if (this.mode === 'hold' || this.mode === 'strafe') {
       desiredYaw = target ? this.yawToFace(target.x, target.z) : this.team === 'blue' ? 0 : Math.PI;
     } else if (this.path && this.path.length > 0 && !this.arrivedAtGoal) {
       const res = this.followPath(now, dt, speed);
       moved = res.moved;
+      // On higher difficulties, weave laterally (zigzag) while chasing or advancing so bots are harder to line up.
+      if (diff.erraticStrength > 0.3 && (this.mode === 'chase' || this.mode === 'advance') && moved > 0.001) {
+        const wave = Math.sin(now * (4.2 + diff.erraticStrength * 3.4) + this.zigzagPhase);
+        const sideX = Math.cos(this.yaw) * wave;
+        const sideZ = -Math.sin(this.yaw) * wave;
+        const weave = this.moveToward(this.x + sideX * 1.2, this.z + sideZ * 1.2, speed * 0.34 * diff.erraticStrength, dt);
+        moved += weave.moved;
+      }
       this.speedRatio = moved / Math.max(dt, 1e-4) / BOT_WALK_SPEED;
       if (this.path && this.pathIndex < this.path.length) {
         const nxt = this.path[this.pathIndex];
@@ -677,7 +734,7 @@ export class Bot implements Combatant {
       desiredYaw = this.yawToFace(target.x, target.z);
     }
     if (desiredYaw !== null) {
-      this.faceYaw(desiredYaw, dt, this.isSniper ? 7.5 : 10.5);
+      this.faceYaw(desiredYaw, dt, this.isSniper ? diff.turnRate * 0.8 : diff.turnRate);
     }
 
     this.updateFiring(now);
@@ -686,9 +743,7 @@ export class Bot implements Combatant {
       this.burstRemaining = 0;
     }
 
-    if (!(this.mode === 'strafe' && this.targetVisible && target)) {
-      this.speedRatio = moved > 0 ? Math.min(1, moved / Math.max(dt, 1e-4) / BOT_WALK_SPEED) : 0;
-    }
+    this.speedRatio = moved > 0 ? Math.min(1, moved / Math.max(dt, 1e-4) / BOT_WALK_SPEED) : 0;
 
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;

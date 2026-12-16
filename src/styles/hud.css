@@ -643,6 +643,19 @@
     0 5px 12px rgba(0, 0, 0, 0.58);
 }
 
+.ammo-reserve.is-empty {
+  color: #ff8a72;
+}
+
+.ammo-reserve-unit {
+  font-family: var(--body);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+  vertical-align: middle;
+}
+
 .weapon-status {
   display: flex;
   align-items: center;
@@ -664,6 +677,10 @@
 
 .status-text--soft {
   color: #e7f6ff;
+}
+
+.status-text--warn {
+  color: #ff8a72;
 }
 
 .reload-bar {
@@ -780,8 +797,19 @@
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
 }
 
+.slot-mags {
+  color: #9ec9e6;
+  font-size: 9px;
+  font-weight: 800;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
 .weapon-slot.is-active .slot-mag {
   color: #fff;
+}
+
+.weapon-slot.is-active .slot-mags {
+  color: #ffe3b3;
 }
 
 /* --- Hint strip ---------------------------------------------------------- */

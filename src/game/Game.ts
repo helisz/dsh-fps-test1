@@ -162,11 +162,17 @@ export class Game {
   private velZ = 0;
   private onGround = true;
   private scoped = false;
+  private wasScoped = false;
   private activeWeapon: WeaponId = DEFAULT_PRIMARY_WEAPON;
   private mags: Record<WeaponId, number> = {
     pistol: WEAPONS.pistol.magSize,
     smg: WEAPONS.smg.magSize,
     sniper: WEAPONS.sniper.magSize,
+  };
+  private reserveMags: Record<WeaponId, number> = {
+    pistol: WEAPONS.pistol.reserveMags,
+    smg: WEAPONS.smg.reserveMags,
+    sniper: WEAPONS.sniper.reserveMags,
   };
   private reloading = false;
   private reloadStart = 0;
@@ -628,6 +634,11 @@ export class Game {
       smg: WEAPONS.smg.magSize,
       sniper: WEAPONS.sniper.magSize,
     };
+    this.reserveMags = {
+      pistol: WEAPONS.pistol.reserveMags,
+      smg: WEAPONS.smg.reserveMags,
+      sniper: WEAPONS.sniper.reserveMags,
+    };
     this.reloading = false;
     this.reloadStart = 0;
     this.reloadEnd = 0;
@@ -636,6 +647,7 @@ export class Game {
     this.nextPlayerFireAt = 0;
     this.bloom = 0;
     this.scoped = false;
+    this.wasScoped = false;
     this.viewModel.setActive(DEFAULT_PRIMARY_WEAPON);
     this.player.weaponId = DEFAULT_PRIMARY_WEAPON;
   }
@@ -918,6 +930,7 @@ export class Game {
 
   private updatePlayerMovement(dt: number): void {
     const look = this.input.consumeLook();
+    this.wasScoped = this.scoped;
 
     this.updateWeaponState(dt);
 
@@ -1090,7 +1103,10 @@ export class Game {
     }
 
     if (this.reloading && now >= this.reloadEnd) {
-      this.mags[this.activeWeapon] = WEAPON_ORDER.includes(this.activeWeapon) ? WEAPONS[this.activeWeapon].magSize : this.mags[this.activeWeapon];
+      if (this.reserveMags[this.activeWeapon] > 0) {
+        this.reserveMags[this.activeWeapon] -= 1;
+        this.mags[this.activeWeapon] = WEAPONS[this.activeWeapon].magSize;
+      }
       this.reloading = false;
     }
 
@@ -1111,6 +1127,7 @@ export class Game {
     if (this.reloading || this.weaponSwitch || !this.player.alive) return;
     const def = WEAPONS[this.activeWeapon];
     if (this.mags[this.activeWeapon] >= def.magSize) return;
+    if (this.reserveMags[this.activeWeapon] <= 0) return;
     this.reloading = true;
     this.reloadStart = this.time;
     this.reloadEnd = this.time + def.reloadTime;
@@ -1120,7 +1137,26 @@ export class Game {
 
   private updatePlayerCombat(): void {
     const def = WEAPONS[this.activeWeapon];
-    const wantsFire = def.mode === 'auto' ? this.input.isMouseDown(0) : this.input.wasMousePressed(0);
+    let wantsFire = false;
+    let forceScopedAccuracy = false;
+
+    if (this.touchMode) {
+      if (this.activeWeapon === 'sniper') {
+        if (this.wasScoped && this.input.wasMouseReleased(2)) {
+          wantsFire = true;
+          forceScopedAccuracy = true;
+        } else if (!this.scoped && this.input.wasMousePressed(0)) {
+          wantsFire = true;
+        }
+      } else if (this.scoped) {
+        wantsFire = true;
+      } else {
+        wantsFire = def.mode === 'auto' ? this.input.isMouseDown(0) : this.input.wasMousePressed(0);
+      }
+    } else {
+      wantsFire = def.mode === 'auto' ? this.input.isMouseDown(0) : this.input.wasMousePressed(0);
+    }
+
     if (!wantsFire) return;
     if (this.weaponSwitch || this.reloading) return;
     if (this.time < this.nextPlayerFireAt) return;
@@ -1128,12 +1164,13 @@ export class Game {
       this.handleEmptyMagazine();
       return;
     }
-    this.firePlayerWeapon();
+    this.firePlayerWeapon(forceScopedAccuracy);
   }
 
   /**
    * When a magazine runs dry, cycle to the next weapon that still has rounds.
-   * If every magazine is empty, the current weapon starts reloading instead.
+   * If every magazine is empty, reload the current weapon if it has reserve mags,
+   * or switch to another weapon that still has reserve mags.
    */
   private handleEmptyMagazine(): void {
     if (!this.player.alive || this.phase !== 'playing') return;
@@ -1146,14 +1183,25 @@ export class Game {
         return;
       }
     }
-    this.startReload();
+    if (this.reserveMags[this.activeWeapon] > 0) {
+      this.startReload();
+      return;
+    }
+    for (let offset = 1; offset < WEAPON_ORDER.length; offset++) {
+      const id = WEAPON_ORDER[(currentIndex + offset) % WEAPON_ORDER.length];
+      if (this.reserveMags[id] > 0) {
+        this.startWeaponSwitch(id);
+        return;
+      }
+    }
   }
 
-  private currentSpreadRadians(): number {
+  private currentSpreadRadians(forceScoped = false): number {
     const def = WEAPONS[this.activeWeapon];
-    if (this.scoped) {
+    if (this.scoped || forceScoped) {
+      if (!this.onGround) return def.scopedMovingSpread * 2.2 + this.bloom;
       const speed = Math.hypot(this.velX, this.velZ);
-      return (speed > 0.6 ? def.scopedMovingSpread : def.scopedSpread) + this.bloom;
+      return (speed > 0.35 ? def.scopedMovingSpread : def.scopedSpread) + this.bloom;
     }
     let base: number;
     if (!this.onGround) base = def.spreadJumping;
@@ -1171,13 +1219,13 @@ export class Game {
     return Math.max(def.crosshairMinPx, Math.min(80, px));
   }
 
-  private firePlayerWeapon(): void {
+  private firePlayerWeapon(forceScoped = false): void {
     const def = WEAPONS[this.activeWeapon];
     const now = this.time;
     const origin = this.camera.position.clone();
     const baseDir = new THREE.Vector3();
     this.camera.getWorldDirection(baseDir);
-    const spread = this.currentSpreadRadians();
+    const spread = this.currentSpreadRadians(forceScoped);
     const dir = spreadDirection(baseDir, spread);
 
     this.mags[this.activeWeapon] -= 1;
@@ -1185,21 +1233,21 @@ export class Game {
     this.nextPlayerFireAt = now + def.fireInterval;
     this.bloom = Math.min(def.maxBloom, this.bloom + def.bloomPerShot);
 
-    const scopedRecoil = this.scoped ? 0.82 : 1;
+    const scopedRecoil = this.scoped || forceScoped ? 0.82 : 1;
     this.recoilPitch += def.recoilPitch * scopedRecoil;
     this.recoilYaw += (Math.random() * 2 - 1) * def.recoilYaw;
     if (this.activeWeapon === 'sniper') {
       // A bolt-action sniper gives a bigger visual shove.
-      this.recoilPitch += 0.012;
+      this.recoilPitch += 0.016;
     }
 
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
     const muzzle = origin
       .clone()
-      .addScaledVector(baseDir, 1.1)
-      .addScaledVector(right, 0.17)
-      .addScaledVector(up, -0.13);
+      .addScaledVector(baseDir, 1.05)
+      .addScaledVector(right, this.scoped ? 0.04 : 0.16)
+      .addScaledVector(up, this.scoped ? -0.05 : -0.12);
 
     const result = this.resolveBallistic(
       this.player,
@@ -1211,13 +1259,19 @@ export class Game {
       this.activeWeapon,
     );
 
-    this.effects.spawnTracer(
+    const isSniper = this.activeWeapon === 'sniper';
+    this.effects.spawnBulletStreak(
       muzzle,
       result.endPoint,
-      this.activeWeapon === 'sniper' ? '#fff0c2' : '#ffe2a1',
-      this.activeWeapon === 'sniper' ? 0.016 : 0.011,
-      this.activeWeapon === 'sniper' ? 0.11 : 0.07,
+      isSniper ? '#ffffff' : '#fff0b3',
+      isSniper ? 0.024 : 0.016,
+      isSniper ? 230 : 175,
+      isSniper ? 9.5 : 4.6,
     );
+    if (isSniper) {
+      this.effects.spawnTracer(muzzle, result.endPoint, '#d8f4ff', 0.012, 0.22);
+    }
+    this.effects.spawnMuzzleSparks(muzzle, dir, right, up, isSniper);
     this.viewModel.fire(this.activeWeapon, 1);
     this.audio.shot(this.activeWeapon);
     if (this.mags[this.activeWeapon] <= 0) {
@@ -1280,7 +1334,7 @@ export class Game {
       bot.weaponId === 'sniper'
         ? clamp(targetDistance / 40, 0.45, 0.95)
         : clamp(targetDistance / bot.def.botRangeMax, 0.62, 1.9);
-    const spread = bot.def.botAimErrorDeg * DEG2RAD * this.difficultyDef.aimErrorMult * distanceError;
+    const spread = bot.def.botAimErrorDeg * DEG2RAD * bot.difficultyDef.aimErrorMult * distanceError;
     const dir = spreadDirection(baseDir, Math.max(0.002, spread));
     const muzzle = bot.getMuzzlePosition();
     const result = this.resolveBallistic(bot, eye, dir, bot.def.range, bot.def.damage, bot.def.headMult, bot.weaponId);
@@ -1591,13 +1645,14 @@ export class Game {
         weaponId: this.activeWeapon,
         ammo: this.mags[this.activeWeapon],
         magSize: def.magSize,
+        reserveMags: this.reserveMags[this.activeWeapon],
         reloading: this.reloading,
         reloadProgress,
         scoped: this.scoped,
         spreadPx: this.spreadPx(),
         switching: this.weaponSwitch !== null,
       },
-      weapons: buildWeaponSlots(this.mags, this.activeWeapon),
+      weapons: buildWeaponSlots(this.mags, this.reserveMags, this.activeWeapon),
       feed: this.feed.slice(),
       scoreRows: this.buildScoreRows(),
       result: this.matchResult,
