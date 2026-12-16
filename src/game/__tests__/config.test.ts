@@ -50,6 +50,9 @@ describe('game configuration', () => {
     expect(s.volume).toBe(1);
     expect(s.gore).toBe(false);
     expect(s.graphics).toBe('auto');
+    expect(s.autoFire).toBe(false);
+    expect(sanitizeSettings({ autoFire: true }).autoFire).toBe(true);
+    expect(sanitizeSettings({ autoFire: 'yes' as never }).autoFire).toBe(false);
 
     const c = sanitizeConfig({ blueSize: 99, redSize: -5, difficulty: 'nope' as never, scoreLimit: 9999, timeLimit: 1 });
     expect(c.blueSize).toBe(10);
@@ -61,6 +64,7 @@ describe('game configuration', () => {
     const p = sanitizePreferences(null);
     expect(p.config.blueSize).toBeGreaterThanOrEqual(1);
     expect(p.settings.fov).toBeGreaterThanOrEqual(60);
+    expect(p.settings.autoFire).toBe(false);
   });
 
   it('starts on the SMG primary and makes ADS tighter than hip fire', () => {

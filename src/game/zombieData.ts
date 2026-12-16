@@ -1,4 +1,5 @@
-import type { Difficulty } from './types';
+import { WEAPONS } from './config';
+import type { Difficulty, WeaponId } from './types';
 
 export type ZombieKind = 'walker' | 'runner' | 'spitter' | 'brute';
 
@@ -31,7 +32,7 @@ export const ZOMBIE_KINDS: Record<ZombieKind, ZombieKindDef> = {
     kind: 'walker',
     name: 'Walker',
     hp: 90,
-    speed: 2.4,
+    speed: 1.92,
     damage: 10,
     attackRange: 1.08,
     attackInterval: 1.1,
@@ -49,7 +50,7 @@ export const ZOMBIE_KINDS: Record<ZombieKind, ZombieKindDef> = {
     kind: 'runner',
     name: 'Runner',
     hp: 55,
-    speed: 4.2,
+    speed: 3.36,
     damage: 8,
     attackRange: 1.0,
     attackInterval: 0.8,
@@ -67,7 +68,7 @@ export const ZOMBIE_KINDS: Record<ZombieKind, ZombieKindDef> = {
     kind: 'spitter',
     name: 'Spitter',
     hp: 110,
-    speed: 2.0,
+    speed: 1.6,
     damage: 12,
     attackRange: 14,
     attackInterval: 3.2,
@@ -86,7 +87,7 @@ export const ZOMBIE_KINDS: Record<ZombieKind, ZombieKindDef> = {
     kind: 'brute',
     name: 'Butcher',
     hp: 900,
-    speed: 2.0,
+    speed: 1.6,
     damage: 28,
     attackRange: 2.05,
     attackInterval: 2.4,
@@ -116,6 +117,8 @@ export const ZOMBIE_DIFFICULTY: Record<Difficulty, ZombieDifficultyMods> = {
   normal: { countMult: 1, hpMult: 1, damageMult: 1, speedMult: 1, activeCap: 20 },
   hard: { countMult: 1.15, hpMult: 1.2, damageMult: 1.25, speedMult: 1.08, activeCap: 24 },
 };
+
+export const ZOMBIE_WAVE_COUNT_SCALE = 0.8;
 
 export interface ZombieWaveComposition {
   walkers: number;
@@ -149,10 +152,10 @@ export function getZombieWave(wave: number): ZombieWaveComposition {
   };
 }
 
-/** Wave composition after applying difficulty (boss count is never reduced). */
+/** Wave composition after applying difficulty and the 20% wave-count reduction (boss count is never reduced). */
 export function getZombieWaveForDifficulty(wave: number, difficulty: Difficulty): ZombieWaveComposition {
   const base = getZombieWave(wave);
-  const mult = ZOMBIE_DIFFICULTY[difficulty].countMult;
+  const mult = ZOMBIE_DIFFICULTY[difficulty].countMult * ZOMBIE_WAVE_COUNT_SCALE;
   return {
     walkers: Math.max(1, Math.round(base.walkers * mult)),
     runners: Math.round(base.runners * mult),
@@ -170,6 +173,11 @@ export function waveClearBonus(wave: number): number {
   return 50 + 25 * wave;
 }
 
+/** Zombie Survival doubles reserve magazine capacity for every weapon (TDM stays unchanged). */
+export function getZombieReserveMags(id: WeaponId): number {
+  return WEAPONS[id].reserveMags * 2;
+}
+
 export const ZOMBIE_SHOP = {
   weaponPrices: {
     smg: 800,
@@ -177,14 +185,14 @@ export const ZOMBIE_SHOP = {
     lmg: 1800,
   } as const,
   ammoPrices: {
-    pistol: 100,
-    smg: 180,
-    shotgun: 250,
-    lmg: 400,
+    pistol: 50,
+    smg: 90,
+    shotgun: 125,
+    lmg: 200,
   } as const,
   health: {
-    price: 300,
-    amount: 50,
+    price: 100,
+    amount: 100,
   },
 } as const;
 

@@ -15,6 +15,7 @@ export interface GameSettings {
   volume: number;
   gore: boolean;
   graphics: GraphicsQuality;
+  autoFire: boolean;
 }
 
 export interface MatchConfig {

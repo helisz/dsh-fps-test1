@@ -875,6 +875,20 @@
     font-size: 22px;
   }
 
+  .mode-tabs {
+    padding: 3px;
+    gap: 4px;
+    border-radius: 10px;
+  }
+
+  .mode-tab {
+    padding: 6px 6px;
+    gap: 4px;
+    border-radius: 8px;
+    font-size: 8px;
+    letter-spacing: 0.04em;
+  }
+
   .map-card {
     gap: 5px;
     padding: 10px 12px;

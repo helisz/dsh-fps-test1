@@ -837,6 +837,22 @@ export class ZombieMode {
     };
   }
 
+  /** Returns true when a ray from the crosshair hits a living zombie (including Boss) with no wall/furniture in front. */
+  hasEnemyOnRay(origin: THREE.Vector3, dir: THREE.Vector3, maxDistance: number): boolean {
+    if (this.stage !== 'combat') return false;
+    let nearestDist = Infinity;
+    for (const a of this.actors) {
+      if (!a.alive) continue;
+      const hit = rayCharacter(origin, dir, this.buildBox(a), maxDistance);
+      if (hit && hit.distance < nearestDist) {
+        nearestDist = hit.distance;
+      }
+    }
+    if (!Number.isFinite(nearestDist)) return false;
+    const worldHit = this.host.world.raycast(origin, dir, maxDistance);
+    return worldHit === null || nearestDist < worldHit.distance - 0.01;
+  }
+
   resolvePlayerShot(
     origin: THREE.Vector3,
     dir: THREE.Vector3,

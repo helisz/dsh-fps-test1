@@ -5,6 +5,7 @@ import {
   ZOMBIE_KINDS,
   ZOMBIE_SHOP,
   getBossHealth,
+  getZombieReserveMags,
   getZombieWave,
   getZombieWaveForDifficulty,
   waveClearBonus,
@@ -19,11 +20,23 @@ import {
 describe('Zombie Survival data', () => {
   it('adds two zombie-only weapons without changing the TDM loadout', () => {
     expect(WEAPON_ORDER).toEqual(['pistol', 'smg', 'sniper']);
+    expect(WEAPONS.pistol.reserveMags).toBe(4);
+    expect(WEAPONS.smg.reserveMags).toBe(3);
+    expect(WEAPONS.sniper.reserveMags).toBe(2);
     expect(WEAPONS.shotgun.pellets).toBe(8);
     expect(WEAPONS.shotgun.magSize).toBe(6);
+    expect(WEAPONS.shotgun.reserveMags).toBe(4);
     expect(WEAPONS.lmg.magSize).toBe(80);
+    expect(WEAPONS.lmg.reserveMags).toBe(2);
     expect(WEAPONS.lmg.damage).toBeGreaterThan(WEAPONS.smg.damage);
     expect(WEAPONS.shotgun.reloadTime).toBeGreaterThan(WEAPONS.smg.reloadTime);
+  });
+
+  it('doubles reserve magazines in Zombie mode while keeping TDM unchanged', () => {
+    expect(getZombieReserveMags('pistol')).toBe(8);
+    expect(getZombieReserveMags('smg')).toBe(6);
+    expect(getZombieReserveMags('shotgun')).toBe(8);
+    expect(getZombieReserveMags('lmg')).toBe(4);
   });
 
   it('registers Spooky House as a zombie map and sanitizes that selection', () => {
@@ -32,6 +45,13 @@ describe('Zombie Survival data', () => {
     expect(map!.mode).toBe('zombie');
     expect(sanitizeConfig({ mapId: 'spooky-house' }).mapId).toBe('spooky-house');
     expect(sanitizeConfig({ mapId: 'not-a-map' as never }).mapId).toBe('ice-arena');
+  });
+
+  it('uses 20% slower base speeds for all zombie kinds including Boss', () => {
+    expect(ZOMBIE_KINDS.walker.speed).toBeCloseTo(1.92, 5);
+    expect(ZOMBIE_KINDS.runner.speed).toBeCloseTo(3.36, 5);
+    expect(ZOMBIE_KINDS.spitter.speed).toBeCloseTo(1.6, 5);
+    expect(ZOMBIE_KINDS.brute.speed).toBeCloseTo(1.6, 5);
   });
 
   it('grows waves and schedules a brute every fifth wave', () => {
@@ -44,15 +64,19 @@ describe('Zombie Survival data', () => {
     expect(getZombieWave(11).brutes).toBe(0);
   });
 
-  it('scales zombie durability, damage, and counts with difficulty', () => {
+  it('scales zombie durability, damage, and 20% reduced counts with difficulty while preserving boss count', () => {
     const easy = getZombieWaveForDifficulty(6, 'easy');
     const normal = getZombieWaveForDifficulty(6, 'normal');
     const hard = getZombieWaveForDifficulty(6, 'hard');
+    // Base wave 6: walkers 14, runners 4, spitters 4 -> Normal * 0.8 => 11, 3, 3
+    expect(normal).toEqual({ walkers: 11, runners: 3, spitters: 3, brutes: 0 });
     expect(hard.walkers).toBeGreaterThanOrEqual(normal.walkers);
     expect(normal.walkers).toBeGreaterThanOrEqual(easy.walkers);
     expect(ZOMBIE_DIFFICULTY.hard.hpMult).toBeGreaterThan(ZOMBIE_DIFFICULTY.normal.hpMult);
     expect(ZOMBIE_DIFFICULTY.easy.damageMult).toBeLessThan(ZOMBIE_DIFFICULTY.normal.damageMult);
     expect(getZombieWaveForDifficulty(5, 'easy').brutes).toBe(1);
+    expect(getZombieWaveForDifficulty(5, 'normal').brutes).toBe(1);
+    expect(getZombieWaveForDifficulty(5, 'hard').brutes).toBe(1);
     expect(ZOMBIE_DIFFICULTY.hard.activeCap).toBeGreaterThan(ZOMBIE_DIFFICULTY.easy.activeCap);
   });
 
@@ -62,11 +86,11 @@ describe('Zombie Survival data', () => {
     expect(getBossHealth(5)).toBeGreaterThanOrEqual(ZOMBIE_KINDS.brute.hp);
   });
 
-  it('keeps shop prices and enemy stats positive', () => {
+  it('applies halved ammo prices and 100-pt full health refill', () => {
+    expect(ZOMBIE_SHOP.ammoPrices).toEqual({ pistol: 50, smg: 90, shotgun: 125, lmg: 200 });
+    expect(ZOMBIE_SHOP.health).toEqual({ price: 100, amount: 100 });
     expect(ZOMBIE_SHOP.weaponPrices.smg).toBeLessThan(ZOMBIE_SHOP.weaponPrices.shotgun);
     expect(ZOMBIE_SHOP.weaponPrices.shotgun).toBeLessThan(ZOMBIE_SHOP.weaponPrices.lmg);
-    expect(ZOMBIE_SHOP.health.price).toBeGreaterThan(0);
-    expect(ZOMBIE_SHOP.ammoPrices.lmg).toBeGreaterThan(ZOMBIE_SHOP.ammoPrices.pistol);
     for (const kind of Object.values(ZOMBIE_KINDS)) {
       expect(kind.hp).toBeGreaterThan(0);
       expect(kind.speed).toBeGreaterThan(0);

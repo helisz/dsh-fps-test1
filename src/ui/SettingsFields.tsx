@@ -1,6 +1,6 @@
 import { useId, type CSSProperties } from 'react';
 import type { GameSettings } from '../game/types';
-import { DropIcon } from './icons';
+import { DropIcon, TargetIcon } from './icons';
 
 interface SettingsFieldsProps {
   settings: GameSettings;
@@ -124,6 +124,28 @@ export function SettingsFields({ settings, onChange, compact = false }: Settings
           <span>Silent</span>
           <span>Deafening</span>
         </div>
+      </div>
+
+      <div className="setting-row setting-row--toggle">
+        <div className="toggle-copy">
+          <span className="toggle-title">
+            <TargetIcon size={17} />
+            Auto fire
+          </span>
+          <span className="setting-help">
+            Automatically pull the trigger when your crosshair rests on an unobstructed enemy. No auto-aim.
+          </span>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.autoFire}
+          className={`toggle${settings.autoFire ? ' is-on' : ''}`}
+          onClick={() => set('autoFire', !settings.autoFire)}
+          aria-label="Toggle auto fire"
+        >
+          <span className="toggle-knob" />
+        </button>
       </div>
 
       <div className="setting-row setting-row--toggle">

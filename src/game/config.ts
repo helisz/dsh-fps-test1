@@ -80,6 +80,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   volume: 0.7,
   gore: true,
   graphics: 'auto',
+  autoFire: false,
 };
 
 export const DEFAULT_MATCH_CONFIG: MatchConfig = {
@@ -431,6 +432,7 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
       raw.graphics === 'high' || raw.graphics === 'balanced' || raw.graphics === 'low'
         ? raw.graphics
         : DEFAULT_SETTINGS.graphics,
+    autoFire: typeof raw.autoFire === 'boolean' ? raw.autoFire : DEFAULT_SETTINGS.autoFire,
   };
 }
 

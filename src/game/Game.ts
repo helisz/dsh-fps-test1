@@ -62,7 +62,7 @@ import {
 import { ViewModel, type ViewState } from './viewmodel';
 import { World } from './world/World';
 import { ALL_WEAPON_ORDER } from './config';
-import { ZOMBIE_SHOP, ZOMBIE_START_WEAPON } from './zombieData';
+import { ZOMBIE_SHOP, ZOMBIE_START_WEAPON, getZombieReserveMags } from './zombieData';
 import { ZombieMode, type ZombieHost } from './zombieMode';
 import { SPOOKY_PLAYER_SPAWN } from './world/spookyHouseData';
 
@@ -501,7 +501,7 @@ export class Game implements ZombieHost {
     this.ownedWeapons = [ZOMBIE_START_WEAPON];
     for (const id of ALL_WEAPON_ORDER) {
       this.mags[id] = WEAPONS[id].magSize;
-      this.reserveMags[id] = WEAPONS[id].reserveMags;
+      this.reserveMags[id] = getZombieReserveMags(id);
     }
     this.reloading = false;
     this.reloadStart = 0;
@@ -621,7 +621,7 @@ export class Game implements ZombieHost {
     if (price === null || !mode.spendPoints(price)) return false;
     this.ownedWeapons.push(id);
     this.mags[id] = WEAPONS[id].magSize;
-    this.reserveMags[id] = WEAPONS[id].reserveMags;
+    this.reserveMags[id] = getZombieReserveMags(id);
     this.activeWeapon = id;
     this.player.weaponId = id;
     this.viewModel.setActive(id);
@@ -641,10 +641,11 @@ export class Game implements ZombieHost {
     const price = this.zombieAmmoPrice(id);
     if (price === null) return false;
     const def = WEAPONS[id];
-    if (this.mags[id] >= def.magSize && this.reserveMags[id] >= def.reserveMags) return false;
+    const maxReserve = getZombieReserveMags(id);
+    if (this.mags[id] >= def.magSize && this.reserveMags[id] >= maxReserve) return false;
     if (!mode.spendPoints(price)) return false;
     this.mags[id] = def.magSize;
-    this.reserveMags[id] = def.reserveMags;
+    this.reserveMags[id] = maxReserve;
     this.audio.weaponReady();
     this.publishNow();
     return true;
@@ -654,7 +655,7 @@ export class Game implements ZombieHost {
     const mode = this.zombie;
     if (!mode || !mode.canShop() || this.player.health >= PLAYER_MAX_HEALTH) return false;
     if (!mode.spendPoints(ZOMBIE_SHOP.health.price)) return false;
-    this.player.health = Math.min(PLAYER_MAX_HEALTH, this.player.health + ZOMBIE_SHOP.health.amount);
+    this.player.health = PLAYER_MAX_HEALTH;
     this.audio.weaponReady();
     this.publishNow();
     return true;
@@ -1543,6 +1544,32 @@ export class Game implements ZombieHost {
     this.audio.reload(def.id);
   }
 
+  /**
+   * Returns true when the exact crosshair center ray hits an unobstructed enemy
+   * (Red bots in TDM; any living zombie including Boss in PvE). Never touches aim.
+   */
+  private hasAutoFireTarget(maxDistance: number): boolean {
+    const origin = this.camera.position.clone();
+    const dir = new THREE.Vector3();
+    this.camera.getWorldDirection(dir);
+
+    if (this.zombie) {
+      return this.zombie.hasEnemyOnRay(origin, dir, maxDistance);
+    }
+
+    let nearestDist = Infinity;
+    for (const bot of this.bots) {
+      if (!bot.alive || bot.team === this.player.team) continue;
+      const hit = rayCharacter(origin, dir, this.buildCharacterBox(bot), maxDistance);
+      if (hit && hit.distance < nearestDist) {
+        nearestDist = hit.distance;
+      }
+    }
+    if (!Number.isFinite(nearestDist)) return false;
+    const worldHit = this.world.raycast(origin, dir, maxDistance);
+    return worldHit === null || nearestDist < worldHit.distance - 0.01;
+  }
+
   private updatePlayerCombat(): void {
     const def = WEAPONS[this.activeWeapon];
     let wantsFire = false;
@@ -1563,6 +1590,18 @@ export class Game implements ZombieHost {
       }
     } else {
       wantsFire = def.mode === 'auto' ? this.input.isMouseDown(0) : this.input.wasMousePressed(0);
+    }
+
+    if (
+      !wantsFire &&
+      this.settings.autoFire &&
+      !this.weaponSwitch &&
+      !this.reloading &&
+      this.mags[this.activeWeapon] > 0 &&
+      this.time >= this.nextPlayerFireAt &&
+      this.hasAutoFireTarget(def.range)
+    ) {
+      wantsFire = true;
     }
 
     if (!wantsFire) return;

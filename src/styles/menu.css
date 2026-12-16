@@ -1167,6 +1167,59 @@
   color: #fff;
 }
 
+.mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  width: 100%;
+  max-width: 420px;
+  padding: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: rgba(5, 18, 38, 0.82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.mode-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.mode-tab:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.mode-tab.is-active {
+  border-color: rgba(126, 206, 255, 0.55);
+  background: linear-gradient(145deg, rgba(31, 96, 168, 0.9), rgba(16, 56, 108, 0.92));
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.mode-tab--zombie.is-active {
+  border-color: rgba(255, 134, 92, 0.65);
+  background: linear-gradient(145deg, rgba(164, 48, 38, 0.9), rgba(92, 24, 28, 0.94));
+  color: #fff5ef;
+}
+
 .map-list {
   display: flex;
   flex: 1 1 auto;

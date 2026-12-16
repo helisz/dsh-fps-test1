@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   DIFFICULTIES,
   GAME_SUBTITLE,
@@ -9,7 +9,7 @@ import {
   TEAM_SIZE_MIN,
   TIME_LIMIT_OPTIONS,
 } from '../game/config';
-import type { Difficulty, GameSettings, MatchConfig } from '../game/types';
+import type { Difficulty, GameSettings, MapId, MatchConfig } from '../game/types';
 import { HowToPlay } from './HowToPlay';
 import { SettingsFields } from './SettingsFields';
 import { useFullscreen } from './fullscreen';
@@ -29,6 +29,8 @@ type MenuModal = 'settings' | 'howto' | null;
 
 const PRESETS = [1, 3, 5, 10];
 const DIFFICULTY_ORDER: Difficulty[] = ['easy', 'normal', 'hard'];
+const TDM_MAPS = MAPS.filter((m) => m.mode === 'tdm');
+const ZOMBIE_MAPS = MAPS.filter((m) => m.mode === 'zombie');
 
 export function MainMenu({ config, settings, onConfigChange, onSettingsChange, onDeploy, touchMode }: MainMenuProps) {
   const [view, setView] = useState<MenuView>('home');
@@ -39,6 +41,13 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
   const difficulty = DIFFICULTIES[config.difficulty];
   const activeMap = MAPS.find((m) => m.id === config.mapId) ?? MAPS[0];
   const activeMode = activeMap.mode;
+  const lastTdmMapRef = useRef<MapId>(activeMap.mode === 'tdm' ? activeMap.id : TDM_MAPS[0].id);
+
+  useEffect(() => {
+    if (activeMap.mode === 'tdm') {
+      lastTdmMapRef.current = activeMap.id;
+    }
+  }, [activeMap.id, activeMap.mode]);
 
   useEffect(() => {
     if (!modal) return;
@@ -55,6 +64,15 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
     if (team === 'blue') setConfig({ blueSize: clamped });
     else setConfig({ redSize: clamped });
   };
+  const selectModeTab = (mode: 'tdm' | 'zombie') => {
+    if (mode === activeMode) return;
+    if (mode === 'zombie') {
+      setConfig({ mapId: ZOMBIE_MAPS[0].id });
+    } else {
+      setConfig({ mapId: lastTdmMapRef.current });
+    }
+  };
+  const visibleMaps = activeMode === 'zombie' ? ZOMBIE_MAPS : TDM_MAPS;
   const deployLabel = `${config.blueSize}v${config.redSize}`;
 
   const fullscreenButton =
@@ -85,8 +103,31 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
               <h2>Map selection</h2>
             </div>
 
+            <div className="mode-tabs" role="tablist" aria-label="Game mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeMode === 'tdm'}
+                className={`mode-tab${activeMode === 'tdm' ? ' is-active' : ''}`}
+                onClick={() => selectModeTab('tdm')}
+              >
+                <SnowflakeIcon size={13} />
+                <span>TEAM DEATHMATCH</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeMode === 'zombie'}
+                className={`mode-tab mode-tab--zombie${activeMode === 'zombie' ? ' is-active' : ''}`}
+                onClick={() => selectModeTab('zombie')}
+              >
+                <SkullIcon size={13} />
+                <span>ZOMBIE SURVIVAL (PVE)</span>
+              </button>
+            </div>
+
             <div className="map-list" role="radiogroup" aria-label="Map selection">
-              {MAPS.map((map) => {
+              {visibleMaps.map((map) => {
                 const isSelected = map.id === activeMap.id;
                 return (
                   <button
@@ -332,7 +373,7 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
       <div className="title-stage">
         <span className="eyebrow">
           <SnowflakeIcon size={16} />
-          Bot-powered team deathmatch
+          Team Deathmatch · Zombie Survival (PvE)
         </span>
 
         <div className="title-hero">
@@ -356,22 +397,10 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
             <span className="deploy-glow" aria-hidden="true" />
             <span className="deploy-label">START</span>
             <span className="deploy-sub">
-              {deployLabel} · {bots} {bots === 1 ? 'BOT' : 'BOTS'} · {difficulty.label.toUpperCase()}
+              {activeMode === 'zombie'
+                ? `${activeMap.name.toUpperCase()} · SOLO PVE · ${difficulty.label.toUpperCase()}`
+                : `${deployLabel} · ${bots} ${bots === 1 ? 'BOT' : 'BOTS'} · ${difficulty.label.toUpperCase()}`}
             </span>
-          </button>
-
-          <button
-            type="button"
-            className="title-zombie-btn"
-            onClick={() => {
-              onConfigChange({ ...config, mapId: 'spooky-house' });
-              setModal(null);
-              setView('deploy');
-            }}
-          >
-            <span className="title-zombie-kicker">Solo PvE</span>
-            <strong>ZOMBIE SURVIVAL</strong>
-            <span className="title-zombie-sub">Hold the Spooky House · Waves · Points shop</span>
           </button>
 
           <div className="title-secondary-row">

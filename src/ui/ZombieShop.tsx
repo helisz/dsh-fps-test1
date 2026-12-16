@@ -1,6 +1,6 @@
 import { PLAYER_MAX_HEALTH, WEAPONS } from '../game/config';
 import type { GameSnapshot, WeaponId } from '../game/types';
-import { ZOMBIE_SHOP } from '../game/zombieData';
+import { ZOMBIE_SHOP, getZombieReserveMags } from '../game/zombieData';
 import { WeaponIcon } from './icons';
 
 interface ZombieShopProps {
@@ -92,7 +92,8 @@ export function ZombieShop({ snapshot, onBuyWeapon, onBuyAmmo, onBuyHealth, onSt
                 {snapshot.weapons.map((w) => {
                   const price = ammoPrice(w.id);
                   const def = WEAPONS[w.id];
-                  const full = w.mag >= def.magSize && w.reserveMags >= def.reserveMags;
+                  const maxReserve = getZombieReserveMags(w.id);
+                  const full = w.mag >= def.magSize && w.reserveMags >= maxReserve;
                   const affordable = price !== null && points >= price;
                   return (
                     <div key={w.id} className="zombie-ammo-row">
@@ -121,7 +122,7 @@ export function ZombieShop({ snapshot, onBuyWeapon, onBuyAmmo, onBuyHealth, onSt
             <section className="zombie-shop-section zombie-health-card" aria-label="Health">
               <div className="zombie-health-copy">
                 <h3>Health</h3>
-                <span>Patch up before the next wave.</span>
+                <span>Restore to full HP before the next wave.</span>
               </div>
               <div className="zombie-health-readout">
                 <strong>{health}</strong>
@@ -133,7 +134,7 @@ export function ZombieShop({ snapshot, onBuyWeapon, onBuyAmmo, onBuyHealth, onSt
                 disabled={healthFull || points < ZOMBIE_SHOP.health.price}
                 onClick={onBuyHealth}
               >
-                {healthFull ? 'FULL HP' : 'HEAL +' + ZOMBIE_SHOP.health.amount + ' · ' + ZOMBIE_SHOP.health.price}
+                {healthFull ? 'FULL HP' : 'FULL HEAL · ' + ZOMBIE_SHOP.health.price}
               </button>
             </section>
 
