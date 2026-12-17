@@ -1,0 +1,19 @@
+{
+  "appId": "io.github.helisz.frostbite",
+  "appName": "FROSTBITE",
+  "webDir": "www",
+  "server": {
+    "url": "https://helisz.github.io/dsh-fps-test1/",
+    "errorPath": "error.html",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "disable",
+      "hidden": true
+    }
+  }
+}

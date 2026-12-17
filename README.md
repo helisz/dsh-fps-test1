@@ -6,6 +6,8 @@ A single-player browser FPS built with React, TypeScript, three.js, and Vite. Tw
 
 **Live demo:** https://helisz.github.io/dsh-fps-test1/
 
+**Android download:** [frostbite-android.apk](./capacitor/frostbite-android.apk)
+
 ## Play
 
 Desktop needs Chrome or Edge with WebGL 2 and a mouse and keyboard. Touch play is supported on landscape Chromium-based tablets and phones. Node.js 22.12+ is only required for local development.

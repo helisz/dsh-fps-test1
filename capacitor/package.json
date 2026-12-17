@@ -1,0 +1,18 @@
+{
+  "name": "frostbite-android-shell",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Fullscreen Android shell for the FROSTBITE live demo",
+  "type": "module",
+  "scripts": {
+    "cap:sync": "cap sync android",
+    "build:apk": "cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.1",
+    "@capacitor/core": "8.7.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.1"
+  }
+}
