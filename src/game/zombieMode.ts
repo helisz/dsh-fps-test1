@@ -18,6 +18,7 @@ import {
   ZOMBIE_DIFFICULTY,
   ZOMBIE_KINDS,
   ZOMBIE_WAVE_SPAWN_INTERVAL,
+  ZOMBIE_WAVE_END_DELAY,
   getBossHealth,
   getZombieWaveForDifficulty,
   waveClearBonus,
@@ -148,6 +149,8 @@ export class ZombieMode {
   private stageValue: 'combat' | 'intermission' = 'combat';
   private queue: ZombieKind[] = [];
   private nextSpawnAt = 1.8;
+  /** Clock time when the last living zombie fell; null until the wave is cleared. */
+  private waveClearAt: number | null = null;
   private actors: ZombieActor[] = [];
   private projectiles: GooProjectile[] = [];
   private particles: GooParticle[] = [];
@@ -264,6 +267,7 @@ export class ZombieMode {
       mixed.splice(at, 0, 'brute');
     }
     this.queue = mixed;
+    this.waveClearAt = null;
     this.nextSpawnAt = this.clock + 1.7;
     const parts: string[] = [];
     if (counts.walkers) parts.push(counts.walkers + ' WALKERS');
@@ -282,7 +286,17 @@ export class ZombieMode {
 
   private maybeEndWave(): void {
     if (this.stageValue !== 'combat') return;
-    if (this.queue.length > 0 || this.aliveCount > 0) return;
+    if (this.queue.length > 0 || this.aliveCount > 0) {
+      this.waveClearAt = null;
+      return;
+    }
+    // Let the final kill settle for two seconds before WAVE X COMPLETE / the shop.
+    if (this.waveClearAt === null) {
+      this.waveClearAt = this.clock;
+      return;
+    }
+    if (this.clock - this.waveClearAt < ZOMBIE_WAVE_END_DELAY) return;
+    this.waveClearAt = null;
     this.stageValue = 'intermission';
     this.lastBonusValue = waveClearBonus(this.waveValue);
     this.pointsValue += this.lastBonusValue;

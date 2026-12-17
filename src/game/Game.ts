@@ -1572,7 +1572,7 @@ export class Game implements ZombieHost {
     this.publishNow();
   }
 
-  /** Player key 3 / mobile throw button: launch the current class throwable. */
+  /** Desktop G / mobile throw button: launch the current class throwable. */
   public throwThrowable(): boolean {
     if (this.zombie || this.phase !== 'playing' || !this.player.alive || !this.matchRunning) return false;
     if (this.time < this.nextPlayerThrowAt || this.throwableCount <= 0) return false;
@@ -1598,7 +1598,14 @@ export class Game implements ZombieHost {
     const classDef = TDM_CLASSES[this.classId];
     this.applyClassSkill(this.player, this.classId);
     this.skillReadyAt = this.time + classDef.skillCooldown;
-    this.store.emit({ type: 'banner', text: classDef.skillName.toUpperCase(), tone: 'info', duration: 1000 });
+    // Top-centre callout: the effect is the big headline, the skill name sits smaller beneath it.
+    const callout =
+      classDef.skillId === 'adrenaline'
+        ? { effect: '+75 HP', name: 'ADRENALINE' }
+        : classDef.skillId === 'ammoCache'
+          ? { effect: 'AMMO REFILLED', name: 'AMMO CACHE' }
+          : { effect: 'ENEMIES MARKED', name: 'MARK' };
+    this.store.emit({ type: 'banner', text: callout.effect, sub: callout.name, tone: 'info', duration: 1600 });
     this.publishNow();
     return true;
   }
@@ -2017,7 +2024,7 @@ export class Game implements ZombieHost {
         if (inp.wasPressed('Digit3')) requested = order[2] ?? null;
         else if (inp.wasPressed('Digit4')) requested = order[3] ?? null;
       } else {
-        if (inp.wasPressed('Digit3')) this.throwThrowable();
+        if (inp.wasPressed('KeyG')) this.throwThrowable();
         if (inp.wasPressed('Digit4')) this.useSkill();
       }
       if (!requested && wheel !== 0 && order.length > 0) {

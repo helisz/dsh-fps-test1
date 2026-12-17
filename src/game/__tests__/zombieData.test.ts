@@ -6,6 +6,7 @@ import {
   ZOMBIE_KINDS,
   ZOMBIE_SHOP,
   ZOMBIE_SHOP_WEAPON_ORDER,
+  ZOMBIE_WAVE_END_DELAY,
   getBossHealth,
   getZombieReserveAmmo,
   getZombieWave,
@@ -20,6 +21,10 @@ import {
 } from '../world/spookyHouseData';
 
 describe('Zombie Survival data', () => {
+  it('waits two seconds after the last kill before completing a wave', () => {
+    expect(ZOMBIE_WAVE_END_DELAY).toBe(2);
+  });
+
   it('keeps the five shared weapons and class loadouts intact', () => {
     expect(getClassGuns('assault')).toEqual(['shotgun', 'smg']);
     expect(getClassGuns('support')).toEqual(['pistol', 'lmg']);

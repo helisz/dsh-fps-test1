@@ -6,6 +6,7 @@ const GAME_KEYS = new Set([
   'KeyR',
   'KeyE',
   'KeyQ',
+  'KeyG',
   'Space',
   'ShiftLeft',
   'ShiftRight',

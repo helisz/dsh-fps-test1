@@ -202,3 +202,5 @@ export const ZOMBIE_SHOP_WEAPON_ORDER: readonly WeaponId[] = ZOMBIE_WEAPON_ORDER
   (id) => id !== ZOMBIE_START_WEAPON,
 );
 export const ZOMBIE_WAVE_SPAWN_INTERVAL = 0.9;
+/** Seconds after the last zombie falls before the wave is declared complete. */
+export const ZOMBIE_WAVE_END_DELAY = 2;

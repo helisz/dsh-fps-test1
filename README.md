@@ -52,7 +52,7 @@ The production site is deployed by `.github/workflows/deploy.yml` on pushes to `
 
 Blue (you plus friendly bots) fights red bots. The default is 5v5; team sizes range from 1v1 to 10v10 with presets for 1v1, 3v3, 5v5, and 10v10. The match ends at the kill limit or when the timer expires, and the higher score at the end of the timer wins.
 
-Each TDM life uses one class. Slots 1 and 2 are the class's actual guns, slot 2 is the spawn weapon, slot 3 is the class throwable, and slot 4 is the class skill:
+Each TDM life uses one class. Slots 1 and 2 are the class's actual guns, slot 2 is the spawn weapon, the class throwable sits on `G` (slot 3 in the loadout row), and slot 4 is the class skill:
 
 | Class | Slot 1 | Slot 2 (spawn) | Throwable | Skill (cooldown) |
 |---|---|---|---|---|
@@ -66,7 +66,7 @@ Difficulty changes bot behaviour, not player health or damage. Bots are assigned
 
 You are the only survivor in Spooky House and have one life. Eight windows and the boarded front entrance are entry points. Walkers, runners, spitters, and a brute every fifth wave attack the house, and the exterior graveyard is out of bounds.
 
-Between waves, a 1.5-second fade to dark shows **WAVE X COMPLETE**, then the shop opens. Spend points on weapons, reserve ammo, and health, then start the next wave; starting it plays a 1.5-second fade back in showing **WAVE X START**. Kills and wave clears pay points; the wave-clear bonus is 50 + 25 × wave. Spitter goo collides with walls and furniture along its arc, splashes there, and cannot damage the player through cover; the splash also checks line of sight to the player.
+Two seconds after the last zombie falls, a 1.5-second fade to dark shows **WAVE X COMPLETE**, then the shop opens. Spend points on weapons, reserve ammo, and health, then start the next wave; starting it plays a 1.5-second fade back in showing **WAVE X START**. Kills and wave clears pay points; the wave-clear bonus is 50 + 25 × wave. Spitter goo collides with walls and furniture along its arc, splashes there, and cannot damage the player through cover; the splash also checks line of sight to the player.
 
 - Shop order and prices: Rustbore 12 500, Rattler SMG 800, M250 Butcher 1800.
 - Ammo refills: P-9 50, Rattler 90, Rustbore 125, Butcher 200.
@@ -83,6 +83,7 @@ Between waves, a 1.5-second fade to dark shows **WAVE X COMPLETE**, then the sho
 - Ally radius is 10 world units (the character model is about 1.75m tall; 10m is roughly 5.7 body heights). Ally effects ignore walls.
 - Cooldowns start on activation, freeze while the match is paused, and reset on respawn. A pending class gets a fresh skill cooldown and throwable inventory when it becomes active.
 - Skills are usable while alive; healing and refills are capped, and using a skill at full health still starts its cooldown.
+- Activating a skill shows a top-centre callout: the effect is the large headline (`+75 HP`, `AMMO REFILLED`, `ENEMIES MARKED`) and the skill name sits smaller beneath it.
 
 ## Throwables
 
@@ -90,7 +91,7 @@ Both throwables use a three-second fuse, ballistic flight with floor/wall bounce
 
 - **Frag Grenade:** within 5m the base damage is 100; from 5m to 10m it falls linearly to 0; beyond 10m it does nothing. Self-damage is ×0.5, so a full-health player takes 50 at the centre. A lethal blast credits a kill, score, and feed entry with a grenade cause; a self-kill counts as a death but awards no enemy score.
 - **Flashbang:** if the target is facing the blast within a 60° half-angle cone and has line of sight, targets within 5m get a 3s whiteout plus a 2s fade; targets from 5m to 10m get 1s plus a 1s fade; beyond 10m there is no effect. Self-duration is ×0.5 for both phases. Enemy bots are blinded for the full-white phase (no targeting or firing) and can be flashed by the player or blue bots; the player's screen whites out from enemy or self flashbangs. Blue-team flashbangs do not flash the player. A player facing the blast takes the self-halved durations.
-- Throwables are used directly: desktop `3` throws the current class throwable and `4` activates the skill; touch uses the **FRAG / FLASH** and **SKILL** buttons immediately left of the weapon strip.
+- Throwables are used directly: desktop `G` throws the current class throwable and `4` activates the skill; touch uses the **FRAG / FLASH** and **SKILL** buttons immediately left of the weapon strip.
 
 ## Weapons and ammunition
 
@@ -112,7 +113,7 @@ All five weapons now use cartoon wasteland models built from Three.js primitives
 - **Longshot 90 sniper:** fluted heavy barrel with a boxy brake, orange handguard with hazard stripes and an angled foregrip, large khaki scope with a glowing cyan objective, side energy cell, warning marks, wide taped magazine with tally marks, and a bandaged thumbhole stock with a skull mark.
 - **M250 Butcher HMG:** long perforated barrel shroud (dark plus orange sections), box brake, hazard-striped handguard, exposed brass belt feeding a hanging khaki ammo box, energy cell, `05` markings and wiring, iron sights, bandaged grip and heavy taped stock.
 
-Each gun returns separate muzzle and reload parts (`slide`/`magazine`, `pump`, `bolt`/`magazine`, or `ammoBox`/`chargingHandle`) so the first-person recoil, reload and bot muzzle anchors work with the existing game logic. Every reload cants the gun outward to the right.
+Each gun returns separate muzzle and reload parts (`slide`/`magazine`, `pump`, `bolt`/`magazine`, or `ammoBox`/`chargingHandle`) so the first-person recoil, reload and bot muzzle anchors work with the existing game logic. The pistol, SMG, shotgun and sniper cant outward to the right when reloading; the HMG stays level with no side cant and only lifts its barrel 30°, with the box magazine sliding straight down and back up from below.
 
 Reserve ammo is counted as exact bullets. Zombie Survival doubles reserve capacity compared with the table's TDM values; magazine sizes are unchanged. The HUD and shop display `magazine / reserve` counts.
 
@@ -120,7 +121,7 @@ When the active magazine is empty, the weapon reloads automatically if reserve a
 
 Reloading loads only the rounds needed to fill the current magazine and subtracts exactly that number from reserve. Rounds left in the magazine are never discarded. The reload choreography is CS2-inspired: magazine release, fresh magazine, slide or bolt rack, and settle. The support hand is anchored to the live magazine (or pump) while it is thrown out, caught and seated, instead of following a fixed screen-space offset, so the glove stays attached to the magazine throughout the swap.
 
-All non-sniper weapons aim down iron sights and pull the gun in toward the body; in ADS the top of the gun rests on the crosshair line and never rises above it. The Longshot uses a full scope overlay. Aiming tightens spread and slows movement, with one exception: the HMG takes 0.8s to raise, and while it is still coming up its shots are heavily inaccurate (starting around 4–5× hip-fire spread and converging only at full aim). Gore effects are enabled by default and can be turned off in Settings.
+Pistol, shotgun and HMG aim down iron sights and pull the gun in toward the body; in ADS the top of the gun rests on the crosshair line and never rises above it. The SMG keeps its side-held hip pose in ADS, simply moving closer and zooming the view. The Longshot uses a full scope overlay. Aiming tightens spread and slows movement, with one exception: the HMG takes 0.7s to raise and 0.7s to lower, and while it is still coming up its shots are heavily inaccurate (starting around 3× hip-fire spread and converging only at full aim). The HMG's hip-fire spread is also wider than the other guns. Gore effects are enabled by default and can be turned off in Settings.
 
 ## Minimap
 
@@ -141,8 +142,9 @@ All non-sniper weapons aim down iron sights and pull the gun in toward the body;
 | `Shift` | Sprint forward |
 | `Space` | Jump |
 | `1` / `2` | Class guns: slot 1 short gun / slot 2 main gun |
-| `3` | TDM: throw the class throwable; Zombie: switch to slot 3 |
+| `G` | TDM: throw the class throwable; Zombie: unbound |
 | `4` | TDM: use the class skill; Zombie: switch to slot 4 |
+| `3` | Zombie: switch to slot 3 |
 | Wheel | Cycle the current guns |
 | `R` | Reload |
 | `B` | Open the class picker (TDM, pauses the match) |
@@ -170,7 +172,7 @@ Touch controls are hidden until the deploy fade finishes. The top-right weapon r
 
 ## HUD
 
-- **Desktop:** score, timer, and kill/time limit sit at the top center. Health is at bottom-left, the active weapon and ammo at bottom-right, and the loadout row shows four numbered slots: 1 and 2 guns, 3 throwable and count, 4 skill and READY / cooldown. The minimap appears in TDM. The TDM kill feed sits at top-left, below the FPS counter.
+- **Desktop:** score, timer, and kill/time limit sit at the top center. Health is at bottom-left, the active weapon and ammo at bottom-right, and the loadout row shows 1 and 2 guns, G throwable and count, 4 skill and READY / cooldown. The minimap appears in TDM. The TDM kill feed sits at top-left, below the FPS counter.
 - **Touch:** health sits at top-left with the FPS counter below it. The bottom-center weapon/ammo strip has the throwable and skill buttons attached on its left. The class button sits left of the pause button at top-right. The minimap, kill feed, and top-right weapon readout are hidden.
 - **Pending class:** when an in-game class change is queued, the health area shows **NEXT LIFE: CLASS**, and the death card shows the respawn class.
 - **Flashbang:** a full-screen white layer covers the world, HUD, and touch controls while the player is blinded; pause and class menus sit above it. The timeline is driven by game time, so pausing freezes it.
@@ -233,9 +235,9 @@ docs/                        older design notes and earlier screenshots
 ## Verification
 
 - `npm run typecheck` passes.
-- `npm test` runs 54 logic tests across navigation, physics, configuration, TDM class/ability helpers, per-mode auto-fire storage, ADS raise timing/spread, Zombie data, spitter goo wall/LOS collision, and Ice Arena collision geometry.
+- `npm test` runs 55 logic tests across navigation, physics, configuration, TDM class/ability helpers, per-mode auto-fire storage, ADS raise timing/spread, Zombie data, spitter goo wall/LOS collision, and Ice Arena collision geometry.
 - `npm run build` succeeds with the relative Vite base.
-- Headless Chromium checks cover the pre-countdown and in-game class menus, Desktop/Mobile HUDs, 320×568, 568×320, 844×390, and 1280×800 layouts, desktop keys 3/4, mobile SWAP/skill/throw buttons (SWAP measured beside the ammo pill with no overlaps), minimap enemy hiding/reveal, through-wall red dots, all five cartoon weapons in first-person hip/ADS/reload views (ADS tops measured on the crosshair line, outward reload cant, and hand grab points matched to the rotating magazine/pump), the HMG 0.8s raise with 4–5× spread while raising, per-mode auto-fire memory across mode switches and reloads, the 1.5s WAVE COMPLETE/WAVE START curtains and delayed shop, the new shop order/prices, the results MAP SELECT flow and right-aligned action row, per-respawn bot class rerolls and delayed bot class actions, and Zombie regression.
+- Headless Chromium checks cover the pre-countdown and in-game class menus, Desktop/Mobile HUDs, 320×568, 568×320, 844×390, and 1280×800 layouts, G throwable and 4 skill keys (old 3 no longer throws), mobile SWAP/skill/throw buttons (SWAP measured beside the ammo pill with no overlaps), minimap enemy hiding/reveal, through-wall red dots, all five cartoon weapons in first-person hip/ADS/reload views (ADS tops measured on the crosshair line except the SMG's side hold, outward reload cant, HMG 30° barrel-up / vertical box-mag reload, and hand grab points matched to the rotating magazine/pump), the HMG 0.7s raise and lower with ~3× spread while raising and wider hip spread, skill callouts (+75 HP / AMMO REFILLED / ENEMIES MARKED with smaller skill names), per-mode auto-fire memory across mode switches and reloads, the 2s last-kill delay then 1.5s WAVE COMPLETE/WAVE START curtains and delayed shop, the new shop order/prices, the results MAP SELECT flow and right-aligned action row, per-respawn bot class rerolls and delayed bot class actions, and Zombie regression.
 
 ## Known limits
 

@@ -88,9 +88,10 @@ const BASE_POSE: Record<WeaponId, { pos: [number, number, number]; rot: [number,
  * toward the body, while the sniper keeps its own scope overlay.
  */
 const ADS_POSE: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
-  // The top of the gun/sights sits on the crosshair line, never above it.
+  // The top of these guns/sights sits on the crosshair line, never above it.
+  // SMG is the exception: it keeps its hip-side hold, just closer and zoomed in.
   pistol: { pos: [0.0, -0.078, -0.56], rot: [0.012, 0.0, 0.0] },
-  smg: { pos: [0.0, -0.124, -0.54], rot: [0.02, 0.0, 0.0] },
+  smg: { pos: [0.26, -0.255, -0.48], rot: [0.012, 0.095, 0.035] },
   shotgun: { pos: [0.0, -0.129, -0.54], rot: [0.02, 0.0, 0.0] },
   lmg: { pos: [0.0, -0.133, -0.56], rot: [0.02, 0.0, 0.0] },
 };
@@ -180,11 +181,13 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
     slapImpulse: 0.06,
   },
   lmg: {
-    pose: { x: -0.03, y: 0.15, z: 0.1, rx: 0.26, ry: -0.3, rz: -0.66 },
-    tossOffset: [-0.42, -0.68, -0.28],
-    tossSpin: [-3.8, 1.7, 3.2],
-    swingStart: [-0.48, -0.52, -0.1],
-    swingSpin: [-0.9, 0.6, -1.2],
+    // No sideways cant: only the muzzle lifts 30 degrees, and the box mag drops
+    // straight down / rises from below into the well.
+    pose: { x: 0, y: 0.28, z: 0.05, rx: Math.PI / 6, ry: 0, rz: 0 },
+    tossOffset: [0, -0.3, 0.04],
+    tossSpin: [0, 0, 0],
+    swingStart: [0, -0.26, 0.04],
+    swingSpin: [0, 0, 0],
     reachOffset: [-0.03, -0.16, 0.08],
     handOnMag: [0, -0.17, -0.02],
     drop: [0.1, 0.34],
@@ -386,7 +389,8 @@ export class ViewModel {
         spare.visible = true;
         const remain = 1 - insertT;
         // Wide sweeping arc as the hand swings the new magazine up into the well.
-        const arcOut = Math.sin(insertT * Math.PI) * 0.14;
+        // HMG box mags slide straight up from below instead of swinging in from the side.
+        const arcOut = id === 'lmg' ? 0 : Math.sin(insertT * Math.PI) * 0.14;
         spare.position.copy(w.rest.magazineSpare.position).addScaledVector(swing, remain);
         spare.position.x -= arcOut;
         spare.rotation.set(

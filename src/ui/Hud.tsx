@@ -471,7 +471,7 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
         >
           {zombieRun ? <SkullIcon className="hud-banner-flake" size={26} /> : <SnowflakeIcon className="hud-banner-flake" size={26} />}
           <span className="hud-banner-text">{banner.text}</span>
-          {zombieRun && banner.sub && <span className="hud-banner-sub">{banner.sub}</span>}
+          {banner.sub && <span className="hud-banner-sub">{banner.sub}</span>}
         </div>
       )}
 
@@ -532,7 +532,7 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
                 className={`weapon-slot weapon-slot--throwable${player.throwableCount <= 0 ? ' is-empty' : ''}`}
                 title={throwableDef ? `${throwableDef.name}, ${player.throwableCount} remaining` : 'No throwable'}
               >
-                <span className="slot-key">3</span>
+                <span className="slot-key">G</span>
                 {player.throwableId && (
                   <ThrowableIcon throwable={player.throwableId} size={14} className="slot-icon" />
                 )}

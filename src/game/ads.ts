@@ -6,9 +6,16 @@ export const ADS_RAISE_TIME: Record<WeaponId, number> = {
   smg: 0.12,
   sniper: 0.12,
   shotgun: 0.12,
-  lmg: 0.8,
+  lmg: 0.7,
 };
-export const ADS_LOWER_TIME = 0.15;
+/** The HMG also lowers over 0.7s; lighter guns drop quickly. */
+export const ADS_LOWER_TIME: Record<WeaponId, number> = {
+  pistol: 0.15,
+  smg: 0.15,
+  sniper: 0.15,
+  shotgun: 0.15,
+  lmg: 0.7,
+};
 /** Weapons whose shots are heavily punished while the gun is still being raised. */
 export const ADS_RAISE_SPREAD_WEAPONS: readonly WeaponId[] = ['lmg'];
 export const ADS_RAISE_SPREAD_MULT = 3;
@@ -22,7 +29,7 @@ function clamp01(value: number): number {
 export function advanceAdsProgress(current: number, aiming: boolean, dt: number, weaponId: WeaponId): number {
   const step = Math.max(0, dt);
   if (aiming) return clamp01(current + step / Math.max(0.001, ADS_RAISE_TIME[weaponId]));
-  return clamp01(current - step / Math.max(0.001, ADS_LOWER_TIME));
+  return clamp01(current - step / Math.max(0.001, ADS_LOWER_TIME[weaponId]));
 }
 
 /**
