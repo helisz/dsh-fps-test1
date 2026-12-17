@@ -6,6 +6,7 @@ import {
   DESTINY_BASE_REGEN,
   DESTINY_BASE_VITALS,
   DESTINY_DIFFICULTY,
+  DESTINY_ENEMY_BULLET_SPEED,
   DESTINY_WEAPON_CHOICES,
   destinyEnemyDamage,
   destinyModifiersFor,
@@ -91,6 +92,7 @@ import {
   type BotLane,
   type Combatant,
   type DestinyRunResult,
+  type DamageCause,
   type Difficulty,
   type DifficultyDef,
   type FeedEntry,
@@ -1007,6 +1009,16 @@ export class Game implements ZombieHost, DestinyHost {
     return count;
   }
 
+  public destinyRaycastPlayer(
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    maxDistance: number,
+  ): { distance: number; point: THREE.Vector3 } | null {
+    if (!this.destiny || !this.player.alive || this.phase !== 'playing') return null;
+    const hit = rayCharacter(origin, dir, this.buildCharacterBox(this.player), maxDistance);
+    return hit ? { distance: hit.distance, point: hit.point } : null;
+  }
+
   public destinyClearGruntBots(): void {
     const remaining: Bot[] = [];
     for (const bot of this.bots) {
@@ -1016,7 +1028,11 @@ export class Game implements ZombieHost, DestinyHost {
     this.bots = remaining;
   }
 
-  public destinyDamagePlayer(amount: number, source: string): void {
+  public destinyDamagePlayer(
+    amount: number,
+    source: string,
+    attacker?: { x: number; z: number; id?: string; cause?: DamageCause },
+  ): void {
     if (!this.destiny || this.phase !== 'playing' || !this.player.alive) return;
     if (this.settings.godMode) return;
     const takenMult = DESTINY_DIFFICULTY[this.matchConfig.difficulty].damageTakenMult;
@@ -1032,6 +1048,12 @@ export class Game implements ZombieHost, DestinyHost {
       health: this.playerVitals.health,
       shield: this.playerVitals.shield,
       lethal,
+      fromX: attacker?.x,
+      fromZ: attacker?.z,
+      cause: attacker?.cause ?? 'melee',
+      attackerId: attacker?.id,
+      attackerName: source,
+      shieldOnly: result.healthDamage === 0 && result.shieldDamage > 0,
     });
     this.recoilPitch += Math.min(0.035, 0.012 + damage * 0.0007);
     this.recoilYaw += (Math.random() - 0.5) * 0.025;
@@ -1102,6 +1124,7 @@ export class Game implements ZombieHost, DestinyHost {
 
   private endDestinyRun(): void {
     if (!this.destiny || this.phase !== 'playing') return;
+    this.destiny.clearProjectiles();
     this.destinyResult = this.destiny.getRunResult(this.playerHeadshotKills);
     this.phase = 'ended';
     this.matchRunning = false;
@@ -1141,7 +1164,11 @@ export class Game implements ZombieHost, DestinyHost {
   }
 
   /** Host callback: zombie melee and ranged damage both funnel through here. */
-  public zombieDamagePlayer(amount: number, source: string): void {
+  public zombieDamagePlayer(
+    amount: number,
+    source: string,
+    attacker?: { x: number; z: number; id?: string; cause?: DamageCause },
+  ): void {
     if (!this.zombie || this.phase !== 'playing' || !this.player.alive) return;
     if (this.settings.godMode) return;
     const damage = Math.max(0, Math.round(amount));
@@ -1156,6 +1183,12 @@ export class Game implements ZombieHost, DestinyHost {
       health: this.playerVitals.health,
       shield: this.playerVitals.shield,
       lethal,
+      fromX: attacker?.x,
+      fromZ: attacker?.z,
+      cause: attacker?.cause ?? 'melee',
+      attackerId: attacker?.id,
+      attackerName: source,
+      shieldOnly: result.healthDamage === 0 && result.shieldDamage > 0,
     });
     this.recoilPitch += Math.min(0.035, 0.012 + damage * 0.0007);
     this.recoilYaw += (Math.random() - 0.5) * 0.025;
@@ -2866,6 +2899,12 @@ export class Game implements ZombieHost, DestinyHost {
         health: this.playerVitals.health,
         shield: this.playerVitals.shield,
         lethal,
+        fromX: p.x,
+        fromZ: p.z,
+        cause: 'explosion',
+        attackerId: owner.isPlayer ? 'self' : owner.id,
+        attackerName: owner.isPlayer ? 'Your grenade' : owner.name,
+        shieldOnly: result.healthDamage === 0 && result.shieldDamage > 0,
       });
       this.recoilPitch += Math.min(0.08, 0.02 + damage * 0.0008);
       if (lethal) {
@@ -3394,6 +3433,45 @@ export class Game implements ZombieHost, DestinyHost {
       target.y + 1.1 + (Math.random() - 0.5) * 0.16,
       target.z,
     );
+    if (this.destiny) {
+      const difficulty = this.matchConfig.difficulty;
+      const mods = DESTINY_DIFFICULTY[difficulty];
+      const speed = DESTINY_ENEMY_BULLET_SPEED * mods.bulletSpeedMult;
+      const targetDistance = Math.hypot(target.x - bot.x, target.z - bot.z);
+      const travelTime = eye.distanceTo(targetPoint) / speed;
+      if (target.isPlayer) {
+        targetPoint.x += this.velX * travelTime * mods.leadFactor;
+        targetPoint.z += this.velZ * travelTime * mods.leadFactor;
+      }
+      const baseDir = targetPoint.sub(eye).normalize();
+      const distanceError =
+        bot.weaponId === 'sniper'
+          ? clamp(targetDistance / 40, 0.45, 0.95)
+          : clamp(targetDistance / bot.def.botRangeMax, 0.62, 1.9);
+      const spread = bot.def.botAimErrorDeg * DEG2RAD * this.difficultyDef.aimErrorMult * distanceError;
+      const dir = spreadDirection(baseDir, Math.max(0.002, spread));
+      const muzzle = bot.getMuzzlePosition();
+      const aimPoint = eye.clone().addScaledVector(dir, Math.max(4, targetDistance));
+      const projDir = aimPoint.sub(muzzle).normalize();
+      const damage = destinyEnemyDamage(this.destiny.level, difficulty, bot.def.damage);
+      this.destiny.spawnEnemyProjectile(
+        muzzle,
+        projDir,
+        bot.weaponId,
+        damage,
+        bot.def.range,
+        bot.x,
+        bot.z,
+        bot.id,
+        bot.name,
+      );
+      this.effects.spawnMuzzleFlash(
+        muzzle,
+        bot.weaponId === 'sniper' ? 0.58 : bot.weaponId === 'smg' ? 0.33 : 0.28,
+      );
+      this.audio.shot(bot.weaponId, { x: bot.x, y: bot.y + 1.1, z: bot.z });
+      return;
+    }
     const baseDir = targetPoint.sub(eye).normalize();
     // Bots are most dangerous inside their weapon's intended range. Outside it, their cone opens up.
     const targetDistance = Math.hypot(target.x - bot.x, target.z - bot.z);
@@ -3404,9 +3482,7 @@ export class Game implements ZombieHost, DestinyHost {
     const spread = bot.def.botAimErrorDeg * DEG2RAD * this.difficultyDef.aimErrorMult * distanceError;
     const dir = spreadDirection(baseDir, Math.max(0.002, spread));
     const muzzle = bot.getMuzzlePosition();
-    const botBaseDamage = this.destiny
-      ? destinyEnemyDamage(this.destiny.level, this.matchConfig.difficulty, bot.def.damage)
-      : bot.def.damage;
+    const botBaseDamage = bot.def.damage;
     const result = this.resolveBallistic(
       bot,
       eye,
@@ -3627,6 +3703,12 @@ export class Game implements ZombieHost, DestinyHost {
             health: 0,
             shield: 0,
             lethal: true,
+            fromX: shooter.x,
+            fromZ: shooter.z,
+            cause: 'bullet',
+            attackerId: shooter.id,
+            attackerName: shooter.name,
+            shieldOnly: false,
           });
         }
         this.registerKill(shooter, actor, weaponId, headshot, dir, hit.point);
@@ -3642,6 +3724,12 @@ export class Game implements ZombieHost, DestinyHost {
           health: this.playerVitals.health,
           shield: this.playerVitals.shield,
           lethal: false,
+          fromX: shooter.x,
+          fromZ: shooter.z,
+          cause: 'bullet',
+          attackerId: shooter.id,
+          attackerName: shooter.name,
+          shieldOnly: result.healthDamage === 0 && result.shieldDamage > 0,
         });
         this.recoilPitch += Math.min(0.035, 0.012 + damage * 0.0007);
         this.recoilYaw += (Math.random() - 0.5) * 0.025;
@@ -4004,6 +4092,7 @@ export class Game implements ZombieHost, DestinyHost {
     const snapshot: GameSnapshot = {
       phase: this.phase,
       mapId: this.world.mapId,
+      viewYaw: this.yaw,
       pauseReason: this.pauseReason,
       blueScore: this.score.blue,
       redScore: this.score.red,
@@ -4034,6 +4123,7 @@ export class Game implements ZombieHost, DestinyHost {
         reserveInfinite: !!destiny,
         reloading: this.reloading,
         reloadProgress,
+        adsProgress: this.adsProgress,
         scoped: this.scoped,
         spreadPx: this.spreadPx(),
         switching: this.weaponSwitch !== null,

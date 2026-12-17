@@ -44,6 +44,119 @@ interface GunMaterials {
 
 let mats: GunMaterials | null = null;
 
+interface FpOpticAssets {
+  glassMat: THREE.MeshBasicMaterial;
+  reticleMat: THREE.MeshBasicMaterial;
+  smgGlass: THREE.CircleGeometry;
+  smgDot: THREE.CircleGeometry;
+  smgMount: THREE.BoxGeometry;
+  lmgGlass: THREE.ShapeGeometry;
+  lmgMount: THREE.BoxGeometry;
+  crossH: THREE.PlaneGeometry;
+  crossV: THREE.PlaneGeometry;
+}
+
+let fpOpticAssets: FpOpticAssets | null = null;
+
+function roundedRectShape(width: number, height: number, radius: number): THREE.Shape {
+  const w = width / 2;
+  const h = height / 2;
+  const r = Math.min(radius, w, h);
+  const shape = new THREE.Shape();
+  shape.moveTo(-w + r, -h);
+  shape.lineTo(w - r, -h);
+  shape.quadraticCurveTo(w, -h, w, -h + r);
+  shape.lineTo(w, h - r);
+  shape.quadraticCurveTo(w, h, w - r, h);
+  shape.lineTo(-w + r, h);
+  shape.quadraticCurveTo(-w, h, -w, h - r);
+  shape.lineTo(-w, -h + r);
+  shape.quadraticCurveTo(-w, -h, -w + r, -h);
+  return shape;
+}
+
+function getFpOpticAssets(): FpOpticAssets {
+  if (!fpOpticAssets) {
+    const markShared = <T extends THREE.BufferGeometry>(geo: T): T => {
+      geo.userData.shared = true;
+      return geo;
+    };
+    fpOpticAssets = {
+      glassMat: new THREE.MeshBasicMaterial({
+        color: '#9fe3ff',
+        transparent: true,
+        opacity: 0.2,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      }),
+      reticleMat: new THREE.MeshBasicMaterial({
+        color: '#ff4136',
+        transparent: true,
+        opacity: 1,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      }),
+      smgGlass: markShared(new THREE.CircleGeometry(0.09, 40)),
+      smgDot: markShared(new THREE.CircleGeometry(0.011, 16)),
+      smgMount: markShared(new THREE.BoxGeometry(0.045, 0.04, 0.08)),
+      lmgGlass: markShared(new THREE.ShapeGeometry(roundedRectShape(0.22, 0.12, 0.014), 6)),
+      lmgMount: markShared(new THREE.BoxGeometry(0.06, 0.05, 0.08)),
+      crossH: markShared(new THREE.PlaneGeometry(0.075, 0.008)),
+      crossV: markShared(new THREE.PlaneGeometry(0.008, 0.055)),
+    };
+  }
+  return fpOpticAssets;
+}
+
+/**
+ * Frameless light-blue first-person optics for the SMG (round) and HMG (flat rectangle).
+ * The glass is physical gun geometry; the red reticle is hidden in ADS where the HUD
+ * draws a pixel-exact, screen-centered reticle instead.
+ */
+function attachFirstPersonOptic(
+  group: THREE.Group,
+  weapon: 'smg' | 'lmg',
+  m: GunMaterials,
+): void {
+  const assets = getFpOpticAssets();
+  const glass = new THREE.Mesh(
+    weapon === 'smg' ? assets.smgGlass : assets.lmgGlass,
+    assets.glassMat,
+  );
+  glass.name = weapon === 'smg' ? 'smgOpticGlass' : 'lmgOpticGlass';
+  glass.renderOrder = 5;
+
+  const reticle = new THREE.Group();
+  reticle.name = weapon === 'smg' ? 'smgOpticReticle' : 'lmgOpticReticle';
+  reticle.renderOrder = 6;
+
+  let mount: THREE.Mesh;
+  if (weapon === 'smg') {
+    glass.position.set(0, 0.32, -0.02);
+    reticle.position.set(0, 0.32, -0.018);
+    const dot = new THREE.Mesh(assets.smgDot, assets.reticleMat);
+    dot.renderOrder = 6;
+    reticle.add(dot);
+    mount = new THREE.Mesh(assets.smgMount, m.dark);
+    mount.position.set(0, 0.245, -0.02);
+  } else {
+    glass.position.set(0, 0.335, -0.08);
+    reticle.position.set(0, 0.335, -0.078);
+    const h = new THREE.Mesh(assets.crossH, assets.reticleMat);
+    h.renderOrder = 6;
+    const v = new THREE.Mesh(assets.crossV, assets.reticleMat);
+    v.renderOrder = 6;
+    reticle.add(h, v);
+    mount = new THREE.Mesh(assets.lmgMount, m.dark);
+    mount.position.set(0, 0.25, -0.08);
+  }
+
+  group.add(mount, glass, reticle);
+  group.userData.opticReticle = reticle;
+}
+
 function gunMaterials(): GunMaterials {
   if (!mats) {
     mats = {
@@ -262,6 +375,7 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
     if (fp) {
       parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.1, 0.11], [0.21, -0.32, 0.34]);
       parts.leftArm = addArm(group, m, 'left', team, [-0.015, -0.105, -0.385], [-0.18, -0.33, 0.16]);
+      attachFirstPersonOptic(group, 'smg', m);
     }
     // The muzzle anchor lives inside the SMG group; viewmodel and bots resolve it.
     group.userData.muzzle = smg.muzzlePoint;
@@ -285,6 +399,7 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
     if (fp) {
       parts.rightArm = addArm(group, m, 'right', team, [0.02, -0.11, 0.2], [0.23, -0.33, 0.39]);
       parts.leftArm = addArm(group, m, 'left', team, [-0.005, -0.02, -0.32], [-0.2, -0.3, 0.08]);
+      attachFirstPersonOptic(group, 'lmg', m);
     }
     group.userData.muzzle = hmg.muzzlePoint;
   } else {

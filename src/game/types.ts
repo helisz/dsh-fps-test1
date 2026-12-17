@@ -249,6 +249,8 @@ export interface PlayerHud {
   reserveInfinite?: boolean;
   reloading: boolean;
   reloadProgress: number;
+  /** 0..1 aim-down-sights blend (HMG raises slowly). */
+  adsProgress: number;
   scoped: boolean;
   spreadPx: number;
   switching: boolean;
@@ -293,6 +295,8 @@ export interface RadarBlip {
 export interface GameSnapshot {
   phase: GamePhase;
   mapId: MapId;
+  /** Current first-person camera yaw in radians (used by world-anchored HUD indicators). */
+  viewYaw: number;
   pauseReason: string;
   blueScore: number;
   redScore: number;
@@ -398,11 +402,26 @@ export interface ZombieRunResult {
 }
 
 export type BannerTone = 'info' | 'danger' | 'win' | 'lose' | 'warn';
+export type DamageCause = 'bullet' | 'projectile' | 'melee' | 'explosion' | 'goo';
 
 export type GameEvent =
   | { type: 'hitmarker'; kill: boolean; headshot: boolean }
   | { type: 'immune' }
-  | { type: 'player-hit'; damage: number; health: number; shield: number; lethal: boolean }
+  | {
+      type: 'player-hit';
+      damage: number;
+      health: number;
+      shield: number;
+      lethal: boolean;
+      /** World position of the attacker / projectile origin / explosion center. */
+      fromX?: number;
+      fromZ?: number;
+      cause?: DamageCause;
+      attackerId?: string;
+      attackerName?: string;
+      /** True when the hit was fully absorbed by shield (health unchanged). */
+      shieldOnly?: boolean;
+    }
   | { type: 'shield-break' }
   | { type: 'danger-change'; danger: boolean }
   | { type: 'shield-regen-start' }

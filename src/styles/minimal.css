@@ -2512,6 +2512,19 @@
   align-items: flex-start;
 }
 
+/* TDM kill feed: each entry gets its own dark translucent backing. */
+.hud-root:not(.is-zombie) .kill-feed {
+  gap: 2px;
+}
+
+.hud-root:not(.is-zombie) .feed-item {
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: rgba(3, 10, 20, 0.58);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
 .app.is-touch .hud-weapon {
   display: none;
 }
@@ -4183,5 +4196,87 @@
 
   .destiny-weapon-blurb {
     flex-basis: 100%;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Global damage direction indicator
+   Circle diameter = 80% viewport height (clamped to 96vw on narrow screens).
+   -------------------------------------------------------------------------- */
+.damage-dir-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.damage-dir {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(80vh, 96vw);
+  height: min(80vh, 96vw);
+  transform: translate(-50%, -50%) rotate(var(--damage-rot, 0rad));
+  transition: transform 60ms linear;
+  color: #ff5a45;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.damage-dir.is-shield {
+  color: #ffb347;
+}
+
+.damage-dir-anim {
+  width: 100%;
+  height: 100%;
+  animation: damageDirFade 1.15s ease-out forwards;
+}
+
+.damage-dir.is-shield .damage-dir-anim {
+  animation-name: damageDirFadeShield;
+}
+
+.damage-dir svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+@keyframes damageDirFade {
+  0% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  35% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes damageDirFadeShield {
+  0% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.78;
+  }
+  35% {
+    opacity: 0.62;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .damage-dir {
+    transition: none;
   }
 }

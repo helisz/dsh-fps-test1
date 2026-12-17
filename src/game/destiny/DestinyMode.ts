@@ -6,6 +6,7 @@ import type { GameStore } from '../store';
 import type { AimAssistTarget } from '../../systems/AimAssistSystem';
 import type {
   Combatant,
+  DamageCause,
   DestinyBossHud,
   DestinyRunResult,
   DestinyStage,
@@ -32,6 +33,8 @@ import {
   DESTINY_BIG_BOSS_DAMAGE,
   DESTINY_CARDS,
   DESTINY_DIFFICULTY,
+  DESTINY_ENEMY_BULLET_MAX_ACTIVE,
+  DESTINY_ENEMY_BULLET_MAX_RANGE,
   DESTINY_MINI_BOSS_DAMAGE,
   DESTINY_MINI_BOSS_SCALE,
   DESTINY_WAVES_PER_LEVEL,
@@ -42,6 +45,7 @@ import {
   destinyEnemyDamage,
   destinyMiniBossHealth,
   destinyModifiersFor,
+  destinyEnemyBulletSpeed,
   emptyDestinyStacks,
   rollDestinyCards,
   rollDestinyGruntCount,
@@ -65,7 +69,17 @@ export interface DestinyHost {
   /** Disposes all remaining red-side bots. */
   destinyClearGruntBots(): void;
   /** Applies boss/zombie melee damage to the player (already difficulty-scaled). */
-  destinyDamagePlayer(amount: number, source: string): void;
+  destinyDamagePlayer(
+    amount: number,
+    source: string,
+    attacker?: { x: number; z: number; id?: string; cause?: DamageCause },
+  ): void;
+  /** Segment ray test against the player's body for enemy projectile collision. */
+  destinyRaycastPlayer(
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    maxDistance: number,
+  ): { distance: number; point: THREE.Vector3 } | null;
   /** Pauses input / releases pointer lock for the weapon or upgrade overlay. */
   destinyReleaseControl(): void;
   /** Called when the level becomes cleared (refill player health/shield). */
@@ -121,6 +135,44 @@ const BOSS_NAMES = {
   big: 'Starfall Colossus',
 } as const;
 
+type ProjectileVisualKind = 'smg' | 'lmg' | 'sniper';
+
+interface DestinyEnemyProjectile {
+  id: number;
+  weaponId: WeaponId;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  speed: number;
+  traveled: number;
+  maxRange: number;
+  damage: number;
+  originX: number;
+  originZ: number;
+  ownerId: string;
+  ownerName: string;
+  whizPlayed: boolean;
+  mesh: THREE.Mesh;
+}
+
+const PROJECTILE_VISUALS: Record<
+  ProjectileVisualKind,
+  { length: number; radius: number; color: string; opacity: number }
+> = {
+  smg: { length: 0.7, radius: 0.038, color: '#ff7a5a', opacity: 0.95 },
+  lmg: { length: 1.05, radius: 0.058, color: '#ffad4a', opacity: 0.96 },
+  sniper: { length: 1.8, radius: 0.072, color: '#fff0a8', opacity: 1 },
+};
+
+function projectileVisualKind(weaponId: WeaponId): ProjectileVisualKind {
+  if (weaponId === 'lmg') return 'lmg';
+  if (weaponId === 'sniper') return 'sniper';
+  return 'smg';
+}
+
 export class DestinyMode {
   private stageValue: DestinyStage = 'weaponSelect';
   private levelValue = 1;
@@ -152,6 +204,20 @@ export class DestinyMode {
   private portalRing: THREE.Mesh | null = null;
   private portalBeam: THREE.Mesh | null = null;
   private portalOpenedAt = -Infinity;
+
+  private projectiles: DestinyEnemyProjectile[] = [];
+  private projectileSeq = 1;
+  private readonly projectilePool: Record<ProjectileVisualKind, THREE.Mesh[]> = {
+    smg: [],
+    lmg: [],
+    sniper: [],
+  };
+  private readonly projectileGeos = new Map<ProjectileVisualKind, THREE.CylinderGeometry>();
+  private readonly projectileMats = new Map<ProjectileVisualKind, THREE.MeshBasicMaterial>();
+  private readonly projPrev = new THREE.Vector3();
+  private readonly projDir = new THREE.Vector3();
+  private readonly projUp = new THREE.Vector3(0, 1, 0);
+  private readonly projQuat = new THREE.Quaternion();
 
   constructor(
     private readonly host: DestinyHost,
@@ -298,6 +364,7 @@ export class DestinyMode {
   /** Called by the host after the portal teleports the player into the arena. */
   advanceToNextLevel(): void {
     this.clearBosses();
+    this.clearProjectiles();
     this.queue = [];
     this.miniBossPending = false;
     this.bigBossSpawned = false;
@@ -380,6 +447,7 @@ export class DestinyMode {
     if (this.stageValue === 'combat') {
       this.updateSpawning();
       this.updateBosses(dt);
+      this.updateEnemyProjectiles(dt);
       this.checkWaveProgress();
     }
   }
@@ -526,7 +594,12 @@ export class DestinyMode {
           attack.hitDone = true;
           if (player.alive && dist <= boss.attackRange + 0.45 && vertical < 1.5) {
             const raw = destinyEnemyDamage(this.levelValue, this.difficulty, boss.damage);
-            this.host.destinyDamagePlayer(raw, BOSS_NAMES[boss.kind]);
+            this.host.destinyDamagePlayer(raw, BOSS_NAMES[boss.kind], {
+              x: boss.x,
+              z: boss.z,
+              id: `destiny-boss-${boss.id}`,
+              cause: 'melee',
+            });
           }
           if (boss.kind === 'big') {
             this.host.audio.bossSlam({ x: boss.x, y: boss.y + 0.5, z: boss.z });
@@ -656,8 +729,165 @@ export class DestinyMode {
     this.beginWave(this.waveValue + 1);
   }
 
+  // -------------------------------------------------------------------------
+  // Enemy projectiles (20 m/s base speed, visible ballistic bullets)
+  // -------------------------------------------------------------------------
+
+  public spawnEnemyProjectile(
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    weaponId: WeaponId,
+    damage: number,
+    maxRange: number,
+    originX: number,
+    originZ: number,
+    ownerId: string,
+    ownerName: string,
+  ): void {
+    if (this.disposed || this.stageValue !== 'combat') return;
+    if (this.projectiles.length >= DESTINY_ENEMY_BULLET_MAX_ACTIVE) return;
+    const kind = projectileVisualKind(weaponId);
+    const mesh = this.acquireProjectileMesh(kind);
+    if (!mesh) return;
+    const len = Math.hypot(dir.x, dir.y, dir.z) || 1;
+    const ux = dir.x / len;
+    const uy = dir.y / len;
+    const uz = dir.z / len;
+    const speed = destinyEnemyBulletSpeed(this.difficulty);
+    this.projDir.set(ux, uy, uz);
+    this.projQuat.setFromUnitVectors(this.projUp, this.projDir);
+    mesh.position.copy(origin);
+    mesh.quaternion.copy(this.projQuat);
+    mesh.visible = true;
+    this.projectiles.push({
+      id: this.projectileSeq++,
+      weaponId,
+      x: origin.x,
+      y: origin.y,
+      z: origin.z,
+      vx: ux * speed,
+      vy: uy * speed,
+      vz: uz * speed,
+      speed,
+      traveled: 0,
+      maxRange: Math.min(DESTINY_ENEMY_BULLET_MAX_RANGE, Math.max(4, maxRange)),
+      damage,
+      originX,
+      originZ,
+      ownerId,
+      ownerName,
+      whizPlayed: false,
+      mesh,
+    });
+  }
+
+  private acquireProjectileMesh(kind: ProjectileVisualKind): THREE.Mesh | null {
+    const pooled = this.projectilePool[kind].pop();
+    if (pooled) {
+      pooled.visible = true;
+      return pooled;
+    }
+    let geo = this.projectileGeos.get(kind);
+    if (!geo) {
+      const cfg = PROJECTILE_VISUALS[kind];
+      geo = new THREE.CylinderGeometry(cfg.radius, cfg.radius, cfg.length, 6);
+      geo.userData.shared = true;
+      this.projectileGeos.set(kind, geo);
+    }
+    let mat = this.projectileMats.get(kind);
+    if (!mat) {
+      const cfg = PROJECTILE_VISUALS[kind];
+      mat = new THREE.MeshBasicMaterial({
+        color: cfg.color,
+        transparent: true,
+        opacity: cfg.opacity,
+        toneMapped: false,
+        depthWrite: false,
+      });
+      this.projectileMats.set(kind, mat);
+    }
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    this.host.world.scene.add(mesh);
+    return mesh;
+  }
+
+  private removeProjectileAt(index: number): void {
+    const p = this.projectiles[index];
+    if (!p) return;
+    p.mesh.visible = false;
+    this.projectilePool[projectileVisualKind(p.weaponId)].push(p.mesh);
+    this.projectiles.splice(index, 1);
+  }
+
+  public clearProjectiles(): void {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      this.removeProjectileAt(i);
+    }
+  }
+
+  private updateEnemyProjectiles(dt: number): void {
+    if (this.projectiles.length === 0) return;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      if (!p) continue;
+      const step = p.speed * dt;
+      if (step <= 0) continue;
+      this.projPrev.set(p.x, p.y, p.z);
+      this.projDir.set(p.vx, p.vy, p.vz).normalize();
+      const worldHit = this.host.world.raycast(this.projPrev, this.projDir, step);
+      const playerHit = this.host.destinyRaycastPlayer(this.projPrev, this.projDir, step);
+      const worldDist = worldHit ? worldHit.distance : Infinity;
+      const playerDist = playerHit ? playerHit.distance : Infinity;
+      if (playerDist < worldDist - 0.01) {
+        this.removeProjectileAt(i);
+        this.host.destinyDamagePlayer(p.damage, p.ownerName, {
+          x: p.originX,
+          z: p.originZ,
+          id: p.ownerId,
+          cause: 'projectile',
+        });
+        if (!this.host.player.alive) break;
+        continue;
+      }
+      if (worldHit) {
+        this.host.effects.spawnWorldImpact(
+          worldHit.kind,
+          worldHit.point,
+          worldHit.normal,
+          this.host.effects.gore,
+        );
+        this.host.audio.worldImpact('stone', worldHit.point);
+        this.removeProjectileAt(i);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      p.traveled += step;
+      p.mesh.position.set(p.x, p.y, p.z);
+      if (!p.whizPlayed) {
+        const player = this.host.player;
+        const d = Math.hypot(p.x - player.x, p.y - (player.y + 1.2), p.z - player.z);
+        if (d < 2.4) {
+          p.whizPlayed = true;
+          this.host.audio.whiz({ x: p.x, y: p.y, z: p.z });
+        }
+      }
+      if (
+        p.traveled >= p.maxRange ||
+        p.y < -3 ||
+        Math.abs(p.x) > 19 ||
+        Math.abs(p.z) > 21
+      ) {
+        this.removeProjectileAt(i);
+      }
+    }
+  }
+
   private finishLevel(): void {
     this.queue = [];
+    this.clearProjectiles();
     this.host.destinyClearGruntBots();
     this.clearBosses();
     this.host.world.setDestinyGateLocked(false);
@@ -869,6 +1099,17 @@ export class DestinyMode {
     if (this.disposed) return;
     this.disposed = true;
     this.clearBosses();
+    this.clearProjectiles();
+    for (const kind of Object.keys(this.projectilePool) as ProjectileVisualKind[]) {
+      for (const mesh of this.projectilePool[kind]) {
+        mesh.parent?.remove(mesh);
+      }
+      this.projectilePool[kind].length = 0;
+    }
+    for (const geo of this.projectileGeos.values()) geo.dispose();
+    for (const mat of this.projectileMats.values()) mat.dispose();
+    this.projectileGeos.clear();
+    this.projectileMats.clear();
     if (this.portalGroup) {
       this.portalGroup.parent?.remove(this.portalGroup);
     }

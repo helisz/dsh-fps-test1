@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { formatTime, WEAPONS } from '../game/config';
 import { DEFAULT_TDM_CLASS, TDM_CLASSES, THROWABLES } from '../game/classes';
+import { ADS_OPTIC_RETICLE_START } from '../game/ads';
+import { damageWorldBearing, normalizeRadians, relativeDamageAngle } from '../game/damageDirection';
 import type { GameStore } from '../game/store';
 import type { BannerTone, GameSnapshot, KillCause } from '../game/types';
 import { Minimap } from './Minimap';
@@ -52,6 +54,34 @@ interface HitFlashState {
   damage: number;
   lethal: boolean;
 }
+
+interface DamageDirState {
+  id: number;
+  /** World bearing = atan2(dx, -dz). Null renders a full-ring pulse (omni/self damage). */
+  bearing: number | null;
+  shieldOnly: boolean;
+  version: number;
+}
+
+function buildDamageArcPath(halfAngle = Math.PI / 7, innerR = 42.5, outerR = 49): string {
+  const point = (r: number, angle: number): [number, number] => [
+    Number((50 + Math.sin(angle) * r).toFixed(2)),
+    Number((50 - Math.cos(angle) * r).toFixed(2)),
+  ];
+  const os = point(outerR, -halfAngle);
+  const oe = point(outerR, halfAngle);
+  const ie = point(innerR, halfAngle);
+  const is = point(innerR, -halfAngle);
+  return [
+    `M ${os[0]} ${os[1]}`,
+    `A ${outerR} ${outerR} 0 0 1 ${oe[0]} ${oe[1]}`,
+    `L ${ie[0]} ${ie[1]}`,
+    `A ${innerR} ${innerR} 0 0 0 ${is[0]} ${is[1]}`,
+    'Z',
+  ].join(' ');
+}
+
+const DAMAGE_ARC_PATH = buildDamageArcPath();
 
 function KillSkullBadge({ headshot }: { headshot: boolean; streak: number }) {
   const accent = headshot ? '#ff4d4d' : '#c9d2dc';
@@ -223,6 +253,8 @@ export function Hud({
   const [hitFlash, setHitFlash] = useState<HitFlashState | null>(null);
   const [shieldBreak, setShieldBreak] = useState<{ id: number } | null>(null);
   const [scopeFlash, setScopeFlash] = useState<{ id: number; color: string } | null>(null);
+  const [damageDirs, setDamageDirs] = useState<DamageDirState[]>([]);
+  const damageDirsRef = useRef<DamageDirState[]>([]);
   const [showScore, setShowScore] = useState(false);
   const seq = useRef(0);
   const timers = useRef<Record<string, number | null>>({});
@@ -232,6 +264,72 @@ export function Hud({
     const prev = timers.current[key];
     if (prev) window.clearTimeout(prev);
     timers.current[key] = window.setTimeout(fn, ms);
+  };
+
+  const addDamageDirection = (event: {
+    damage: number;
+    fromX?: number;
+    fromZ?: number;
+    attackerId?: string;
+    shieldOnly?: boolean;
+  }) => {
+    const snap = store.getSnapshot();
+    const playerBlip = snap.radar.find((b) => b.isPlayer);
+    let bearing: number | null = null;
+    if (
+      event.fromX !== undefined &&
+      event.fromZ !== undefined &&
+      playerBlip &&
+      event.attackerId !== 'self'
+    ) {
+      const dx = event.fromX - playerBlip.x;
+      const dz = event.fromZ - playerBlip.z;
+      if (Math.hypot(dx, dz) >= 0.75) bearing = damageWorldBearing(dx, dz);
+    }
+    const shieldOnly = !!event.shieldOnly;
+    const current = damageDirsRef.current;
+    let merged: DamageDirState | null = null;
+    for (const existing of current) {
+      if (existing.bearing === null || bearing === null) {
+        if (existing.bearing === null && bearing === null) {
+          merged = existing;
+          break;
+        }
+        continue;
+      }
+      if (Math.abs(normalizeRadians(existing.bearing - bearing)) <= 0.24) {
+        merged = existing;
+        break;
+      }
+    }
+    seq.current++;
+    const version = seq.current;
+    let next: DamageDirState[];
+    if (merged) {
+      const mergedId = merged.id;
+      next = current.map((item) =>
+        item.id === mergedId
+          ? {
+              ...item,
+              shieldOnly: item.shieldOnly && shieldOnly,
+              version,
+            }
+          : item,
+      );
+    } else {
+      next = [
+        ...current.slice(-5),
+        { id: version, bearing, shieldOnly, version },
+      ];
+    }
+    damageDirsRef.current = next;
+    setDamageDirs(next);
+    const id = merged ? merged.id : version;
+    schedule('damage-dir-' + id, () => {
+      const filtered = damageDirsRef.current.filter((item) => item.id !== id);
+      damageDirsRef.current = filtered;
+      setDamageDirs(filtered);
+    }, 1150);
   };
 
   useEffect(() => {
@@ -248,6 +346,7 @@ export function Hud({
         seq.current++;
         setHitFlash({ id: seq.current, damage: event.damage, lethal: event.lethal });
         schedule('hitflash', () => setHitFlash(null), event.lethal ? 900 : 480);
+        addDamageDirection(event);
       } else if (event.type === 'shield-break') {
         seq.current++;
         setShieldBreak({ id: seq.current });
@@ -286,6 +385,13 @@ export function Hud({
       timers.current = {};
     };
   }, [store]);
+
+  useEffect(() => {
+    if (snapshot.phase !== 'playing') {
+      damageDirsRef.current = [];
+      setDamageDirs([]);
+    }
+  }, [snapshot.phase]);
 
   useEffect(() => {
     if (snapshot.phase !== 'playing' || zombieRun) {
@@ -351,6 +457,20 @@ export function Hud({
   const sniperScoped = player.alive && player.scoped && player.weaponId === 'sniper';
   const aiming = player.alive && player.scoped;
   const ads = aiming && player.weaponId !== 'sniper';
+  const adsOpticWeapon = player.weaponId === 'smg' || player.weaponId === 'lmg';
+  const adsOpticActive =
+    player.alive &&
+    player.scoped &&
+    adsOpticWeapon &&
+    !player.reloading &&
+    !player.switching;
+  const adsOpticProgress = adsOpticActive
+    ? clamp01(
+        (player.adsProgress - ADS_OPTIC_RETICLE_START) /
+          Math.max(0.001, 1 - ADS_OPTIC_RETICLE_START),
+      )
+    : 0;
+  const adsOpticVisible = adsOpticProgress > 0;
   const respawnProgress = clamp01(1 - player.respawnIn / 3);
   const crosshairStyle = { '--gap': `${player.spreadPx}px` } as CSSProperties;
 
@@ -359,6 +479,41 @@ export function Hud({
       {snapshot.phase === 'playing' && (
         <div className="fps-counter" aria-label="Frames per second">
           {fps ?? '--'} FPS
+        </div>
+      )}
+      {damageDirs.length > 0 && (
+        <div className="damage-dir-layer" aria-hidden="true">
+          {damageDirs.map((indicator) => {
+            const rotation = relativeDamageAngle(indicator.bearing, snapshot.viewYaw);
+            return (
+              <div
+                key={indicator.id}
+                className={
+                  'damage-dir' +
+                  (indicator.shieldOnly ? ' is-shield' : ' is-health') +
+                  (indicator.bearing === null ? ' is-omni' : '')
+                }
+                style={{ '--damage-rot': `${rotation}rad` } as CSSProperties}
+              >
+                <div key={indicator.version} className="damage-dir-anim">
+                  <svg viewBox="0 0 100 100" focusable="false">
+                    {indicator.bearing === null ? (
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="46"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.6"
+                      />
+                    ) : (
+                      <path d={DAMAGE_ARC_PATH} fill="currentColor" stroke="rgba(255,255,255,0.35)" strokeWidth="0.35" />
+                    )}
+                  </svg>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
       {sniperScoped && (
@@ -526,13 +681,30 @@ export function Hud({
           ))}
       </div>
 
-      {!sniperScoped && player.alive && (
+      {!sniperScoped && player.alive && !adsOpticVisible && (
         <div className={`crosshair${hitmarker ? ' has-hit' : ''}${ads ? ' is-ads' : ''}`} style={crosshairStyle} aria-hidden="true">
           <span className="crosshair-bar crosshair-bar--top" />
           <span className="crosshair-bar crosshair-bar--bottom" />
           <span className="crosshair-bar crosshair-bar--left" />
           <span className="crosshair-bar crosshair-bar--right" />
           <span className="crosshair-dot" />
+        </div>
+      )}
+
+      {adsOpticVisible && (
+        <div
+          className={`ads-optic-reticle ads-optic-reticle--${player.weaponId}`}
+          style={{ opacity: adsOpticProgress }}
+          aria-hidden="true"
+        >
+          {player.weaponId === 'lmg' ? (
+            <>
+              <span className="ads-optic-cross ads-optic-cross--h" />
+              <span className="ads-optic-cross ads-optic-cross--v" />
+            </>
+          ) : (
+            <span className="ads-optic-reddot" />
+          )}
         </div>
       )}
 

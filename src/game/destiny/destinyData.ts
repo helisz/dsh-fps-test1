@@ -18,12 +18,16 @@ export interface DestinyDifficultyMods {
   enemyDamageMult: number;
   /** Extra multiplier applied to damage the player receives in Destiny. */
   damageTakenMult: number;
+  /** Enemy projectile speed multiplier (base speed is DESTINY_ENEMY_BULLET_SPEED). */
+  bulletSpeedMult: number;
+  /** How strongly bots lead their shots toward the player's current velocity. */
+  leadFactor: number;
 }
 
 export const DESTINY_DIFFICULTY: Record<Difficulty, DestinyDifficultyMods> = {
-  easy: { enemyHpMult: 0.85, enemyDamageMult: 0.8, damageTakenMult: 0.85 },
-  normal: { enemyHpMult: 1, enemyDamageMult: 1, damageTakenMult: 1 },
-  hard: { enemyHpMult: 1.2, enemyDamageMult: 1.2, damageTakenMult: 1.2 },
+  easy: { enemyHpMult: 0.85, enemyDamageMult: 0.8, damageTakenMult: 0.85, bulletSpeedMult: 0.9, leadFactor: 0.2 },
+  normal: { enemyHpMult: 1, enemyDamageMult: 1, damageTakenMult: 1, bulletSpeedMult: 1, leadFactor: 0.55 },
+  hard: { enemyHpMult: 1.2, enemyDamageMult: 1.2, damageTakenMult: 1.2, bulletSpeedMult: 1.1, leadFactor: 0.8 },
 };
 
 /** Red-side grunt base health before level/difficulty scaling. */
@@ -34,6 +38,13 @@ export const DESTINY_MINI_BOSS_SCALE = 2;
 export const DESTINY_BIG_BOSS_SCALE = 3;
 export const DESTINY_MINI_BOSS_DAMAGE = 22;
 export const DESTINY_BIG_BOSS_DAMAGE = 35;
+export const DESTINY_ENEMY_BULLET_SPEED = 20;
+export const DESTINY_ENEMY_BULLET_MAX_RANGE = 60;
+export const DESTINY_ENEMY_BULLET_MAX_ACTIVE = 96;
+
+export function destinyEnemyBulletSpeed(difficulty: Difficulty): number {
+  return DESTINY_ENEMY_BULLET_SPEED * DESTINY_DIFFICULTY[difficulty].bulletSpeedMult;
+}
 
 export function destinyGruntHealth(level: number, difficulty: Difficulty): number {
   const mods = DESTINY_DIFFICULTY[difficulty];

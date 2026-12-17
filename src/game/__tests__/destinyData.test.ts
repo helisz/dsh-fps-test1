@@ -6,10 +6,12 @@ import {
   DESTINY_CARD_ORDER,
   DESTINY_CARDS,
   DESTINY_DIFFICULTY,
+  DESTINY_ENEMY_BULLET_SPEED,
   DESTINY_WEAPON_CHOICES,
   DESTINY_WAVES_PER_LEVEL,
   destinyBigBossHealth,
   destinyEnemyDamage,
+  destinyEnemyBulletSpeed,
   destinyGruntHealth,
   destinyMiniBossHealth,
   destinyModifiersFor,
@@ -73,6 +75,12 @@ describe('Destiny mode data', () => {
       10 * DESTINY_DIFFICULTY.hard.enemyDamageMult,
       5,
     );
+    expect(DESTINY_ENEMY_BULLET_SPEED).toBe(20);
+    expect(destinyEnemyBulletSpeed('easy')).toBeCloseTo(18, 5);
+    expect(destinyEnemyBulletSpeed('normal')).toBe(20);
+    expect(destinyEnemyBulletSpeed('hard')).toBeCloseTo(22, 5);
+    expect(DESTINY_DIFFICULTY.easy.leadFactor).toBeLessThan(DESTINY_DIFFICULTY.normal.leadFactor);
+    expect(DESTINY_DIFFICULTY.normal.leadFactor).toBeLessThan(DESTINY_DIFFICULTY.hard.leadFactor);
     expect(DESTINY_DIFFICULTY.hard.damageTakenMult).toBeGreaterThan(
       DESTINY_DIFFICULTY.normal.damageTakenMult,
     );

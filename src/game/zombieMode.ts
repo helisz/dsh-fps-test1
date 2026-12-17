@@ -38,7 +38,11 @@ export interface ZombieHost {
   readonly store: GameStore;
   readonly player: Combatant;
   /** Applies damage to the player and handles death / run cleanup. */
-  zombieDamagePlayer(amount: number, source: string): void;
+  zombieDamagePlayer(
+    amount: number,
+    source: string,
+    attacker?: { x: number; z: number; id?: string; cause?: 'bullet' | 'projectile' | 'melee' | 'explosion' | 'goo' },
+  ): void;
   /** Releases mouse capture and enables the between-wave shop. */
   zombieReleaseControlForShop(): void;
   /** Swaps the front-door visuals once the boss smashes in. */
@@ -833,7 +837,12 @@ export class ZombieMode {
         const vertical = Math.abs(player.y - a.y);
         const reach = a.def.attackRange + (a.kind === 'brute' ? 0.38 : 0.14);
         if (player.alive && dist <= reach && vertical < (a.kind === 'brute' ? 1.5 : 1.25)) {
-          this.host.zombieDamagePlayer(a.damage, a.def.name);
+          this.host.zombieDamagePlayer(a.damage, a.def.name, {
+            x: a.x,
+            z: a.z,
+            id: `zombie-${a.id}`,
+            cause: 'melee',
+          });
         }
       }
     }
@@ -879,7 +888,14 @@ export class ZombieMode {
         // Splash only when the impact is in range, on the player's floor, and has line of
         // sight. A wall between the impact and the player blocks the damage entirely.
         const hit = gooImpactHitsPlayer(impact, player, this.host.world, p.radius);
-        if (hit) this.host.zombieDamagePlayer(p.damage, 'Spitter');
+        if (hit) {
+          this.host.zombieDamagePlayer(p.damage, 'Spitter', {
+            x: p.start.x,
+            z: p.start.z,
+            id: 'spitter-goo',
+            cause: 'goo',
+          });
+        }
         this.spawnGooSplash(impact.point, hit);
         this.host.audio.gooSplat({ x: impact.point.x, y: impact.point.y, z: impact.point.z });
         this.host.world.scene.remove(p.mesh);

@@ -409,6 +409,53 @@
   transform: translate(-50%, -50%);
 }
 
+/* ADS red reticle for SMG (dot) and HMG (cross); rendered in the HUD so it stays
+   exactly on the camera aim point while the physical optic sits on the gun model. */
+.ads-optic-reticle {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 13;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.ads-optic-reddot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ff4136;
+  box-shadow:
+    0 0 0 1px rgba(52, 6, 6, 0.78),
+    0 0 7px rgba(255, 65, 54, 0.5);
+  transform: translate(-50%, -50%);
+}
+
+.ads-optic-cross {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  background: #ff4136;
+  box-shadow: 0 0 0 1px rgba(52, 6, 6, 0.55);
+}
+
+.ads-optic-cross--h {
+  width: 24px;
+  height: 2px;
+  transform: translate(-50%, -50%);
+}
+
+.ads-optic-cross--v {
+  width: 2px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+}
+
 .hitmarker {
   position: fixed;
   inset: 0;
@@ -828,7 +875,7 @@
   width: 100%;
   padding: 1px;
   overflow: hidden;
-  border: 1px solid rgba(173, 228, 255, 0.42);
+  border: 1px solid rgba(4, 10, 18, 0.94);
   border-radius: 4px;
   background: rgba(2, 10, 22, 0.52);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);

@@ -40,6 +40,7 @@ export function createInitialSnapshot(): GameSnapshot {
   return {
     phase: 'menu',
     mapId: DEFAULT_MATCH_CONFIG.mapId,
+    viewYaw: 0,
     pauseReason: '',
     blueScore: 0,
     redScore: 0,
@@ -65,6 +66,7 @@ export function createInitialSnapshot(): GameSnapshot {
       reserveAmmo: reserves[primary],
       reloading: false,
       reloadProgress: 0,
+      adsProgress: 0,
       scoped: false,
       spreadPx: 8,
       switching: false,

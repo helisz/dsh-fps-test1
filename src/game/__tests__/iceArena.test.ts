@@ -14,7 +14,7 @@ describe('Ice Arena cover and collider geometry', () => {
     expect(HALF_COVER_HEIGHT).toBeLessThanOrEqual(1.05);
   });
 
-  it('replaces the four tall crate stacks with 18m ice pillars', () => {
+  it('replaces the four tall crate stacks with 18m snow pillars', () => {
     const fullCrates = OBSTACLES.filter((o) => o.kind === 'crate' && o.h >= 1.65);
     expect(fullCrates).toHaveLength(0);
     const tallPillars = OBSTACLES.filter((o) => o.kind === 'pillar' && o.h >= 10);

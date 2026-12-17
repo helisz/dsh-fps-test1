@@ -4,6 +4,7 @@ import { createMuzzleFlash, type MuzzleFlashInstance } from './muzzleFlash.js';
 import { createFlashbang, createFragGrenade, type ThrowableModel } from './throwableModels.js';
 import type { ThrowableId, WeaponId } from './types';
 import { buildGunModel, type GunParts } from './weaponModels';
+import { ADS_OPTIC_RETICLE_START } from './ads';
 
 export interface ViewState {
   visible: boolean;
@@ -50,6 +51,8 @@ interface WeaponView {
   idleSeed: number;
   parts: GunParts;
   rest: PartRest;
+  /** 3D optic reticle on SMG/HMG, hidden once the HUD ADS reticle takes over. */
+  scopeReticle: THREE.Object3D | null;
 }
 
 interface ReloadMotion {
@@ -93,9 +96,10 @@ const BASE_POSE: Record<WeaponId, { pos: [number, number, number]; rot: [number,
 const ADS_POSE: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
   // The top of these guns/sights sits on or just below the crosshair line, never above it.
   pistol: { pos: [0.0, -0.078, -0.56], rot: [0.012, 0.0, 0.0] },
-  smg: { pos: [0.0, -0.128, -0.52], rot: [0.015, 0.0, 0.0] },
+  // SMG / HMG are lowered slightly so the mounted optic glass sits at screen center.
+  smg: { pos: [0.0, -0.1441, -0.52], rot: [0.015, 0.0, 0.0] },
   shotgun: { pos: [0.0, -0.129, -0.54], rot: [0.02, 0.0, 0.0] },
-  lmg: { pos: [0.0, -0.133, -0.56], rot: [0.02, 0.0, 0.0] },
+  lmg: { pos: [0.0, -0.1548, -0.56], rot: [0.02, 0.0, 0.0] },
 };
 
 /** ADS support-hand offsets from the hip pose: pistol wraps the magazine, SMG stays on the foregrip. */
@@ -343,6 +347,7 @@ export class ViewModel {
         idleSeed: Math.random() * 10,
         parts,
         rest,
+        scopeReticle: (group.userData.opticReticle as THREE.Object3D | undefined) ?? null,
       });
     }
 
@@ -618,6 +623,9 @@ export class ViewModel {
       const sniperScoped = state.scoped && id === 'sniper';
       const isActive = state.visible && id === state.weaponId && !sniperScoped;
       w.group.visible = isActive;
+      if (w.scopeReticle) {
+        w.scopeReticle.visible = !(isActive && ads >= ADS_OPTIC_RETICLE_START);
+      }
 
       w.muzzleFlash.update(dt);
 

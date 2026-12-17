@@ -795,6 +795,43 @@ export class World {
         );
         g.add(block);
       }
+    } else if (def.h >= 10) {
+      // Super-tall snow pillars: matte stacked snow, deliberately no emissive/crystal glow.
+      const layers = iceObstacleLayers(def);
+      layers.forEach((layer, index) => {
+        const block = new THREE.Mesh(
+          new THREE.BoxGeometry(layer.w, layer.h, layer.d),
+          index === 1 ? mats.snowDim : mats.snowMat,
+        );
+        block.position.set(0, layer.y0 + layer.h / 2, 0);
+        block.castShadow = true;
+        block.receiveShadow = true;
+        this.tagLayer(block, 'BulletHitbox');
+        g.add(block);
+      });
+
+      const top = layers[layers.length - 1];
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(top.w * 1.06, 0.22, top.d * 1.06),
+        mats.snowMat,
+      );
+      cap.position.set(0, def.h + 0.02, 0);
+      cap.castShadow = true;
+      cap.receiveShadow = true;
+      g.add(cap);
+
+      const drifts: Array<[number, number, number, number]> = [
+        [-def.w * 0.42, 0.18, def.d * 0.38, 0.46],
+        [def.w * 0.42, 0.15, -def.d * 0.38, 0.4],
+        [0, def.h + 0.08, top.d * 0.34, 0.32],
+      ];
+      for (const [x, y, z, r] of drifts) {
+        const drift = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 5), mats.snowMat);
+        drift.scale.y = 0.55;
+        drift.position.set(x, y, z);
+        drift.receiveShadow = true;
+        g.add(drift);
+      }
     } else {
       // Stepped crystal pillar: three exact hitboxes match the three visible blocks.
       for (const layer of iceObstacleLayers(def)) {
@@ -1287,7 +1324,13 @@ export class World {
 
     // Floor.
     const floorHit = rayPlaneY(origin, direction, 0, maxDistance);
-    if (floorHit && Math.abs(floorHit.point.x) <= ARENA_HALF_X + 0.2 && Math.abs(floorHit.point.z) <= ARENA_HALF_Z + 0.2) {
+    const floorInBounds =
+      floorHit &&
+      (this.mapId === 'destiny-arena'
+        ? destinyIsOnMap(floorHit.point.x, floorHit.point.z)
+        : Math.abs(floorHit.point.x) <= ARENA_HALF_X + 0.2 &&
+          Math.abs(floorHit.point.z) <= ARENA_HALF_Z + 0.2);
+    if (floorHit && floorInBounds) {
       consider(floorHit, 'floor');
     }
 
