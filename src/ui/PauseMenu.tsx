@@ -54,14 +54,14 @@ export function PauseMenu({
           <button type="button" className="ui-btn" onClick={onQuit}>
             QUIT
           </button>
+          <button type="button" className="ui-btn ui-btn--primary ui-pause-resume" onClick={onResume}>
+            RESUME
+          </button>
         </div>
         <div className="ui-pause-settings" role="group" aria-label="Settings">
           <SettingsFields settings={settings} onChange={onSettingsChange} />
         </div>
       </div>
-      <button type="button" className="ui-cta" onClick={onResume}>
-        RESUME
-      </button>
     </div>
   );
 }

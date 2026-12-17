@@ -479,8 +479,8 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
           <div className="ammo-line">
             <span className={`ammo-mag${player.ammo === 0 ? ' is-empty' : ''}`}>{player.ammo}</span>
             <span className="ammo-slash">/</span>
-            <span className={`ammo-reserve${player.reserveMags === 0 ? ' is-empty' : ''}`}>
-              {player.reserveMags}
+            <span className={`ammo-reserve${player.reserveAmmo === 0 ? ' is-empty' : ''}`}>
+              {player.reserveAmmo}
             </span>
           </div>
           <div className="weapon-status">
@@ -493,7 +493,7 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
               </>
             ) : player.switching ? (
               <span className="status-text">SWITCHING</span>
-            ) : player.ammo === 0 && player.reserveMags === 0 ? (
+            ) : player.ammo === 0 && player.reserveAmmo === 0 ? (
               <span className="status-text status-text--warn">NO AMMO</span>
             ) : null}
           </div>
@@ -509,6 +509,20 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
           ))}
         </div>
       </div>
+
+      {touchMode && (
+        <div
+          className="hud-mobile-ammo"
+          aria-label={def.shortName + ' ammunition, ' + player.ammo + ' in magazine, ' + player.reserveAmmo + ' in reserve'}
+        >
+          <span className="hud-mobile-weapon">{def.shortName}</span>
+          <span className={'hud-mobile-mag' + (player.ammo === 0 ? ' is-empty' : '')}>{player.ammo}</span>
+          <span className="hud-mobile-slash">/</span>
+          <span className={'hud-mobile-reserve' + (player.reserveAmmo === 0 ? ' is-empty' : '')}>
+            {player.reserveAmmo}
+          </span>
+        </div>
+      )}
 
       {!player.alive && !zombieRun && (
         <div className="death-overlay" role="alert">

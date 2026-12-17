@@ -7,28 +7,13 @@ import {
   TEAM_SIZE_MAX,
   TEAM_SIZE_MIN,
   TIME_LIMIT_OPTIONS,
-  WEAPONS,
 } from '../game/config';
 import type { Difficulty, GameSettings, MapId, MatchConfig } from '../game/types';
-import { ZOMBIE_DIFFICULTY, ZOMBIE_START_WEAPON } from '../game/zombieData';
-import { SPOOKY_WINDOWS } from '../game/world/spookyHouseData';
 import { HowToPlay } from './HowToPlay';
 import { SettingsFields } from './SettingsFields';
 import { useFullscreen } from './fullscreen';
-import {
-  FullscreenIcon,
-  HeartIcon,
-  SkullIcon,
-  SnowflakeIcon,
-  WeaponIcon,
-} from './icons';
-import {
-  BackIcon,
-  CloseIcon,
-  QuestionIcon,
-  SettingsIcon,
-  WindowIcon,
-} from './uiIcons';
+import { FullscreenIcon, SkullIcon, SnowflakeIcon } from './icons';
+import { BackIcon, CloseIcon, QuestionIcon, SettingsIcon } from './uiIcons';
 
 interface MainMenuProps {
   config: MatchConfig;
@@ -46,12 +31,7 @@ const PRESETS = [1, 3, 5, 10];
 const DIFFICULTY_ORDER: Difficulty[] = ['easy', 'normal', 'hard'];
 const TDM_MAPS = MAPS.filter((m) => m.mode === 'tdm');
 const ZOMBIE_MAPS = MAPS.filter((m) => m.mode === 'zombie');
-const FIRST_BOSS_WAVE = 5;
 const TITLE_LINE = 'Winter does not forgive.';
-
-function formatMultiplier(value: number): string {
-  return value.toFixed(2).replace(/0$/, '');
-}
 
 export function MainMenu({ config, settings, onConfigChange, onSettingsChange, onDeploy, touchMode }: MainMenuProps) {
   const [view, setView] = useState<MenuView>('home');
@@ -88,7 +68,6 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
 
   const visibleMaps = activeMode === 'zombie' ? ZOMBIE_MAPS : TDM_MAPS;
   const isZombie = activeMode === 'zombie';
-  const hpMultiplier = formatMultiplier(ZOMBIE_DIFFICULTY[config.difficulty].hpMult);
 
   const fullscreenButton =
     fullscreen.supported && !fullscreen.isFullscreen ? (
@@ -152,26 +131,6 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
       </section>
     </div>
   ) : null;
-
-  const zombieInfoRow = (
-    <div className="ui-info-row" aria-label="Zombie Survival summary">
-      <span className="ui-info">
-        <WeaponIcon weapon={ZOMBIE_START_WEAPON} size={24} />
-        {WEAPONS[ZOMBIE_START_WEAPON].shortName}
-      </span>
-      <span className="ui-info">
-        <WindowIcon size={14} />
-        {SPOOKY_WINDOWS.length} Windows
-      </span>
-      <span className="ui-info">
-        <HeartIcon size={14} />1 Life
-      </span>
-      <span className="ui-info">
-        <SkullIcon size={14} />
-        Butcher W{FIRST_BOSS_WAVE}
-      </span>
-    </div>
-  );
 
   if (view === 'mode') {
     return (
@@ -242,7 +201,9 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
         </div>
 
         <div className="ui-map-layout">
-          <div className="ui-maps" role="radiogroup" aria-label="Map">
+          <div className="ui-map-column">
+            <span className="ui-options-title">MAP LIST</span>
+            <div className="ui-maps" role="radiogroup" aria-label="Map">
             {visibleMaps.map((map) => {
               const selected = map.id === activeMap.id;
               return (
@@ -261,14 +222,12 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
                 </button>
               );
             })}
+            </div>
           </div>
 
           <div className="ui-options">
-            <div className="ui-difficulty" role="group" aria-label="Difficulty">
-              <div className="ui-difficulty-head">
-                <span className="ui-options-title">Difficulty</span>
-                {isZombie && <span className="ui-difficulty-stat">{'HP ×' + hpMultiplier}</span>}
-              </div>
+            <div className="ui-form-row ui-form-row--difficulty" role="group" aria-label="Difficulty">
+              <span className="ui-form-label">DIFFICULTY</span>
               <div className="ui-seg">
                 {DIFFICULTY_ORDER.map((id) => (
                   <button
@@ -382,8 +341,6 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
             )}
           </div>
         </div>
-
-        {isZombie && zombieInfoRow}
 
         <button type="button" className="ui-cta" aria-label="Deploy match" onClick={onDeploy}>
           DEPLOY

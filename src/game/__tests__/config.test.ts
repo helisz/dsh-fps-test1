@@ -5,6 +5,7 @@ import {
   WEAPONS,
   WEAPON_ORDER,
   accuracyPercent,
+  reserveAmmoFor,
   sanitizeConfig,
   sanitizePreferences,
   sanitizeSettings,
@@ -26,6 +27,9 @@ describe('game configuration', () => {
     expect(WEAPONS.pistol.reserveMags).toBe(4);
     expect(WEAPONS.smg.reserveMags).toBe(3);
     expect(WEAPONS.sniper.reserveMags).toBe(2);
+    expect(reserveAmmoFor('pistol')).toBe(48);
+    expect(reserveAmmoFor('smg')).toBe(90);
+    expect(reserveAmmoFor('sniper')).toBe(10);
   });
 
   it('keeps difficulty changes strictly in the AI domain', () => {

@@ -5,7 +5,7 @@ import {
   ZOMBIE_KINDS,
   ZOMBIE_SHOP,
   getBossHealth,
-  getZombieReserveMags,
+  getZombieReserveAmmo,
   getZombieWave,
   getZombieWaveForDifficulty,
   waveClearBonus,
@@ -32,11 +32,12 @@ describe('Zombie Survival data', () => {
     expect(WEAPONS.shotgun.reloadTime).toBeGreaterThan(WEAPONS.smg.reloadTime);
   });
 
-  it('doubles reserve magazines in Zombie mode while keeping TDM unchanged', () => {
-    expect(getZombieReserveMags('pistol')).toBe(8);
-    expect(getZombieReserveMags('smg')).toBe(6);
-    expect(getZombieReserveMags('shotgun')).toBe(8);
-    expect(getZombieReserveMags('lmg')).toBe(4);
+  it('doubles reserve ammunition in Zombie mode while keeping TDM unchanged', () => {
+    expect(getZombieReserveAmmo('pistol')).toBe(96);
+    expect(getZombieReserveAmmo('smg')).toBe(180);
+    expect(getZombieReserveAmmo('sniper')).toBe(20);
+    expect(getZombieReserveAmmo('shotgun')).toBe(48);
+    expect(getZombieReserveAmmo('lmg')).toBe(320);
   });
 
   it('registers Spooky House as a zombie map and sanitizes that selection', () => {

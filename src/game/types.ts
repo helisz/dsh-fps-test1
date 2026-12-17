@@ -184,7 +184,7 @@ export interface PlayerHud {
   weaponId: WeaponId;
   ammo: number;
   magSize: number;
-  reserveMags: number;
+  reserveAmmo: number;
   reloading: boolean;
   reloadProgress: number;
   scoped: boolean;
@@ -197,7 +197,7 @@ export interface WeaponSlotHud {
   name: string;
   shortName: string;
   mag: number;
-  reserveMags: number;
+  reserveAmmo: number;
   active: boolean;
 }
 

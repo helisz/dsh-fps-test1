@@ -1,4 +1,4 @@
-import { WEAPONS } from './config';
+import { reserveAmmoFor } from './config';
 import type { Difficulty, WeaponId } from './types';
 
 export type ZombieKind = 'walker' | 'runner' | 'spitter' | 'brute';
@@ -173,9 +173,9 @@ export function waveClearBonus(wave: number): number {
   return 50 + 25 * wave;
 }
 
-/** Zombie Survival doubles reserve magazine capacity for every weapon (TDM stays unchanged). */
-export function getZombieReserveMags(id: WeaponId): number {
-  return WEAPONS[id].reserveMags * 2;
+/** Zombie Survival doubles reserve ammunition for every weapon (TDM stays unchanged). */
+export function getZombieReserveAmmo(id: WeaponId): number {
+  return reserveAmmoFor(id) * 2;
 }
 
 export const ZOMBIE_SHOP = {

@@ -27,7 +27,7 @@ export const MAPS: readonly MapMeta[] = [
     id: 'ice-arena',
     name: 'Ice Arena',
     tag: 'Symmetrical · 3 lanes',
-    blurb: 'Hold the line.',
+    blurb: 'A frozen rink funnels every fight around its central fountain.',
     size: '60×40m',
     mode: 'tdm',
   },
@@ -35,7 +35,7 @@ export const MAPS: readonly MapMeta[] = [
     id: 'italian-town',
     name: 'Italian Town',
     tag: 'Asymmetric · Coastal',
-    blurb: 'Own the piazza.',
+    blurb: 'Sunlit lanes cross the piazza between red roofs and tight corners.',
     size: '60×40m',
     mode: 'tdm',
   },
@@ -43,7 +43,7 @@ export const MAPS: readonly MapMeta[] = [
     id: 'spooky-house',
     name: 'Spooky House',
     tag: 'Zombie survival · Solo',
-    blurb: 'Hold the manor.',
+    blurb: 'A dark manor hides narrow rooms, boarded windows and blind corners.',
     size: '24×18m',
     mode: 'zombie',
   },
@@ -297,6 +297,12 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     botFireIntervalMult: 1.2,
   },
 };
+
+/** Convert a weapon's spare magazine capacity into an exact reserve bullet count. */
+export function reserveAmmoFor(id: WeaponId): number {
+  const def = WEAPONS[id];
+  return def.reserveMags * def.magSize;
+}
 
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   easy: {

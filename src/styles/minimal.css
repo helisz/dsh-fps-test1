@@ -2397,5 +2397,219 @@
   overflow: visible;
 }
 
+/* --- Map-list heading, configuration glass panel, and responsive form fit - */
+
+.ui-map-column {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+}
+
+.ui-map-layout > .ui-options {
+  gap: 6px;
+  padding: clamp(6px, 1.2vmin, 10px);
+  border: 1px solid rgba(178, 229, 255, 0.22);
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(80, 155, 230, 0.12), transparent 62%),
+    linear-gradient(160deg, rgba(6, 22, 42, 0.74), rgba(4, 14, 28, 0.66));
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px) saturate(1.05);
+  -webkit-backdrop-filter: blur(14px) saturate(1.05);
+}
+
+@media (max-width: 380px) {
+  .ui-map-layout > .ui-options {
+    gap: 4px;
+    padding: 5px;
+  }
+
+  .ui-form-row {
+    gap: 4px;
+  }
+
+  .ui-form-label {
+    min-width: 0;
+    font-size: 9px;
+    letter-spacing: 0.03em;
+  }
+
+  .ui-form-row > .ui-step {
+    gap: 1px;
+    padding: 1px;
+  }
+
+  .ui-form-row > .ui-step button {
+    width: 29px;
+  }
+
+  .ui-form-row > .ui-step output {
+    min-width: 18px;
+    font-size: 19px;
+  }
+
+  .ui-form-row > .ui-seg,
+  .ui-form-row > .ui-presets {
+    gap: 1px;
+    padding: 1px;
+  }
+
+  .ui-form-row > .ui-seg button {
+    padding-inline: 2px;
+    font-size: 9px;
+  }
+
+  .ui-form-row > .ui-presets button {
+    padding-inline: 0;
+    font-size: 9px;
+  }
+}
+
+/* --- Combat HUD refinements --------------------------------------------- */
+
+.kill-feed {
+  top: calc(48px + env(safe-area-inset-top, 0px));
+  right: auto;
+  left: calc(16px + env(safe-area-inset-left, 0px));
+  align-items: flex-start;
+}
+
+.app.is-touch .hud-weapon {
+  display: none;
+}
+
+.hud-mobile-ammo {
+  position: absolute;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 14;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 11px 5px;
+  border: 1px solid rgba(163, 215, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(3, 13, 28, 0.56);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  color: #eaf7ff;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
+  transform: translateX(-50%);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+.hud-mobile-weapon {
+  color: var(--ice-200);
+  font-family: var(--body);
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.hud-mobile-mag {
+  color: #fff;
+  font-family: var(--display);
+  font-size: 17px;
+}
+
+.hud-mobile-slash {
+  color: var(--ice-200);
+  font-size: 10px;
+}
+
+.hud-mobile-reserve {
+  color: var(--ice-100);
+  font-family: var(--display);
+  font-size: 13px;
+}
+
+.hud-mobile-mag.is-empty,
+.hud-mobile-reserve.is-empty {
+  color: #ff8a72;
+}
+
+/* --- Pause action row ---------------------------------------------------- */
+
+.ui-btn--primary {
+  border-color: rgba(255, 255, 255, 0.58);
+  background: linear-gradient(180deg, #ffd76e 0%, #ffb347 48%, #ff8a2e 100%);
+  color: #241408;
+  box-shadow:
+    0 4px 0 #a64a0c,
+    0 10px 24px rgba(0, 0, 0, 0.28),
+    inset 0 2px 0 rgba(255, 255, 255, 0.45);
+}
+
+.ui-btn--primary:hover {
+  border-color: rgba(255, 255, 255, 0.7);
+  background: linear-gradient(180deg, #ffe08a 0%, #ffc05b 48%, #ff9a3c 100%);
+}
+
+.ui-btn--primary:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 2px 0 #a64a0c,
+    0 6px 14px rgba(0, 0, 0, 0.24),
+    inset 0 2px 0 rgba(255, 255, 255, 0.38);
+}
+
+.ui-pause-actions {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.ui-pause-actions .ui-btn {
+  padding-inline: 10px;
+  font-size: clamp(13px, 2.8vmin, 16px);
+}
+
+.ui-pause-resume {
+  margin-left: auto;
+}
+
+.ui-overlay--pause {
+  padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Compact form-row segmented buttons keep their three labels readable. */
+.ui-form-row > .ui-seg button {
+  padding-inline: 2px;
+  font-size: 10px;
+  letter-spacing: 0;
+}
+
+@media (max-width: 380px) {
+  .ui-form-row > .ui-seg button {
+    padding-inline: 0;
+    font-size: 9px;
+  }
+}
+
+@media (max-width: 340px) {
+  .ui-map-layout {
+    gap: 4px;
+  }
+
+  .ui-map-layout > .ui-options {
+    padding: 3px;
+  }
+
+  .ui-form-row > .ui-seg {
+    padding: 0;
+  }
+}
+
+
+
+
 
 

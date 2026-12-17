@@ -1,6 +1,6 @@
 import { PLAYER_MAX_HEALTH, WEAPONS } from '../game/config';
 import type { GameSnapshot, WeaponId } from '../game/types';
-import { ZOMBIE_SHOP, getZombieReserveMags } from '../game/zombieData';
+import { ZOMBIE_SHOP, getZombieReserveAmmo } from '../game/zombieData';
 import { HeartIcon, WeaponIcon } from './icons';
 import { CoinIcon } from './uiIcons';
 
@@ -78,8 +78,8 @@ export function ZombieShop({ snapshot, onBuyWeapon, onBuyAmmo, onBuyHealth, onSt
                 {snapshot.weapons.map((w) => {
                   const price = ammoPrice(w.id);
                   const def = WEAPONS[w.id];
-                  const maxReserve = getZombieReserveMags(w.id);
-                  const full = w.mag >= def.magSize && w.reserveMags >= maxReserve;
+                  const maxReserve = getZombieReserveAmmo(w.id);
+                  const full = w.mag >= def.magSize && w.reserveAmmo >= maxReserve;
                   const affordable = price !== null && points >= price;
                   return (
                     <div key={w.id} className="ui-ammo-row">
@@ -89,7 +89,7 @@ export function ZombieShop({ snapshot, onBuyWeapon, onBuyAmmo, onBuyHealth, onSt
                       </div>
                       <div className="ui-ammo-count">
                         <b>{w.mag}</b>
-                        <span>/{w.reserveMags}</span>
+                        <span>/{w.reserveAmmo}</span>
                       </div>
                       <button
                         type="button"

@@ -22,6 +22,7 @@ import {
   RESPAWN_TIME,
   WEAPON_ORDER,
   WEAPONS,
+  reserveAmmoFor,
   accuracyPercent,
   clamp,
   sanitizeConfig,
@@ -63,7 +64,7 @@ import {
 import { ViewModel, type ViewState } from './viewmodel';
 import { World } from './world/World';
 import { ALL_WEAPON_ORDER } from './config';
-import { ZOMBIE_SHOP, ZOMBIE_START_WEAPON, getZombieReserveMags } from './zombieData';
+import { ZOMBIE_SHOP, ZOMBIE_START_WEAPON, getZombieReserveAmmo } from './zombieData';
 import { ZombieMode, type ZombieHost } from './zombieMode';
 import { SPOOKY_PLAYER_SPAWN } from './world/spookyHouseData';
 
@@ -189,12 +190,12 @@ export class Game implements ZombieHost {
     shotgun: WEAPONS.shotgun.magSize,
     lmg: WEAPONS.lmg.magSize,
   };
-  private reserveMags: Record<WeaponId, number> = {
-    pistol: WEAPONS.pistol.reserveMags,
-    smg: WEAPONS.smg.reserveMags,
-    sniper: WEAPONS.sniper.reserveMags,
-    shotgun: WEAPONS.shotgun.reserveMags,
-    lmg: WEAPONS.lmg.reserveMags,
+  private reserveAmmo: Record<WeaponId, number> = {
+    pistol: reserveAmmoFor('pistol'),
+    smg: reserveAmmoFor('smg'),
+    sniper: reserveAmmoFor('sniper'),
+    shotgun: reserveAmmoFor('shotgun'),
+    lmg: reserveAmmoFor('lmg'),
   };
   private reloading = false;
   private reloadStart = 0;
@@ -495,7 +496,7 @@ export class Game implements ZombieHost {
     this.ownedWeapons = [ZOMBIE_START_WEAPON];
     for (const id of ALL_WEAPON_ORDER) {
       this.mags[id] = WEAPONS[id].magSize;
-      this.reserveMags[id] = getZombieReserveMags(id);
+      this.reserveAmmo[id] = getZombieReserveAmmo(id);
     }
     this.reloading = false;
     this.reloadStart = 0;
@@ -615,7 +616,7 @@ export class Game implements ZombieHost {
     if (price === null || !mode.spendPoints(price)) return false;
     this.ownedWeapons.push(id);
     this.mags[id] = WEAPONS[id].magSize;
-    this.reserveMags[id] = getZombieReserveMags(id);
+    this.reserveAmmo[id] = getZombieReserveAmmo(id);
     this.activeWeapon = id;
     this.player.weaponId = id;
     this.viewModel.setActive(id);
@@ -635,11 +636,11 @@ export class Game implements ZombieHost {
     const price = this.zombieAmmoPrice(id);
     if (price === null) return false;
     const def = WEAPONS[id];
-    const maxReserve = getZombieReserveMags(id);
-    if (this.mags[id] >= def.magSize && this.reserveMags[id] >= maxReserve) return false;
+    const maxReserve = getZombieReserveAmmo(id);
+    if (this.mags[id] >= def.magSize && this.reserveAmmo[id] >= maxReserve) return false;
     if (!mode.spendPoints(price)) return false;
     this.mags[id] = def.magSize;
-    this.reserveMags[id] = maxReserve;
+    this.reserveAmmo[id] = maxReserve;
     this.audio.weaponReady();
     this.publishNow();
     return true;
@@ -977,12 +978,12 @@ export class Game implements ZombieHost {
       shotgun: WEAPONS.shotgun.magSize,
       lmg: WEAPONS.lmg.magSize,
     };
-    this.reserveMags = {
-      pistol: WEAPONS.pistol.reserveMags,
-      smg: WEAPONS.smg.reserveMags,
-      sniper: WEAPONS.sniper.reserveMags,
-      shotgun: WEAPONS.shotgun.reserveMags,
-      lmg: WEAPONS.lmg.reserveMags,
+    this.reserveAmmo = {
+      pistol: reserveAmmoFor('pistol'),
+      smg: reserveAmmoFor('smg'),
+      sniper: reserveAmmoFor('sniper'),
+      shotgun: reserveAmmoFor('shotgun'),
+      lmg: reserveAmmoFor('lmg'),
     };
     this.reloading = false;
     this.reloadStart = 0;
@@ -1505,9 +1506,12 @@ export class Game implements ZombieHost {
     }
 
     if (this.reloading && now >= this.reloadEnd) {
-      if (this.reserveMags[this.activeWeapon] > 0) {
-        this.reserveMags[this.activeWeapon] -= 1;
-        this.mags[this.activeWeapon] = WEAPONS[this.activeWeapon].magSize;
+      const def = WEAPONS[this.activeWeapon];
+      const need = Math.max(0, def.magSize - this.mags[this.activeWeapon]);
+      const loaded = Math.min(need, this.reserveAmmo[this.activeWeapon]);
+      if (loaded > 0) {
+        this.mags[this.activeWeapon] += loaded;
+        this.reserveAmmo[this.activeWeapon] -= loaded;
       }
       this.reloading = false;
     }
@@ -1530,7 +1534,7 @@ export class Game implements ZombieHost {
     if (this.reloading || this.weaponSwitch || !this.player.alive) return;
     const def = WEAPONS[this.activeWeapon];
     if (this.mags[this.activeWeapon] >= def.magSize) return;
-    if (this.reserveMags[this.activeWeapon] <= 0) return;
+    if (this.reserveAmmo[this.activeWeapon] <= 0) return;
     this.reloading = true;
     this.reloadStart = this.time;
     this.reloadEnd = this.time + def.reloadTime;
@@ -1609,13 +1613,13 @@ export class Game implements ZombieHost {
   }
 
   /**
-   * When a magazine runs dry, reload immediately if reserve magazines remain.
-   * Only switch to another weapon once the current weapon is completely out of reserve mags.
+   * When a magazine runs dry, reload immediately if reserve ammunition remains.
+   * Only switch to another weapon once the current weapon is completely out of reserve ammo.
    */
   private handleEmptyMagazine(): void {
     if (!this.player.alive || this.phase !== 'playing') return;
     if (this.reloading || this.weaponSwitch) return;
-    if (this.reserveMags[this.activeWeapon] > 0) {
+    if (this.reserveAmmo[this.activeWeapon] > 0) {
       this.startReload();
       return;
     }
@@ -1630,7 +1634,7 @@ export class Game implements ZombieHost {
     }
     for (let offset = 1; offset < order.length; offset++) {
       const id = order[(currentIndex + offset) % order.length];
-      if (this.reserveMags[id] > 0) {
+      if (this.reserveAmmo[id] > 0) {
         this.startWeaponSwitch(id);
         return;
       }
@@ -2145,14 +2149,14 @@ export class Game implements ZombieHost {
         weaponId: this.activeWeapon,
         ammo: this.mags[this.activeWeapon],
         magSize: def.magSize,
-        reserveMags: this.reserveMags[this.activeWeapon],
+        reserveAmmo: this.reserveAmmo[this.activeWeapon],
         reloading: this.reloading,
         reloadProgress,
         scoped: this.scoped,
         spreadPx: this.spreadPx(),
         switching: this.weaponSwitch !== null,
       },
-      weapons: buildWeaponSlots(this.mags, this.reserveMags, this.activeWeapon, this.getWeaponOrder()),
+      weapons: buildWeaponSlots(this.mags, this.reserveAmmo, this.activeWeapon, this.getWeaponOrder()),
       radar,
       feed: this.feed.slice(),
       scoreRows: this.zombie ? [] : this.buildScoreRows(),

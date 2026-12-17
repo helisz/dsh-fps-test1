@@ -5,12 +5,13 @@ import {
   PLAYER_MAX_HEALTH,
   WEAPON_ORDER,
   WEAPONS,
+  reserveAmmoFor,
 } from './config';
 import type { GameEvent, GameSnapshot, WeaponId, WeaponSlotHud } from './types';
 
 export function buildWeaponSlots(
   mags: Record<string, number>,
-  reserveMags: Record<string, number>,
+  reserveAmmo: Record<string, number>,
   active: string,
   order: readonly WeaponId[] = WEAPON_ORDER,
 ): WeaponSlotHud[] {
@@ -19,7 +20,7 @@ export function buildWeaponSlots(
     name: WEAPONS[id].name,
     shortName: WEAPONS[id].shortName,
     mag: mags[id] ?? WEAPONS[id].magSize,
-    reserveMags: reserveMags[id] ?? WEAPONS[id].reserveMags,
+    reserveAmmo: reserveAmmo[id] ?? reserveAmmoFor(id),
     active: id === active,
   }));
 }
@@ -47,7 +48,7 @@ export function createInitialSnapshot(): GameSnapshot {
       weaponId: DEFAULT_PRIMARY_WEAPON,
       ammo: WEAPONS[DEFAULT_PRIMARY_WEAPON].magSize,
       magSize: WEAPONS[DEFAULT_PRIMARY_WEAPON].magSize,
-      reserveMags: WEAPONS[DEFAULT_PRIMARY_WEAPON].reserveMags,
+      reserveAmmo: reserveAmmoFor(DEFAULT_PRIMARY_WEAPON),
       reloading: false,
       reloadProgress: 0,
       scoped: false,
@@ -56,7 +57,7 @@ export function createInitialSnapshot(): GameSnapshot {
     },
     weapons: buildWeaponSlots(
       { pistol: WEAPONS.pistol.magSize, smg: WEAPONS.smg.magSize, sniper: WEAPONS.sniper.magSize },
-      { pistol: WEAPONS.pistol.reserveMags, smg: WEAPONS.smg.reserveMags, sniper: WEAPONS.sniper.reserveMags },
+      { pistol: reserveAmmoFor('pistol'), smg: reserveAmmoFor('smg'), sniper: reserveAmmoFor('sniper') },
       DEFAULT_PRIMARY_WEAPON,
     ),
     radar: [],
