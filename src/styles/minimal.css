@@ -2521,49 +2521,71 @@
   left: 50%;
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   z-index: 14;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: #eaf7ff;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+}
+
+.hud-mobile-ammo-line {
   display: inline-flex;
   align-items: baseline;
   justify-content: center;
   gap: 5px;
-  padding: 4px 11px 5px;
-  border: 1px solid rgba(163, 215, 255, 0.18);
-  border-radius: 999px;
-  background: rgba(3, 13, 28, 0.56);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
-  color: #eaf7ff;
-  line-height: 1;
-  white-space: nowrap;
-  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
-  transform: translateX(-50%);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  pointer-events: none;
 }
 
 .hud-mobile-weapon {
-  color: var(--ice-200);
+  color: #effaff;
   font-family: var(--body);
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 900;
   letter-spacing: 0.1em;
+  line-height: 1;
   text-transform: uppercase;
+  text-shadow:
+    0 1px 0 rgba(2, 10, 22, 0.95),
+    0 3px 8px rgba(0, 0, 0, 0.72);
 }
 
 .hud-mobile-mag {
   color: #fff;
   font-family: var(--display);
-  font-size: 17px;
+  font-size: 34px;
+  line-height: 0.92;
+  text-shadow:
+    0 3px 0 rgba(2, 10, 22, 0.74),
+    0 7px 16px rgba(0, 0, 0, 0.55);
 }
 
 .hud-mobile-slash {
-  color: var(--ice-200);
-  font-size: 10px;
+  color: #d4ebfc;
+  font-size: 15px;
+  font-weight: 700;
+  text-shadow:
+    0 2px 0 rgba(2, 10, 22, 0.9),
+    0 4px 10px rgba(0, 0, 0, 0.6);
 }
 
 .hud-mobile-reserve {
-  color: var(--ice-100);
+  color: #e4f7ff;
   font-family: var(--display);
-  font-size: 13px;
+  font-size: 19px;
+  line-height: 1;
+  text-shadow:
+    0 2px 0 rgba(2, 10, 22, 0.9),
+    0 5px 12px rgba(0, 0, 0, 0.58);
 }
 
 .hud-mobile-mag.is-empty,
@@ -3450,7 +3472,7 @@
     0 4px 0 rgba(1, 8, 18, 0.4),
     inset 0 1px 0 rgba(255, 255, 255, 0.18);
   pointer-events: auto;
-  touch-action: manipulation;
+  touch-action: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:
@@ -3525,7 +3547,7 @@
     0 4px 0 rgba(1, 8, 18, 0.42),
     inset 0 1px 0 rgba(255, 255, 255, 0.18);
   pointer-events: auto;
-  touch-action: manipulation;
+  touch-action: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:

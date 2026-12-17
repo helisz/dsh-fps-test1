@@ -580,10 +580,12 @@ export function Hud({ store, snapshot, gore, showFps = false, touchMode = false 
           aria-label={def.shortName + ' ammunition, ' + player.ammo + ' in magazine, ' + player.reserveAmmo + ' in reserve'}
         >
           <span className="hud-mobile-weapon">{def.shortName}</span>
-          <span className={'hud-mobile-mag' + (player.ammo === 0 ? ' is-empty' : '')}>{player.ammo}</span>
-          <span className="hud-mobile-slash">/</span>
-          <span className={'hud-mobile-reserve' + (player.reserveAmmo === 0 ? ' is-empty' : '')}>
-            {player.reserveAmmo}
+          <span className="hud-mobile-ammo-line">
+            <span className={'hud-mobile-mag' + (player.ammo === 0 ? ' is-empty' : '')}>{player.ammo}</span>
+            <span className="hud-mobile-slash">/</span>
+            <span className={'hud-mobile-reserve' + (player.reserveAmmo === 0 ? ' is-empty' : '')}>
+              {player.reserveAmmo}
+            </span>
           </span>
         </div>
       )}

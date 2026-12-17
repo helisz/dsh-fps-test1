@@ -171,6 +171,8 @@ interface Candidate {
   angle: number;
   bodyAngle: number;
   score: number;
+  blocked: boolean;
+  wrapper: AimAssistTarget | null;
 }
 
 const DEG2RAD = Math.PI / 180;
@@ -203,6 +205,7 @@ export class AimAssistSystem {
   private debugLine: THREE.LineSegments | null = null;
 
   private readonly raycaster = new THREE.Raycaster();
+  private readonly candidatePool: Candidate[] = [];
   private readonly origin = new THREE.Vector3();
   private readonly forward = new THREE.Vector3();
   private readonly tmpPos = new THREE.Vector3();
@@ -288,15 +291,21 @@ export class AimAssistSystem {
     camera.getWorldDirection(this.forward);
 
     const bias = clamp(config.targetHeightBias, 0, 1);
-    const candidates: Candidate[] = [];
+    const pool = this.candidatePool;
+    let candidateCount = 0;
 
     for (let i = 0; i < targets.length; i++) {
       const raw = targets[i];
       let id: string;
-      let target: AimAssistTarget;
+      let sourceTarget: AimAssistTarget | null = null;
+      let sourceObject: THREE.Object3D | null = null;
+      let feetX = 0;
+      let feetY = 0;
+      let feetZ = 0;
       let centerX: number;
       let centerY: number;
       let centerZ: number;
+      let height = 1.8;
       let radius: number;
 
       if ((raw as THREE.Object3D).isObject3D) {
@@ -305,24 +314,20 @@ export class AimAssistSystem {
         const data = obj.userData ?? {};
         if (data.isAlive === false) continue;
         obj.getWorldPosition(this.tmpPos);
-        const height = typeof data.aimAssistHeight === 'number' ? data.aimAssistHeight : 1.8;
+        height = typeof data.aimAssistHeight === 'number' ? data.aimAssistHeight : 1.8;
         radius = typeof data.aimAssistRadius === 'number' ? data.aimAssistRadius : 0.4;
         id = typeof data.aimAssistId === 'string' ? data.aimAssistId : obj.uuid;
-        centerX = this.tmpPos.x;
-        centerY = this.tmpPos.y + height * bias;
-        centerZ = this.tmpPos.z;
-        target = {
-          id,
-          object3D: obj,
-          position: this.tmpPos.clone(),
-          radius,
-          height,
-          isAlive: true,
-        };
+        feetX = this.tmpPos.x;
+        feetY = this.tmpPos.y;
+        feetZ = this.tmpPos.z;
+        centerX = feetX;
+        centerY = feetY + height * bias;
+        centerZ = feetZ;
+        sourceObject = obj;
       } else {
         const t = raw as AimAssistTarget;
         if (t.isAlive === false) continue;
-        const height = t.height ?? 1.8;
+        height = t.height ?? 1.8;
         if (t.boundingBox) {
           const box = t.boundingBox;
           centerX = (box.min.x + box.max.x) * 0.5;
@@ -338,7 +343,7 @@ export class AimAssistSystem {
           radius = t.radius ?? 0.4;
         }
         id = t.id ?? t.object3D?.uuid ?? `target-${i}`;
-        target = t;
+        sourceTarget = t;
       }
 
       radius = Math.max(0.05, radius);
@@ -348,8 +353,10 @@ export class AimAssistSystem {
       const distance = Math.hypot(dx, dy, dz);
       if (distance < 0.05 || distance > config.maxRange) continue;
 
-      const dir = this.tmpVec.set(dx / distance, dy / distance, dz / distance);
-      const dot = this.forward.dot(dir);
+      const dirX = dx / distance;
+      const dirY = dy / distance;
+      const dirZ = dz / distance;
+      const dot = this.forward.x * dirX + this.forward.y * dirY + this.forward.z * dirZ;
       if (dot <= 0) continue;
 
       const angle = Math.acos(clamp(dot, -1, 1));
@@ -357,44 +364,101 @@ export class AimAssistSystem {
       const effectiveCone = detectionRad + bodyAngle;
       if (angle > effectiveCone) continue;
 
-      if (obstacles && distance > LOS_MARGIN + 0.05) {
-        if (this.isBlocked(this.origin, dir, distance - LOS_MARGIN, obstacles)) continue;
+      let candidate = pool[candidateCount];
+      if (!candidate) {
+        candidate = {
+          target: { position: new THREE.Vector3() },
+          id: '',
+          center: new THREE.Vector3(),
+          dir: new THREE.Vector3(),
+          distance: 0,
+          angle: 0,
+          bodyAngle: 0,
+          score: 0,
+          blocked: false,
+          wrapper: null,
+        };
+        pool.push(candidate);
+      }
+      candidateCount++;
+
+      if (sourceObject) {
+        if (!candidate.wrapper) {
+          candidate.wrapper = {
+            position: new THREE.Vector3(),
+            radius,
+            height,
+            isAlive: true,
+          };
+        }
+        const wrapper = candidate.wrapper;
+        wrapper.id = id;
+        wrapper.object3D = sourceObject;
+        wrapper.position.set(feetX, feetY, feetZ);
+        wrapper.radius = radius;
+        wrapper.height = height;
+        candidate.target = wrapper;
+      } else {
+        candidate.target = sourceTarget!;
       }
 
-      const score = angle / Math.max(effectiveCone, 1e-4) + 0.15 * (distance / config.maxRange);
-      candidates.push({
-        target,
-        id,
-        center: new THREE.Vector3(centerX, centerY, centerZ),
-        dir: dir.clone(),
-        distance,
-        angle,
-        bodyAngle,
-        score,
-      });
+      candidate.id = id;
+      candidate.center.set(centerX, centerY, centerZ);
+      candidate.dir.set(dirX, dirY, dirZ);
+      candidate.distance = distance;
+      candidate.angle = angle;
+      candidate.bodyAngle = bodyAngle;
+      candidate.score =
+        angle / Math.max(effectiveCone, 1e-4) + 0.15 * (distance / config.maxRange);
+      candidate.blocked = false;
     }
 
-    if (candidates.length === 0) {
+    if (candidateCount === 0) {
       this.currentTargetId = null;
       this.activeTarget = null;
       this.updateDebug(null, detectionRad);
       return neutralResult();
     }
 
-    let best = candidates[0];
-    let current: Candidate | null = null;
-    for (const candidate of candidates) {
-      if (candidate.score < best.score) best = candidate;
-      if (candidate.id === this.currentTargetId) current = candidate;
+    // Pick the best target, test line-of-sight only for candidates we would actually use,
+    // and keep the current target until another is meaningfully closer (hysteresis).
+    const hysteresisRad = Math.max(0, config.hysteresisDeg) * DEG2RAD;
+    let chosen: Candidate | null = null;
+    for (;;) {
+      let best: Candidate | null = null;
+      let current: Candidate | null = null;
+      for (let i = 0; i < candidateCount; i++) {
+        const candidate = pool[i];
+        if (candidate.blocked) continue;
+        if (!best || candidate.score < best.score) best = candidate;
+        if (candidate.id === this.currentTargetId) current = candidate;
+      }
+      if (!best) break;
+
+      let pick = best;
+      if (current && best.id !== current.id) {
+        if (current.angle - best.angle <= hysteresisRad) pick = current;
+      } else if (current) {
+        pick = current;
+      }
+
+      if (
+        obstacles &&
+        pick.distance > LOS_MARGIN + 0.05 &&
+        this.isBlocked(this.origin, pick.dir, pick.distance - LOS_MARGIN, obstacles)
+      ) {
+        pick.blocked = true;
+        continue;
+      }
+      chosen = pick;
+      break;
     }
 
-    // Target hysteresis: keep the current target until another is meaningfully closer to the crosshair.
-    let chosen = best;
-    if (current && best.id !== current.id) {
-      const hysteresisRad = Math.max(0, config.hysteresisDeg) * DEG2RAD;
-      if (current.angle - best.angle <= hysteresisRad) chosen = current;
-    } else if (current) {
-      chosen = current;
+    if (!chosen) {
+      this.currentTargetId = null;
+      this.activeTarget = null;
+      this.updateDebug(null, detectionRad);
+      return neutralResult();
     }
 
     this.currentTargetId = chosen.id;

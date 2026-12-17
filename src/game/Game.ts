@@ -207,6 +207,8 @@ export class Game implements ZombieHost {
   readonly audio: AudioManager;
   readonly haptics: HapticsManager;
   private readonly aimAssist = new AimAssistSystem();
+  private readonly aimAssistTargetPool = new Map<string, AimAssistTarget>();
+  private readonly aimAssistTargets: AimAssistTarget[] = [];
   private readonly aimAssistObstacleTester = (
     origin: THREE.Vector3,
     direction: THREE.Vector3,
@@ -1710,16 +1712,25 @@ export class Game implements ZombieHost {
 
   private buildAimAssistTargets(): AimAssistTarget[] {
     if (this.zombie) return this.zombie.getAimAssistTargets();
-    const targets: AimAssistTarget[] = [];
+    const targets = this.aimAssistTargets;
+    targets.length = 0;
     for (const bot of this.bots) {
       if (!bot.alive || bot.team === this.player.team) continue;
-      targets.push({
-        id: bot.id,
-        position: new THREE.Vector3(bot.x, bot.y, bot.z),
-        radius: BOT_BODY_RADIUS,
-        height: BOT_HEAD_CENTER_HEIGHT + BOT_HEAD_RADIUS,
-        isAlive: true,
-      });
+      let target = this.aimAssistTargetPool.get(bot.id);
+      if (!target) {
+        target = {
+          id: bot.id,
+          position: new THREE.Vector3(bot.x, bot.y, bot.z),
+          radius: BOT_BODY_RADIUS,
+          height: BOT_HEAD_CENTER_HEIGHT + BOT_HEAD_RADIUS,
+          isAlive: true,
+        };
+        this.aimAssistTargetPool.set(bot.id, target);
+      } else {
+        target.position.set(bot.x, bot.y, bot.z);
+        target.isAlive = true;
+      }
+      targets.push(target);
     }
     return targets;
   }
@@ -2466,7 +2477,8 @@ export class Game implements ZombieHost {
         } else if (!this.scoped && this.input.wasMousePressed(0)) {
           wantsFire = true;
         }
-      } else if (this.scoped) {
+      } else if (this.scoped && this.input.isMouseDown(2)) {
+        // Touch AIM auto-fires while held; gamepad LT only aims and must not fire.
         wantsFire = true;
       } else {
         wantsFire = def.mode === 'auto' ? this.input.isMouseDown(0) : this.input.wasMousePressed(0);

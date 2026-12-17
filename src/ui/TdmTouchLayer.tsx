@@ -1,3 +1,4 @@
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { TDM_CLASSES, THROWABLES } from '../game/classes';
 import type { GameSnapshot } from '../game/types';
 import { ClassIcon, GrenadeIcon, FlashbangIcon, SkillIcon } from './icons';
@@ -46,6 +47,17 @@ export function TdmTouchLayer({ snapshot, onOpenClass, onThrow, onUseSkill }: Td
     (pendingDef ? ', next life ' + pendingDef.name : '') +
     '.';
 
+  // Fire on pointerdown so these buttons still respond while another finger is dragging the look zone.
+  const press = (action: () => void) => (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    action();
+  };
+  const keyActivate = (action: () => void) => (event: ReactMouseEvent<HTMLButtonElement>) => {
+    if (event.detail === 0) action();
+  };
+
   return (
     <div className="tdm-touch-layer">
       <button
@@ -53,7 +65,8 @@ export function TdmTouchLayer({ snapshot, onOpenClass, onThrow, onUseSkill }: Td
         className={'tdm-class-btn' + (hasPending ? ' has-pending' : '')}
         aria-label={classAria}
         title="Change class"
-        onClick={onOpenClass}
+        onPointerDown={press(onOpenClass)}
+        onClick={keyActivate(onOpenClass)}
       >
         <ClassIcon size={18} />
         <span className="tdm-class-label">CLASS</span>
@@ -67,7 +80,12 @@ export function TdmTouchLayer({ snapshot, onOpenClass, onThrow, onUseSkill }: Td
             className={'tdm-dock-btn tdm-dock-btn--throw' + (throwDisabled ? ' is-disabled' : '')}
             aria-label={throwAria}
             disabled={throwDisabled}
-            onClick={onThrow}
+            onPointerDown={press(() => {
+              if (!throwDisabled) onThrow();
+            })}
+            onClick={keyActivate(() => {
+              if (!throwDisabled) onThrow();
+            })}
           >
             <span className="tdm-dock-key" aria-hidden="true">3</span>
             {player.throwableId === 'flashbang' ? <FlashbangIcon size={18} /> : <GrenadeIcon size={18} />}
@@ -82,7 +100,12 @@ export function TdmTouchLayer({ snapshot, onOpenClass, onThrow, onUseSkill }: Td
             className={'tdm-dock-btn tdm-dock-btn--skill' + (cooling ? ' is-cooling' : ' is-ready')}
             aria-label={skillAria}
             disabled={skillDisabled}
-            onClick={onUseSkill}
+            onPointerDown={press(() => {
+              if (!skillDisabled) onUseSkill();
+            })}
+            onClick={keyActivate(() => {
+              if (!skillDisabled) onUseSkill();
+            })}
           >
             <span className="tdm-dock-key" aria-hidden="true">4</span>
             {player.skillId ? <SkillIcon skill={player.skillId} size={18} /> : <ClassIcon size={18} />}

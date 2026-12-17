@@ -8,6 +8,8 @@ export interface BoxHit {
 }
 
 const EPS = 1e-7;
+const scratchHead = new Vector3();
+const scratchBody = new Box3();
 
 /** Ray vs axis-aligned box (slab method). Returns the entry hit, or null. */
 export function rayBox(origin: Vector3, dir: Vector3, box: Box3, maxDistance = Infinity): BoxHit | null {
@@ -15,18 +17,20 @@ export function rayBox(origin: Vector3, dir: Vector3, box: Box3, maxDistance = I
   let tmax = Infinity;
   let hitAxis = -1;
   let hitSign = 0;
-  const o = [origin.x, origin.y, origin.z];
-  const d = [dir.x, dir.y, dir.z];
-  const mn = [box.min.x, box.min.y, box.min.z];
-  const mx = [box.max.x, box.max.y, box.max.z];
+  // Scalar slab tests avoid allocating temporary arrays for every solid on every raycast.
+  const ox = origin.x;
+  const oy = origin.y;
+  const oz = origin.z;
+  const dx = dir.x;
+  const dy = dir.y;
+  const dz = dir.z;
 
-  for (let a = 0; a < 3; a++) {
-    if (Math.abs(d[a]) < EPS) {
-      if (o[a] < mn[a] || o[a] > mx[a]) return null;
-      continue;
-    }
-    let t1 = (mn[a] - o[a]) / d[a];
-    let t2 = (mx[a] - o[a]) / d[a];
+  // X slab
+  if (Math.abs(dx) < EPS) {
+    if (ox < box.min.x || ox > box.max.x) return null;
+  } else {
+    let t1 = (box.min.x - ox) / dx;
+    let t2 = (box.max.x - ox) / dx;
     let sign = -1;
     if (t1 > t2) {
       const tmp = t1;
@@ -36,7 +40,51 @@ export function rayBox(origin: Vector3, dir: Vector3, box: Box3, maxDistance = I
     }
     if (t1 > tmin) {
       tmin = t1;
-      hitAxis = a;
+      hitAxis = 0;
+      hitSign = sign;
+    }
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return null;
+  }
+
+  // Y slab
+  if (Math.abs(dy) < EPS) {
+    if (oy < box.min.y || oy > box.max.y) return null;
+  } else {
+    let t1 = (box.min.y - oy) / dy;
+    let t2 = (box.max.y - oy) / dy;
+    let sign = -1;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+      sign = 1;
+    }
+    if (t1 > tmin) {
+      tmin = t1;
+      hitAxis = 1;
+      hitSign = sign;
+    }
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return null;
+  }
+
+  // Z slab
+  if (Math.abs(dz) < EPS) {
+    if (oz < box.min.z || oz > box.max.z) return null;
+  } else {
+    let t1 = (box.min.z - oz) / dz;
+    let t2 = (box.max.z - oz) / dz;
+    let sign = -1;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+      sign = 1;
+    }
+    if (t1 > tmin) {
+      tmin = t1;
+      hitAxis = 2;
       hitSign = sign;
     }
     if (t2 < tmax) tmax = t2;
@@ -45,7 +93,7 @@ export function rayBox(origin: Vector3, dir: Vector3, box: Box3, maxDistance = I
 
   const t = tmin >= 0 ? tmin : tmax;
   if (t < 0 || t > maxDistance) return null;
-  const point = new Vector3(o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t);
+  const point = new Vector3(ox + dx * t, oy + dy * t, oz + dz * t);
   const normal = new Vector3();
   if (hitAxis >= 0 && tmin >= 0) {
     if (hitAxis === 0) normal.set(hitSign, 0, 0);
@@ -53,7 +101,7 @@ export function rayBox(origin: Vector3, dir: Vector3, box: Box3, maxDistance = I
     else normal.set(0, 0, hitSign);
   } else {
     // Ray started inside the box.
-    normal.set(-dir.x, -dir.y, -dir.z).normalize();
+    normal.set(-dx, -dy, -dz).normalize();
   }
   return { distance: t, point, normal };
 }
@@ -66,9 +114,11 @@ export function raySphere(
   radius: number,
   maxDistance = Infinity,
 ): number | null {
-  const oc = origin.clone().sub(center);
-  const b = oc.dot(dir);
-  const c = oc.dot(oc) - radius * radius;
+  const ocx = origin.x - center.x;
+  const ocy = origin.y - center.y;
+  const ocz = origin.z - center.z;
+  const b = ocx * dir.x + ocy * dir.y + ocz * dir.z;
+  const c = ocx * ocx + ocy * ocy + ocz * ocz - radius * radius;
   if (c > 0 && b > 0) return null;
   const disc = b * b - c;
   if (disc < 0) return null;
@@ -123,8 +173,8 @@ export interface CharacterBox {
 export function rayCharacter(origin: Vector3, dir: Vector3, c: CharacterBox, maxDistance: number): CharacterHit | null {
   let best: CharacterHit | null = null;
 
-  const headCenter = new Vector3(c.feetX, c.feetY + c.headOffsetY, c.feetZ);
-  const th = raySphere(origin, dir, headCenter, c.headRadius, maxDistance);
+  scratchHead.set(c.feetX, c.feetY + c.headOffsetY, c.feetZ);
+  const th = raySphere(origin, dir, scratchHead, c.headRadius, maxDistance);
   if (th !== null) {
     best = {
       targetId: c.id,
@@ -134,11 +184,17 @@ export function rayCharacter(origin: Vector3, dir: Vector3, c: CharacterBox, max
     };
   }
 
-  const bodyBox = new Box3(
-    new Vector3(c.feetX - c.bodyHalfWidth, c.feetY + c.bodyBottom, c.feetZ - c.bodyHalfWidth),
-    new Vector3(c.feetX + c.bodyHalfWidth, c.feetY + c.bodyTop, c.feetZ + c.bodyHalfWidth),
+  scratchBody.min.set(
+    c.feetX - c.bodyHalfWidth,
+    c.feetY + c.bodyBottom,
+    c.feetZ - c.bodyHalfWidth,
   );
-  const tb = rayBox(origin, dir, bodyBox, maxDistance);
+  scratchBody.max.set(
+    c.feetX + c.bodyHalfWidth,
+    c.feetY + c.bodyTop,
+    c.feetZ + c.bodyHalfWidth,
+  );
+  const tb = rayBox(origin, dir, scratchBody, maxDistance);
   if (tb && (!best || tb.distance < best.distance)) {
     best = {
       targetId: c.id,

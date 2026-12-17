@@ -45,19 +45,42 @@ interface GamepadVibrationActuator {
 
 type RumblePad = Gamepad & { vibrationActuator?: GamepadVibrationActuator };
 
-function connectedRumblePads(): RumblePad[] {
-  if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return [];
+const RUMBLE_PAD_CACHE_MS = 500;
+let cachedRumblePads: RumblePad[] = [];
+let cachedRumblePadsAt = -Infinity;
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+/**
+ * `navigator.getGamepads()` snapshots are relatively expensive, so rumble-triggering events
+ * reuse a short-lived cache instead of re-scanning pads on every shot/hitmarker.
+ */
+function connectedRumblePads(forceRefresh = false): RumblePad[] {
+  const now = nowMs();
+  if (!forceRefresh && now - cachedRumblePadsAt < RUMBLE_PAD_CACHE_MS) return cachedRumblePads;
+  cachedRumblePadsAt = now;
+  if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
+    cachedRumblePads = [];
+    return cachedRumblePads;
+  }
   try {
     const pads = navigator.getGamepads();
-    if (!pads) return [];
+    if (!pads) {
+      cachedRumblePads = [];
+      return cachedRumblePads;
+    }
     const out: RumblePad[] = [];
     for (let i = 0; i < pads.length; i++) {
       const pad = pads[i] as RumblePad | null;
       if (pad && pad.connected) out.push(pad);
     }
-    return out;
+    cachedRumblePads = out;
+    return cachedRumblePads;
   } catch {
-    return [];
+    cachedRumblePads = [];
+    return cachedRumblePads;
   }
 }
 
@@ -80,7 +103,7 @@ function playRumble(actuator: GamepadVibrationActuator, spec: RumbleSpec, intens
 }
 
 function stopAllRumble(): void {
-  for (const pad of connectedRumblePads()) {
+  for (const pad of connectedRumblePads(true)) {
     const actuator = pad.vibrationActuator;
     if (!actuator) continue;
     try {

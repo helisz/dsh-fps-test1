@@ -161,6 +161,8 @@ export class ZombieMode {
   /** Clock time when the last living zombie fell; null until the wave is cleared. */
   private waveClearAt: number | null = null;
   private actors: ZombieActor[] = [];
+  private readonly aimAssistPool = new Map<number, AimAssistTarget>();
+  private readonly aimAssistBuffer: AimAssistTarget[] = [];
   private projectiles: GooProjectile[] = [];
   private particles: GooParticle[] = [];
   private nextActorId = 1;
@@ -218,17 +220,26 @@ export class ZombieMode {
 
   /** Living zombies exposed to the gamepad aim assist system (including the boss). */
   getAimAssistTargets(): AimAssistTarget[] {
-    if (this.stageValue !== 'combat') return [];
-    const targets: AimAssistTarget[] = [];
+    const targets = this.aimAssistBuffer;
+    targets.length = 0;
+    if (this.stageValue !== 'combat') return targets;
     for (const actor of this.actors) {
       if (!actor.alive) continue;
-      targets.push({
-        id: `zombie-${actor.id}`,
-        position: new THREE.Vector3(actor.x, actor.y, actor.z),
-        radius: actor.def.radius,
-        height: actor.def.bodyHeight,
-        isAlive: true,
-      });
+      let target = this.aimAssistPool.get(actor.id);
+      if (!target) {
+        target = {
+          id: `zombie-${actor.id}`,
+          position: new THREE.Vector3(actor.x, actor.y, actor.z),
+          radius: actor.def.radius,
+          height: actor.def.bodyHeight,
+          isAlive: true,
+        };
+        this.aimAssistPool.set(actor.id, target);
+      } else {
+        target.position.set(actor.x, actor.y, actor.z);
+        target.isAlive = true;
+      }
+      targets.push(target);
     }
     return targets;
   }
