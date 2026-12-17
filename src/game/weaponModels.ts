@@ -17,10 +17,21 @@ interface GunMaterials {
   accentRed: THREE.MeshToonMaterial;
   glow: THREE.MeshBasicMaterial;
   lens: THREE.MeshBasicMaterial;
-  glove: THREE.MeshToonMaterial;
-  gloveShade: THREE.MeshToonMaterial;
-  sleeve: THREE.MeshToonMaterial;
-  sleeveRed: THREE.MeshToonMaterial;
+  // Blue Spec-Ops first-person arm materials
+  blueSuit: THREE.MeshToonMaterial;
+  blueSuitDark: THREE.MeshToonMaterial;
+  blueArmor: THREE.MeshToonMaterial;
+  blueArmorLight: THREE.MeshToonMaterial;
+  blueTrim: THREE.MeshToonMaterial;
+  blueGlove: THREE.MeshToonMaterial;
+  // Red Desert Ranger first-person arm materials
+  redShirt: THREE.MeshToonMaterial;
+  redShirtCuff: THREE.MeshToonMaterial;
+  redSkin: THREE.MeshToonMaterial;
+  redWrap: THREE.MeshToonMaterial;
+  redWrapDark: THREE.MeshToonMaterial;
+  redGlove: THREE.MeshToonMaterial;
+  redGloveDark: THREE.MeshToonMaterial;
 }
 
 let mats: GunMaterials | null = null;
@@ -37,10 +48,19 @@ function gunMaterials(): GunMaterials {
       accentRed: toonMaterial(PALETTE.red),
       glow: new THREE.MeshBasicMaterial({ color: new THREE.Color('#8deaff').multiplyScalar(1.8) }),
       lens: new THREE.MeshBasicMaterial({ color: new THREE.Color('#bff9ff').multiplyScalar(1.8) }),
-      glove: toonMaterial('#f4fbff'),
-      gloveShade: toonMaterial('#b7d2e7'),
-      sleeve: toonMaterial('#2b6cc4'),
-      sleeveRed: toonMaterial('#b63c2c'),
+      blueSuit: toonMaterial('#2E333B'),
+      blueSuitDark: toonMaterial('#22262D'),
+      blueArmor: toonMaterial('#3A404A'),
+      blueArmorLight: toonMaterial('#4E5663'),
+      blueTrim: toonMaterial('#1E88FF'),
+      blueGlove: toonMaterial('#262B33'),
+      redShirt: toonMaterial('#D9CCB6'),
+      redShirtCuff: toonMaterial('#C0B197'),
+      redSkin: toonMaterial('#E9BC8F'),
+      redWrap: toonMaterial('#C93B2B'),
+      redWrapDark: toonMaterial('#9B2B1F'),
+      redGlove: toonMaterial('#6E4E36'),
+      redGloveDark: toonMaterial('#523926'),
     };
   }
   return mats;
@@ -94,8 +114,10 @@ function part(
 
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 /**
- * Arms are kept in their own groups so the reload animation can pull the
- * support hand back to the magazine well without disturbing the gun itself.
+ * Faction-accurate first-person arms:
+ * - Blue (TDM): Spec-Ops charcoal sleeve, armored bracer, blue wrist band, dark full tactical glove + blue knuckle plate.
+ * - Red (Zombie Survival): Desert Ranger rolled beige shirt cuff, bare tan forearm, red wrist wraps, brown fingerless glove.
+ * Kept in their own groups so reload animations move the support hand independently.
  */
 function addArm(
   group: THREE.Group,
@@ -106,41 +128,68 @@ function addArm(
   backPos: [number, number, number],
 ): THREE.Group {
   const armGroup = new THREE.Group();
-  const sleeveMat = team === 'red' ? m.sleeveRed : m.sleeve;
-
-  const hand = part(armGroup, box(0.105, 0.1, 0.145), m.glove, handPos[0], handPos[1], handPos[2], {
-    rx: 0.12,
-    rz: side === 'right' ? -0.12 : 0.18,
-    outline: 1.06,
-    noShadow: true,
-  });
-  hand.castShadow = false;
-
-  // Cuff and a chunky stylized forearm reaching back toward the camera.
+  const s = side === 'right' ? 1 : -1;
+  const handTarget = new THREE.Vector3(handPos[0], handPos[1], handPos[2]);
   const dx = backPos[0] - handPos[0];
   const dy = backPos[1] - handPos[1];
   const dz = backPos[2] - handPos[2];
-  const len = Math.hypot(dx, dy, dz);
-  const cuff = part(
-    armGroup,
-    box(0.125, 0.115, 0.11),
-    m.gloveShade,
-    handPos[0] + dx * 0.2,
-    handPos[1] + dy * 0.2,
-    handPos[2] + dz * 0.2,
-    { noShadow: true },
-  );
-  cuff.lookAt(new THREE.Vector3(handPos[0], handPos[1], handPos[2]));
-  cuff.castShadow = false;
+  const len = Math.max(0.18, Math.hypot(dx, dy, dz));
 
-  const arm = part(armGroup, box(0.13, 0.13, len * 0.78), sleeveMat, 0, 0, 0, { noShadow: true });
-  arm.position.set(handPos[0] + dx * 0.58, handPos[1] + dy * 0.58, handPos[2] + dz * 0.58);
-  arm.lookAt(new THREE.Vector3(handPos[0], handPos[1], handPos[2]));
-  arm.castShadow = false;
-  if (side === 'left') arm.rotation.z += 0.1;
+  // Hand cluster positioned at handPos
+  const handRoot = new THREE.Group();
+  handRoot.position.set(handPos[0], handPos[1], handPos[2]);
+  handRoot.rotation.set(0.12, 0, side === 'right' ? -0.14 : 0.22);
+  armGroup.add(handRoot);
 
-  // Viewmodel reload code uses this anchor to keep the glove on the magazine/pump.
-  armGroup.userData.handPos = new THREE.Vector3(handPos[0], handPos[1], handPos[2]);
+  // Forearm pivot aimed along the hand -> backPos axis (+Z points from hand toward shoulder)
+  const foreRoot = new THREE.Group();
+  foreRoot.position.copy(handTarget);
+  foreRoot.lookAt(new THREE.Vector3(backPos[0], backPos[1], backPos[2]));
+  if (side === 'left') foreRoot.rotation.z += 0.1;
+  armGroup.add(foreRoot);
+
+  if (team === 'blue') {
+    // --- Blue Spec-Ops: full dark tactical glove with blue armored knuckles ---
+    part(handRoot, box(0.098, 0.086, 0.115), m.blueGlove, 0, 0, 0.015, { outline: 1.06, noShadow: true });
+    // Sculpted curled fingers + thumb wrapping grip/forend
+    part(handRoot, box(0.094, 0.068, 0.056), m.blueSuitDark, 0, -0.018, -0.058, { rx: 0.25, outline: 1.06, noShadow: true });
+    part(handRoot, box(0.036, 0.042, 0.072), m.blueGlove, -s * 0.056, 0.02, -0.018, { ry: s * 0.28, outline: 1.06, noShadow: true });
+    // Bright blue armored knuckle plate on back of glove
+    part(handRoot, box(0.078, 0.024, 0.044), m.blueTrim, 0, 0.044, -0.008, { noShadow: true });
+    part(handRoot, box(0.088, 0.022, 0.048), m.blueArmor, 0, 0.04, 0.034, { noShadow: true });
+
+    // Blue wrist strap + layered armored bracer + charcoal tactical sleeve
+    part(foreRoot, box(0.102, 0.092, 0.042), m.blueTrim, 0, 0, 0.085, { outline: 1.06, noShadow: true });
+    part(foreRoot, box(0.106, 0.096, len * 0.42), m.blueSuitDark, 0, 0, 0.09 + len * 0.22, { outline: 1.05, noShadow: true });
+    // Armored forearm bracer shell + ridge + blue trim stripe
+    part(foreRoot, box(0.122, 0.11, len * 0.34), m.blueArmor, 0, 0.006, 0.11 + len * 0.21, { outline: 1.06, noShadow: true });
+    part(foreRoot, box(0.048, 0.024, len * 0.28), m.blueArmorLight, 0, 0.062, 0.11 + len * 0.21, { noShadow: true });
+    part(foreRoot, box(0.022, 0.04, len * 0.26), m.blueTrim, s * 0.064, 0.008, 0.11 + len * 0.21, { noShadow: true });
+    // Upper sleeve
+    part(foreRoot, box(0.126, 0.118, len * 0.52), m.blueSuit, 0, 0, 0.11 + len * 0.62, { outline: 1.05, noShadow: true });
+  } else {
+    // --- Red Desert Ranger: brown fingerless glove + red wrist wrap + bare tan forearm + rolled beige cuff ---
+    // Brown fingerless glove body + darker wrist strap
+    part(handRoot, box(0.098, 0.084, 0.092), m.redGlove, 0, 0, 0.022, { outline: 1.06, noShadow: true });
+    part(handRoot, box(0.102, 0.022, 0.038), m.redGloveDark, 0, 0.038, 0.038, { noShadow: true });
+    // Exposed tan fingers + exposed thumb tip
+    part(handRoot, box(0.092, 0.064, 0.058), m.redSkin, 0, -0.016, -0.046, { rx: 0.26, outline: 1.06, noShadow: true });
+    part(handRoot, box(0.035, 0.038, 0.068), m.redSkin, -s * 0.056, 0.018, -0.014, { ry: s * 0.28, outline: 1.06, noShadow: true });
+    part(handRoot, box(0.038, 0.04, 0.034), m.redGlove, -s * 0.054, 0.016, 0.014, { noShadow: true });
+
+    // Layered red cloth wrist bandage wraps
+    part(foreRoot, box(0.104, 0.094, 0.052), m.redWrap, 0, 0, 0.092, { outline: 1.06, noShadow: true });
+    part(foreRoot, box(0.108, 0.096, 0.034), m.redWrapDark, 0, 0, 0.132, { rz: 0.12, noShadow: true });
+    part(foreRoot, box(0.106, 0.094, 0.028), m.redWrap, 0, 0, 0.16, { rz: -0.1, noShadow: true });
+    // Bare tan forearm
+    part(foreRoot, box(0.096, 0.09, len * 0.36), m.redSkin, 0, 0, 0.14 + len * 0.2, { outline: 1.05, noShadow: true });
+    // Thick rolled-up sand-beige shirt cuff + beige sleeve
+    part(foreRoot, box(0.132, 0.126, 0.072), m.redShirtCuff, 0, 0, 0.14 + len * 0.4, { outline: 1.06, noShadow: true });
+    part(foreRoot, box(0.126, 0.12, len * 0.46), m.redShirt, 0, 0, 0.14 + len * 0.65, { outline: 1.05, noShadow: true });
+  }
+
+  // Viewmodel reload code uses this anchor to keep the hand on the magazine/pump.
+  armGroup.userData.handPos = handTarget;
   group.add(armGroup);
   return armGroup;
 }

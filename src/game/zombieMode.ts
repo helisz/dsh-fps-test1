@@ -49,7 +49,7 @@ export interface ZombieShotResult {
   endPoint: THREE.Vector3;
 }
 
-type ZombieState = 'approach' | 'vault' | 'chase' | 'bossDoor' | 'dead';
+type ZombieState = 'approach' | 'vault' | 'chase' | 'leap' | 'bossDoor' | 'dead';
 
 interface ZombieAttack {
   t: number;
@@ -86,6 +86,12 @@ interface ZombieActor {
   vaultFromZ: number;
   vaultToX: number;
   vaultToZ: number;
+  leapT: number;
+  leapFromX: number;
+  leapFromZ: number;
+  leapToX: number;
+  leapToZ: number;
+  nextLeapAt: number;
   attack: ZombieAttack | null;
   nextAttackAt: number;
   staggerUntil: number;
@@ -401,6 +407,12 @@ export class ZombieMode {
       vaultFromZ: z,
       vaultToX: x,
       vaultToZ: z,
+      leapT: 0,
+      leapFromX: x,
+      leapFromZ: z,
+      leapToX: x,
+      leapToZ: z,
+      nextLeapAt: this.clock + 2.5 + Math.random() * 2.5,
       attack: null,
       nextAttackAt: 0.8,
       staggerUntil: 0,
@@ -513,6 +525,28 @@ export class ZombieMode {
       return;
     }
 
+    if (a.state === 'leap') {
+      const LEAP_TIME = 0.46;
+      a.leapT += dt;
+      const t = clamp(a.leapT / LEAP_TIME, 0, 1);
+      const nx = lerp(a.leapFromX, a.leapToX, t);
+      const nz = lerp(a.leapFromZ, a.leapToZ, t);
+      const res = this.host.world.collideMove(nx, nz, a.def.radius);
+      a.x = res.x;
+      a.z = res.z;
+      const g = this.host.world.groundHeight(a.x, a.z);
+      a.y = g + Math.sin(t * Math.PI) * 0.72;
+      a.yaw = angleToFace(a.x, a.z, a.leapToX, a.leapToZ);
+      if (t >= 1) {
+        a.state = 'chase';
+        a.y = g;
+        a.path = null;
+        a.nextPathAt = now;
+      }
+      this.present(a, dt, 1, 'leap', t);
+      return;
+    }
+
     if (a.state === 'bossDoor') {
       this.updateBossDoor(a, dt);
       return;
@@ -551,13 +585,40 @@ export class ZombieMode {
         a.x = res.x;
         a.z = res.z;
         a.y = this.host.world.groundHeight(a.x, a.z);
-        this.present(a, dt, 1, 'walk', 0.7);
+        this.present(a, dt, 0.75, 'walk', 0);
       } else if (dist > 11.5) {
         const moved = this.followPath(a, dt, a.speed);
-        this.present(a, dt, 0, 'walk', moved / Math.max(0.001, dt * a.def.speed));
+        this.present(a, dt, clamp(moved / Math.max(0.001, dt * a.def.speed), 0, 1.3), 'walk', 0);
       } else {
         this.present(a, dt, 0, 'walk', 0);
       }
+      return;
+    }
+
+    // Runner close-range aggressive pounce leap when unobstructed on flat ground
+    if (
+      a.kind === 'runner' &&
+      player.alive &&
+      now >= a.nextLeapAt &&
+      dist >= 2.4 &&
+      dist <= 4.4 &&
+      vertical < 0.5 &&
+      !this.host.world.lineBlocked(
+        new THREE.Vector3(a.x, a.y + 1.0, a.z),
+        new THREE.Vector3(player.x, player.y + 1.0, player.z),
+      )
+    ) {
+      const leapDist = Math.min(dist - 0.85, 2.35);
+      const ux = dxp / dist;
+      const uz = dzp / dist;
+      a.state = 'leap';
+      a.leapT = 0;
+      a.leapFromX = a.x;
+      a.leapFromZ = a.z;
+      a.leapToX = a.x + ux * leapDist;
+      a.leapToZ = a.z + uz * leapDist;
+      a.nextLeapAt = now + 4.8 + Math.random() * 2.6;
+      this.present(a, dt, 1, 'leap', 0);
       return;
     }
 
@@ -571,7 +632,7 @@ export class ZombieMode {
       return;
     }
     const moved = this.followPath(a, dt, a.speed);
-    this.present(a, dt, 0, 'walk', moved / Math.max(0.001, dt * a.def.speed));
+    this.present(a, dt, clamp(moved / Math.max(0.001, dt * a.def.speed), 0, 1.3), 'walk', 0);
   }
 
   private updateBossDoor(a: ZombieActor, dt: number): void {

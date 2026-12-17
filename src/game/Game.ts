@@ -410,6 +410,7 @@ export class Game implements ZombieHost {
     this.zombie?.dispose();
     this.zombie = null;
     this.zombieResult = null;
+    this.viewModel.setTeam('blue');
     this.classId = cfg.playerClass;
     this.pendingClassId = cfg.playerClass;
     this.ownedWeapons = getClassGuns(cfg.playerClass);
@@ -507,6 +508,7 @@ export class Game implements ZombieHost {
     this.zombie?.dispose();
     this.zombie = null;
     this.zombieResult = null;
+    this.viewModel.setTeam('red');
     this.classId = DEFAULT_TDM_CLASS;
     this.pendingClassId = DEFAULT_TDM_CLASS;
     this.throwableCount = 0;
@@ -2539,6 +2541,8 @@ export class Game implements ZombieHost {
         this.store.emit({ type: 'player-hit', damage, health: actor.health, lethal: false });
         this.recoilPitch += Math.min(0.035, 0.012 + damage * 0.0007);
         this.recoilYaw += (Math.random() - 0.5) * 0.025;
+      } else {
+        (actor as Bot).flinch(headshot);
       }
       if (shooter.isPlayer) {
         this.audio.hitmarker(headshot ? 'headshot' : 'hit');

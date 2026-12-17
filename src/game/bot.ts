@@ -5,6 +5,7 @@ import {
   BOT_RADIUS,
   BOT_WALK_SPEED,
   DIFFICULTIES,
+  PLAYER_GRAVITY,
   RESPAWN_TIME,
   WEAPONS,
 } from './config';
@@ -72,6 +73,7 @@ export class Bot implements Combatant {
   // Weapon state.
   mag: number;
   reloading = false;
+  reloadStart = 0;
   reloadUntil = 0;
   private nextShotAt = 0;
   private reactionUntil = 0;
@@ -87,7 +89,7 @@ export class Bot implements Combatant {
   private lastSeenZ = 0;
   private nextThinkAt = 0;
 
-  // Navigation state.
+  // Navigation & jump state.
   private mode: BotMode = 'advance';
   private path: NavPoint[] | null = null;
   private pathIndex = 0;
@@ -101,6 +103,9 @@ export class Bot implements Combatant {
   private strafePauseUntil = 0;
   private zigzagPhase: number;
   private speedRatio = 0;
+  private velY = 0;
+  private airborne = false;
+  private nextJumpAt = 0;
   private stepDistance = 0;
   private stuckTime = 0;
   private scanSeed: number;
@@ -208,6 +213,7 @@ export class Bot implements Combatant {
     this.classActionAt = 0;
     this.mag = this.def.magSize;
     this.reloading = false;
+    this.reloadStart = 0;
     this.reloadUntil = 0;
     this.nextShotAt = this.game.time + 0.35;
     this.reactionUntil = 0;
@@ -226,12 +232,21 @@ export class Bot implements Combatant {
     this.nextThinkAt = this.game.time + 0.12 + Math.random() * 0.15;
     this.stuckTime = 0;
     this.speedRatio = 0;
+    this.velY = 0;
+    this.airborne = false;
+    this.nextJumpAt = this.game.time + 2.5 + Math.random() * 3.0;
     this.nextPathRefreshAt = 0;
     this.rig.reset();
     this.rig.root.visible = true;
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;
     this.scheduleClassAction(this.game.time);
+  }
+
+  /** Plays a short upper-body hit flinch when struck by non-lethal damage. */
+  flinch(headshot = false): void {
+    if (!this.alive) return;
+    this.rig.triggerFlinch(headshot);
   }
 
   /** Called by the game once health reaches zero. */
@@ -587,7 +602,15 @@ export class Bot implements Combatant {
     const moved = Math.hypot(targetX - this.x, targetZ - this.z);
     this.x = targetX;
     this.z = targetZ;
-    this.y = g;
+    if (!this.airborne && g <= this.y + 0.36 && this.y - g > 0.32) {
+      // Stepping off a ledge: fall smoothly under gravity instead of teleporting down.
+      this.airborne = true;
+      this.velY = Math.min(0, this.velY);
+    } else if (!this.airborne) {
+      this.y = g;
+    } else if (this.y < g) {
+      this.y = g;
+    }
     return { moved, arrived: dist <= step + 0.001 };
   }
 
@@ -677,11 +700,12 @@ export class Bot implements Combatant {
 
   private fireOne(now: number, target: Combatant): void {
     this.mag -= 1;
-    void now;
+    this.rig.triggerFire();
     this.game.fireBotShot(this, target);
     if (this.mag <= 0) {
       // Reload on the next update, after this shot has resolved.
       this.reloading = true;
+      this.reloadStart = now;
       this.reloadUntil = now + this.def.reloadTime;
       this.burstRemaining = 0;
     }
@@ -709,6 +733,7 @@ export class Bot implements Combatant {
         this.classActionKind = null;
         this.classActionAt = 0;
         const ok = kind === 'throwable' ? this.game.botThrowThrowable(this) : this.game.botUseSkill(this);
+        if (ok && kind === 'throwable') this.rig.triggerThrow();
         if (!ok && this.alive) this.scheduleClassAction(now + 1.2);
       }
     }
@@ -737,6 +762,8 @@ export class Bot implements Combatant {
     if (this.isSniper) speed *= 0.9;
     let desiredYaw: number | null = null;
     let moved = 0;
+    const prevX = this.x;
+    const prevZ = this.z;
     const target = this.targetActor;
 
     if (this.mode === 'strafe' && this.targetVisible && target) {
@@ -805,7 +832,7 @@ export class Bot implements Combatant {
         const nxt = this.path[this.pathIndex];
         desiredYaw = this.yawToFace(nxt.x, nxt.z);
       } else if (this.path && this.path.length > 0) {
-        const last = this.path[this.path.length - 1];
+        const last = this.path[this.pathIndex - 1] ?? this.path[this.path.length - 1];
         desiredYaw = this.yawToFace(last.x, last.z);
       }
       if (moved < 0.25 * speed * dt) {
@@ -835,6 +862,38 @@ export class Bot implements Combatant {
       }
     }
 
+    // Tactical combat hops: Easy rarely jumps, Normal hops occasionally, Hard is agile during strafe/chase.
+    if (
+      !this.airborne &&
+      !this.isSniper &&
+      !blinded &&
+      moved > 0.005 &&
+      this.targetVisible &&
+      (this.mode === 'strafe' || this.mode === 'chase') &&
+      now >= this.nextJumpAt
+    ) {
+      const hopChance = diff.erraticStrength > 0.7 ? 0.52 : diff.erraticStrength > 0.2 ? 0.24 : 0.06;
+      const baseCd = diff.erraticStrength > 0.7 ? 2.5 : diff.erraticStrength > 0.2 ? 4.8 : 9.5;
+      if (Math.random() < hopChance) {
+        this.airborne = true;
+        this.velY = 5.1;
+      }
+      this.nextJumpAt = now + baseCd + Math.random() * 2.2;
+    }
+
+    // Vertical gravity & landing touchdown
+    if (this.airborne) {
+      this.velY -= PLAYER_GRAVITY * dt;
+      this.y += this.velY * dt;
+      const groundY = this.game.world.groundHeight(this.x, this.z);
+      if (this.y <= groundY) {
+        this.y = groundY;
+        this.velY = 0;
+        this.airborne = false;
+        this.rig.triggerLand();
+      }
+    }
+
     if (this.targetVisible && target && (this.mode === 'strafe' || this.mode === 'hold' || this.mode === 'chase')) {
       desiredYaw = this.yawToFace(target.x, target.z);
     }
@@ -850,9 +909,37 @@ export class Bot implements Combatant {
 
     this.speedRatio = moved > 0 ? Math.min(1, moved / Math.max(dt, 1e-4) / BOT_WALK_SPEED) : 0;
 
+    // Lateral movement relative to facing direction for strafe lean
+    const dispX = this.x - prevX;
+    const dispZ = this.z - prevZ;
+    const rightX = Math.cos(this.yaw);
+    const rightZ = -Math.sin(this.yaw);
+    const latSpeed = (dispX * rightX + dispZ * rightZ) / Math.max(dt, 1e-4);
+    const strafeRatio = Math.max(-1, Math.min(1, latSpeed / BOT_WALK_SPEED));
+
+    // Elevation pitch toward visible target
+    let aimPitch = 0;
+    if (this.targetVisible && target && target.alive) {
+      const horiz = Math.max(0.5, Math.hypot(target.x - this.x, target.z - this.z));
+      aimPitch = Math.atan2((target.y + 1.15) - (this.y + 1.25), horiz);
+    }
+
+    const reloadProgress = this.reloading
+      ? Math.max(0, Math.min(1, (now - this.reloadStart) / Math.max(0.1, this.reloadUntil - this.reloadStart)))
+      : 0;
+
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;
-    this.rig.update(dt, this.speedRatio);
+    this.rig.update(dt, {
+      speedRatio: this.speedRatio,
+      strafeRatio,
+      airborne: this.airborne,
+      velY: this.velY,
+      aiming: this.targetVisible && !!target,
+      aimPitch,
+      reloading: this.reloading,
+      reloadProgress,
+    });
     this.stepDistance += moved;
   }
 }

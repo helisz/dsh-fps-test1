@@ -227,11 +227,14 @@ export class ViewModel {
   readonly camera = new THREE.PerspectiveCamera(58, 1, 0.01, 10);
   private weapons = new Map<WeaponId, WeaponView>();
   private active: WeaponId = 'pistol';
+  private team: 'blue' | 'red' = 'blue';
+  private flare: THREE.Texture;
   private swayX = 0;
   private swayY = 0;
   private elapsed = 0;
 
-  constructor() {
+  constructor(initialTeam: 'blue' | 'red' = 'blue') {
+    this.team = initialTeam;
     this.scene.add(new THREE.HemisphereLight('#f4fbff', '#6f8fb8', 1.55));
     const key = new THREE.DirectionalLight('#fff5df', 2.45);
     key.position.set(1.2, 2.4, 1.8);
@@ -241,11 +244,28 @@ export class ViewModel {
     this.scene.add(rim);
     this.camera.position.set(0, 0, 0);
 
-    const flare = makeFlareTexture();
-    flare.userData.keep = true;
+    this.flare = makeFlareTexture();
+    this.flare.userData.keep = true;
 
+    this.rebuildWeapons(initialTeam);
+  }
+
+  private clearWeapons(): void {
+    for (const w of this.weapons.values()) {
+      this.scene.remove(w.group);
+      w.group.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+      });
+      w.flash.material.dispose();
+    }
+    this.weapons.clear();
+  }
+
+  private rebuildWeapons(team: 'blue' | 'red'): void {
+    this.clearWeapons();
     for (const id of ALL_WEAPON_ORDER) {
-      const group = buildGunModel(id, { firstPerson: true, team: 'blue' });
+      const group = buildGunModel(id, { firstPerson: true, team });
       const pose = BASE_POSE[id];
       group.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
       group.rotation.set(pose.rot[0], pose.rot[1], pose.rot[2]);
@@ -254,7 +274,7 @@ export class ViewModel {
 
       const muzzle = group.userData.muzzle as THREE.Object3D | undefined;
       const flashMat = new THREE.SpriteMaterial({
-        map: flare,
+        map: this.flare,
         color: new THREE.Color('#fff2c2').multiplyScalar(2.0),
         blending: THREE.AdditiveBlending,
         depthTest: false,
@@ -293,7 +313,15 @@ export class ViewModel {
       });
     }
 
-    this.weapons.get(this.active)!.group.visible = false;
+    const activeView = this.weapons.get(this.active);
+    if (activeView) activeView.group.visible = false;
+  }
+
+  /** Switch first-person arm/glove visuals between Blue (TDM Spec-Ops) and Red (Zombie Desert Ranger). */
+  setTeam(team: 'blue' | 'red'): void {
+    if (this.team === team && this.weapons.size > 0) return;
+    this.team = team;
+    this.rebuildWeapons(team);
   }
 
   setAspect(aspect: number): void {

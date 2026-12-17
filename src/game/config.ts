@@ -71,11 +71,11 @@ export const PLAYER_GRAVITY = 20;
 export const BOT_RADIUS = 0.38;
 export const BOT_EYE_HEIGHT = 1.56;
 export const BOT_WALK_SPEED = 4.25;
-export const BOT_HEAD_CENTER_HEIGHT = 1.62;
-export const BOT_HEAD_RADIUS = 0.235;
-export const BOT_BODY_LOWER = 0.25;
-export const BOT_BODY_UPPER = 1.38;
-export const BOT_BODY_RADIUS = 0.36;
+export const BOT_HEAD_CENTER_HEIGHT = 1.6;
+export const BOT_HEAD_RADIUS = 0.205;
+export const BOT_BODY_LOWER = 0.22;
+export const BOT_BODY_UPPER = 1.4;
+export const BOT_BODY_RADIUS = 0.34;
 
 export const DEFAULT_SETTINGS: GameSettings = {
   sensitivity: 1,

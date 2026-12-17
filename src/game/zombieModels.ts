@@ -12,7 +12,7 @@ import {
 } from './zombieCharacterKit';
 import type { ZombieKind } from './zombieData';
 
-export type ZombieAnim = 'walk' | 'attack' | 'throw' | 'slam' | 'vault' | 'stagger';
+export type ZombieAnim = 'walk' | 'attack' | 'throw' | 'slam' | 'vault' | 'stagger' | 'leap';
 
 export interface ZombieRig {
   readonly root: THREE.Group;
@@ -41,10 +41,10 @@ interface AnimCfg {
 }
 
 const CFG: Record<ZombieKind, AnimCfg> = {
-  walker: { hipY: 0.76, forwardLean: -0.2, armSpread: 0.74, armRestX: 0.16, bob: 0.016, legSwing: 0.9, armSwing: 0.36, kneeBend: 0.55, walkRate: 3.6, elbow: -0.24 },
-  runner: { hipY: 0.74, forwardLean: -0.34, armSpread: 0.64, armRestX: 0.2, bob: 0.03, legSwing: 1.0, armSwing: 0.52, kneeBend: 0.85, walkRate: 5.0, elbow: -0.32 },
-  spitter: { hipY: 0.8, forwardLean: -0.16, armSpread: 0.7, armRestX: 0.18, bob: 0.015, legSwing: 0.82, armSwing: 0.3, kneeBend: 0.45, walkRate: 3.3, elbow: -0.28 },
-  brute: { hipY: 1.05, forwardLean: -0.1, armSpread: 0.58, armRestX: 0.18, bob: 0.04, legSwing: 0.72, armSwing: 0.26, kneeBend: 0.4, walkRate: 2.5, elbow: -0.2 },
+  walker: { hipY: 0.84, forwardLean: -0.22, armSpread: 0.16, armRestX: 1.05, bob: 0.028, legSwing: 0.95, armSwing: 0.44, kneeBend: 0.68, walkRate: 3.8, elbow: -0.34 },
+  runner: { hipY: 0.82, forwardLean: -0.36, armSpread: 0.18, armRestX: 0.65, bob: 0.044, legSwing: 1.12, armSwing: 0.72, kneeBend: 0.98, walkRate: 5.6, elbow: -0.48 },
+  spitter: { hipY: 0.86, forwardLean: -0.2, armSpread: 0.24, armRestX: 0.72, bob: 0.024, legSwing: 0.86, armSwing: 0.38, kneeBend: 0.56, walkRate: 3.4, elbow: -0.36 },
+  brute: { hipY: 1.14, forwardLean: -0.14, armSpread: 0.28, armRestX: 0.48, bob: 0.055, legSwing: 0.8, armSwing: 0.36, kneeBend: 0.52, walkRate: 2.6, elbow: -0.28 },
 };
 
 class ProceduralZombieRig implements ZombieRig {
@@ -53,6 +53,7 @@ class ProceduralZombieRig implements ZombieRig {
   acidOrigin?: THREE.Object3D;
   cleaverSocket?: THREE.Object3D;
 
+  private readonly kind: ZombieKind;
   private readonly cfg: AnimCfg;
   private readonly b = new RigBuilder();
   private readonly torso = new THREE.Group();
@@ -75,6 +76,7 @@ class ProceduralZombieRig implements ZombieRig {
   constructor(kind: ZombieKind) {
     // Yaw-then-pitch order keeps vault/death pitches following the zombie's facing.
     this.root.rotation.order = 'YXZ';
+    this.kind = kind;
     this.cfg = CFG[kind];
     this.root.add(this.legL, this.legR, this.torso);
     this.torso.add(this.head, this.armL, this.armR);
@@ -85,15 +87,20 @@ class ProceduralZombieRig implements ZombieRig {
     switch (kind) {
       case 'walker':
         this.buildWalker();
+        this.head.scale.setScalar(0.8);
         break;
       case 'runner':
         this.buildRunner();
+        this.head.scale.setScalar(0.82);
         break;
       case 'spitter':
         this.buildSpitter();
+        this.head.scale.setScalar(0.82);
+        if (this.sacGroup) this.sacGroup.scale.setScalar(1.1);
         break;
       default:
         this.buildBrute();
+        this.head.scale.setScalar(0.86);
         break;
     }
     this.applyRestPose();
@@ -225,9 +232,9 @@ class ProceduralZombieRig implements ZombieRig {
     const clothFront = clothMaterial('walker-front');
     const clothBack = clothMaterial('walker-back');
 
-    // ---- Legs / torn work pants / worn high boots ----
-    const thighLen = 0.335;
-    const shinLen = 0.27;
+    // ---- Legs / torn work pants / worn high boots (5-head) ----
+    const thighLen = 0.39;
+    const shinLen = 0.31;
     const shinWorld = c.hipY - thighLen;
     const floor = -shinWorld;
     for (const side of [-1, 1] as const) {
@@ -363,7 +370,7 @@ class ProceduralZombieRig implements ZombieRig {
     b.box(this.armR, 0.075, 0.07, 0.06, shirtDark, 0.03, -0.04, -0.07, 0.2, 0, 0.3, { shadow: false });
 
     // ---- Head: sickly grey-green, mismatched eyes, stitched brow, brown mop ----
-    this.head.position.set(0, ty(1.575), -0.03);
+    this.head.position.set(0, ty(1.61), -0.025);
     b.sphere(this.head, 0.245, skin, 0, 0, 0, 1.0, 1.04, 0.93, { outline: 1.065 });
     this.addFace('walker', 0.36, 0.38, -0.2205, -0.007);
     // Ears.
@@ -435,8 +442,8 @@ class ProceduralZombieRig implements ZombieRig {
     const clothBack = clothMaterial('runner-back');
 
     // ---- Thin, bony legs: shorts, bare thighs, shin wraps, sneakers ----
-    const thighLen = 0.33;
-    const shinLen = 0.27;
+    const thighLen = 0.38;
+    const shinLen = 0.3;
     const shinWorld = c.hipY - thighLen;
     const floor = -shinWorld;
     for (const side of [-1, 1] as const) {
@@ -557,7 +564,7 @@ class ProceduralZombieRig implements ZombieRig {
     b.box(this.torso, 0.07, 0.05, 0.08, tankDark, -0.23, ty(1.29), -0.02, 0.15, 0, -0.45, { shadow: false });
 
     // ---- Head: thin grey-green, dark spiky hair, huge red manic eyes, roaring mouth ----
-    this.head.position.set(0, ty(1.52), -0.035);
+    this.head.position.set(0, ty(1.54), -0.03);
     b.sphere(this.head, 0.22, skin, 0, 0, 0, 0.94, 1.03, 0.92, { outline: 1.065 });
     this.addFace('runner', 0.32, 0.345, -0.198, -0.006);
     for (const side of [-1, 1] as const) {
@@ -623,8 +630,8 @@ class ProceduralZombieRig implements ZombieRig {
     const strapMat = zToon('#9E8C46');
 
     // ---- Legs / dark torn pants / worn boots ----
-    const thighLen = 0.35;
-    const shinLen = 0.28;
+    const thighLen = 0.4;
+    const shinLen = 0.32;
     const shinWorld = c.hipY - thighLen;
     const floor = -shinWorld;
     for (const side of [-1, 1] as const) {
@@ -785,7 +792,7 @@ class ProceduralZombieRig implements ZombieRig {
     });
 
     // ---- Head: pale, near-bald, glowing yellow-green eyes, drooling maw ----
-    this.head.position.set(0, ty(1.61), -0.04);
+    this.head.position.set(0, ty(1.64), -0.035);
     b.sphere(this.head, 0.24, skin, 0, 0, 0, 1.0, 1.04, 0.93, { outline: 1.065 });
     this.addFace('spitter', 0.35, 0.37, -0.216, -0.007);
     for (const side of [-1, 1] as const) {
@@ -851,8 +858,8 @@ class ProceduralZombieRig implements ZombieRig {
     const apronMat = clothMaterial('brute-apron');
 
     // ---- Huge legs, dark torn pants, heavy steel-toe boots ----
-    const thighLen = 0.48;
-    const shinLen = 0.36;
+    const thighLen = 0.54;
+    const shinLen = 0.4;
     const shinWorld = c.hipY - thighLen;
     const floor = -shinWorld;
     for (const side of [-1, 1] as const) {
@@ -1081,7 +1088,7 @@ class ProceduralZombieRig implements ZombieRig {
     addHook(b, this.torso, -0.53, ty(1.19), -0.15, 0.95, 0.05, -0.35, -0.15, '#8A8F90');
 
     // ---- Head: small scarred skull, heavy brow, crimson eyes, fanged maw ----
-    this.head.position.set(0, ty(2.5), -0.08);
+    this.head.position.set(0, ty(2.52), -0.07);
     b.sphere(this.head, 0.33, skin, 0, 0, 0, 1.02, 1.02, 0.95, { outline: 1.06 });
     this.addFace('brute', 0.5, 0.53, -0.297, -0.012);
     // Heavy brow ridge, cheekbones, and a jutting jaw.
@@ -1130,7 +1137,7 @@ class ProceduralZombieRig implements ZombieRig {
   }
 
   // -------------------------------------------------------------------------
-  // Animation: walk / attack / throw / slam / vault / stagger, death & cleanup
+  // Animation: species-specific walk / leap / attack / throw / slam / vault / stagger
   // -------------------------------------------------------------------------
 
   update(dt: number, speedRatio: number, anim: ZombieAnim, animProgress: number): void {
@@ -1140,107 +1147,153 @@ class ProceduralZombieRig implements ZombieRig {
     const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
     const sr = clamp(speedRatio, 0, 1.35);
     const p01 = clamp(animProgress, 0, 1);
-    this.walkPhase += dt * (c.walkRate + 6.4 * sr);
+    const moving = sr > 0.06;
+    this.walkPhase += dt * (moving ? c.walkRate + 6.8 * sr : 1.4);
 
-    const swing = Math.sin(this.walkPhase) * (0.32 + 0.55 * sr);
-    let legLx = swing * c.legSwing;
-    let legRx = -swing * c.legSwing;
-    let kneeL = -Math.max(0, Math.sin(this.walkPhase + 0.9)) * c.kneeBend * (0.35 + 0.65 * sr);
-    let kneeR = -Math.max(0, Math.sin(this.walkPhase + 0.9 + Math.PI)) * c.kneeBend * (0.35 + 0.65 * sr);
+    // Per-species gait personality
+    const isWalker = this.kind === 'walker';
+    const isRunner = this.kind === 'runner';
+    const isSpitter = this.kind === 'spitter';
+    const isBrute = this.kind === 'brute';
+
+    const limpBias = isWalker ? 0.22 : 0;
+    const swing = Math.sin(this.walkPhase) * (moving ? 0.25 + 0.65 * sr : 0.04);
+    let legLx = swing * c.legSwing * (1 + limpBias);
+    let legRx = -swing * c.legSwing * (1 - limpBias * 0.45);
+    let kneeL = -Math.max(0, Math.sin(this.walkPhase + 0.7)) * c.kneeBend * (moving ? 0.3 + 0.7 * sr : 0.08);
+    let kneeR = -Math.max(0, Math.sin(this.walkPhase + 0.7 + Math.PI)) * c.kneeBend * (moving ? 0.3 + 0.7 * sr : 0.08);
     let legLStatic: number | null = null;
     let legRStatic: number | null = null;
 
-    let lean = c.forwardLean;
-    let twist = 0;
-    let armLx = c.armRestX + Math.sin(this.walkPhase + Math.PI) * c.armSwing * sr;
-    let armRx = c.armRestX + Math.sin(this.walkPhase) * c.armSwing * sr;
+    let lean = c.forwardLean - (isRunner && moving ? 0.12 * sr : 0);
+    let twist = Math.sin(this.walkPhase) * (isBrute ? 0.16 : isRunner ? 0.14 : 0.1) * sr;
+    let armLx = c.armRestX + Math.sin(this.walkPhase + Math.PI) * c.armSwing * sr + (isWalker ? 0.18 : 0);
+    let armRx = c.armRestX + Math.sin(this.walkPhase) * c.armSwing * sr - (isWalker ? 0.08 : 0);
     let armLz = -c.armSpread;
     let armRz = c.armSpread;
-    let headX = -c.forwardLean * 0.65;
-    let headZ = Math.sin(this.walkPhase) * 0.035 * sr;
-    let torsoZ = Math.sin(this.walkPhase) * 0.035 * sr;
+    // Idle creepy head twitch when standing still
+    const idleTwitch = !moving ? Math.sin(this.elapsed * 2.1) * 0.08 + Math.sin(this.elapsed * 5.7) * 0.03 : 0;
+    let headX = -c.forwardLean * 0.65 + (isRunner && moving ? 0.12 : 0);
+    let headY = idleTwitch;
+    let headZ = Math.sin(this.walkPhase) * (isWalker ? 0.14 : 0.05) * sr + idleTwitch * 0.9;
+    let torsoZ = Math.sin(this.walkPhase) * (isBrute ? 0.1 : isWalker ? 0.09 : 0.045) * sr;
+    let hipDip = 0;
 
-    if (anim === 'attack') {
-      const reach = Math.sin(p01 * Math.PI);
-      lean = c.forwardLean - 0.18 * reach;
-      armLx = c.armRestX + 0.12 + reach * 1.15;
-      armRx = c.armRestX + 0.12 + reach * 1.15;
-      armLz = -c.armSpread * 0.62;
-      armRz = c.armSpread * 0.62;
-      headX = -c.forwardLean * 0.65 - 0.12 * reach;
+    if (anim === 'leap') {
+      // Aggressive mid-air pounce: body dives forward, both claws outstretched, legs tucked behind
+      const arc = Math.sin(p01 * Math.PI);
+      lean = c.forwardLean - 0.55 * arc;
+      twist = 0;
+      armLx = 1.65 + 0.35 * arc;
+      armRx = 1.65 + 0.35 * arc;
+      armLz = -0.14;
+      armRz = 0.14;
+      legLStatic = -0.72 * arc;
+      legRStatic = -0.45 * arc;
+      kneeL = -0.95 * arc;
+      kneeR = -0.75 * arc;
+      headX = 0.36 * arc;
+      headZ = 0;
       torsoZ = 0;
-      kneeL = kneeR = -0.12;
+    } else if (anim === 'attack') {
+      // Asymmetric savage claw slash (windup -> cross-body swipe -> follow-through)
+      const wind = p01 < 0.32 ? p01 / 0.32 : 1;
+      const slash = p01 < 0.32 ? 0 : Math.sin(((p01 - 0.32) / 0.68) * Math.PI);
+      lean = c.forwardLean + 0.12 * wind - 0.34 * slash;
+      twist = -0.35 * wind + 0.68 * slash;
+      armRx = c.armRestX + 0.95 * wind + 0.65 * slash;
+      armLx = c.armRestX + 0.35 + 1.05 * slash;
+      armLz = -c.armSpread * 0.6;
+      armRz = c.armSpread * 0.5 + 0.25 * slash;
+      headX = -c.forwardLean * 0.65 - 0.16 * slash;
+      headZ = 0.1 * slash;
+      torsoZ = 0;
+      kneeL = kneeR = -0.18;
     } else if (anim === 'throw') {
+      // Spitter rears head & chest back, inflates acid sac, then snaps forward to spit
       const windup = p01 < 0.5 ? p01 / 0.5 : 1;
       const release = p01 < 0.5 ? 0 : (p01 - 0.5) / 0.5;
-      lean = c.forwardLean + 0.15 * windup - 0.26 * release;
-      twist = -0.48 * windup + 0.72 * release;
-      armRx = c.armRestX - 0.82 * windup + 1.95 * release;
-      armRz = c.armSpread * 0.72 + 0.24 * release;
-      armLx = c.armRestX + 0.18;
-      armLz = -c.armSpread * 0.85;
-      headX = -c.forwardLean * 0.65 + 0.1 * release;
-      kneeL = kneeR = -0.14;
+      lean = c.forwardLean + 0.32 * windup - 0.44 * release;
+      twist = -0.38 * windup + 0.58 * release;
+      armRx = c.armRestX - 0.65 * windup + 1.65 * release;
+      armLx = c.armRestX - 0.35 * windup + 0.95 * release;
+      armLz = -c.armSpread - 0.35 * windup;
+      armRz = c.armSpread + 0.35 * windup;
+      headX = 0.42 * windup - 0.55 * release;
+      kneeL = kneeR = -0.22;
+      hipDip = -0.05 * windup;
     } else if (anim === 'slam') {
-      if (p01 < 0.5) {
-        const t = p01 / 0.5;
-        lean = c.forwardLean - 0.1 * t;
-        armLx = c.armRestX + 2.35 * t;
-        armRx = c.armRestX + 2.35 * t;
-        armLz = -c.armSpread * 0.62;
-        armRz = c.armSpread * 0.62;
-        headX = -c.forwardLean * 0.65 + 0.12 * t;
-        kneeL = kneeR = -0.16;
+      // Butcher Boss roar-windup (both giant fists raised high) -> ground-shattering two-hand smash
+      if (p01 < 0.48) {
+        const t = p01 / 0.48;
+        lean = c.forwardLean + 0.22 * t;
+        armLx = c.armRestX + 2.45 * t;
+        armRx = c.armRestX + 2.45 * t;
+        armLz = -0.22 - 0.25 * t;
+        armRz = 0.22 + 0.25 * t;
+        headX = 0.48 * t;
+        headZ = Math.sin(t * Math.PI * 4) * 0.08;
+        kneeL = kneeR = -0.24 * t;
+        hipDip = -0.06 * t;
       } else {
-        const t = (p01 - 0.5) / 0.5;
-        lean = c.forwardLean - 0.5 * Math.sin(t * Math.PI);
-        armLx = c.armRestX + 2.35 - 3.3 * t;
-        armRx = c.armRestX + 2.35 - 3.3 * t;
-        armLz = -c.armSpread * 0.62;
-        armRz = c.armSpread * 0.62;
-        headX = -c.forwardLean * 0.65 - 0.2 * t;
-        kneeL = kneeR = -0.2;
+        const t = (p01 - 0.48) / 0.52;
+        const hit = Math.sin(t * Math.PI);
+        lean = c.forwardLean - 0.58 * hit;
+        armLx = c.armRestX + 2.45 - 3.25 * t;
+        armRx = c.armRestX + 2.45 - 3.25 * t;
+        armLz = -0.22;
+        armRz = 0.22;
+        headX = -0.35 * hit;
+        kneeL = kneeR = -0.35 * hit;
+        hipDip = -0.14 * hit;
       }
       torsoZ = 0;
     } else if (anim === 'vault') {
-      lean = c.forwardLean - 0.38;
-      armLx = c.armRestX + 1.35;
-      armRx = c.armRestX + 1.35;
-      armLz = -c.armSpread * 0.5;
-      armRz = c.armSpread * 0.5;
-      legLStatic = 0.78;
-      legRStatic = 0.42;
-      kneeL = -0.85;
-      kneeR = -0.55;
-      headX = -c.forwardLean * 0.65 + 0.2;
+      // Vault over window sill + landing crouch near end of progress
+      const land = p01 > 0.78 ? Math.sin(((p01 - 0.78) / 0.22) * Math.PI) : 0;
+      lean = c.forwardLean - 0.42 * (1 - land);
+      armLx = c.armRestX + 1.25 * (1 - land * 0.5);
+      armRx = c.armRestX + 1.25 * (1 - land * 0.5);
+      armLz = -0.18;
+      armRz = 0.18;
+      legLStatic = 0.78 * (1 - land) + 0.35 * land;
+      legRStatic = 0.44 * (1 - land) + 0.35 * land;
+      kneeL = -0.92;
+      kneeR = -0.68;
+      headX = 0.24;
+      hipDip = -0.14 * land;
       torsoZ = 0;
     } else if (anim === 'stagger') {
+      // Snappy upper-body knockback flinch
       const k = Math.sin(p01 * Math.PI);
-      lean = c.forwardLean + 0.38 * k;
-      armLx = c.armRestX + 0.25 + 0.35 * k;
-      armRx = c.armRestX + 0.12 + 0.45 * k;
-      armLz = -c.armSpread - 0.18 * k;
-      armRz = c.armSpread + 0.18 * k;
-      headX = -c.forwardLean * 0.65 - 0.25 * k;
-      torsoZ = 0.06 * k;
-      kneeL = kneeR = -0.18;
+      lean = c.forwardLean + 0.48 * k;
+      twist = 0.22 * k;
+      armLx = c.armRestX - 0.25 + 0.55 * k;
+      armRx = c.armRestX - 0.1 + 0.65 * k;
+      armLz = -c.armSpread - 0.32 * k;
+      armRz = c.armSpread + 0.32 * k;
+      headX = 0.44 * k;
+      torsoZ = 0.12 * k;
+      kneeL = kneeR = -0.24 * k;
     }
 
     if (legLStatic !== null) {
       legLx = legLStatic;
       legRx = legRStatic ?? legLStatic;
     }
-    this.torso.position.y = c.hipY + Math.abs(Math.sin(this.walkPhase)) * c.bob * sr;
+    const strideBob = moving && anim === 'walk' ? Math.abs(Math.sin(this.walkPhase)) * c.bob * sr : 0;
+    this.torso.position.y = c.hipY + strideBob + hipDip;
     this.torso.rotation.set(lean, twist, torsoZ);
-    this.head.rotation.set(headX, 0, headZ);
+    this.head.rotation.set(headX, headY, headZ);
     this.armL.rotation.set(armLx, 0, armLz);
     this.armR.rotation.set(armRx, 0, armRz);
-    this.foreL.rotation.x = c.elbow - (anim === 'attack' || anim === 'slam' ? 0.18 : 0.06 * sr);
-    this.foreR.rotation.x = c.elbow - (anim === 'attack' || anim === 'slam' || anim === 'throw' ? 0.18 : 0.06 * sr);
+    const activeArmBend = anim === 'attack' || anim === 'slam' || anim === 'leap' ? -0.32 : -0.1 * sr;
+    this.foreL.rotation.x = c.elbow + activeArmBend;
+    this.foreR.rotation.x = c.elbow + (anim === 'throw' ? -0.34 : activeArmBend);
     this.legL.rotation.x = legLx;
     this.legR.rotation.x = legRx;
-    this.legL.position.y = c.hipY + Math.max(0, Math.sin(this.walkPhase)) * c.bob * 0.9 * sr;
-    this.legR.position.y = c.hipY + Math.max(0, -Math.sin(this.walkPhase)) * c.bob * 0.9 * sr;
+    this.legL.position.y = c.hipY + hipDip + (moving ? Math.max(0, Math.sin(this.walkPhase)) * c.bob * 0.9 * sr : 0);
+    this.legR.position.y = c.hipY + hipDip + (moving ? Math.max(0, -Math.sin(this.walkPhase)) * c.bob * 0.9 * sr : 0);
     this.shinL.rotation.x = kneeL;
     this.shinR.rotation.x = kneeR;
 
@@ -1250,11 +1303,12 @@ class ProceduralZombieRig implements ZombieRig {
       part.scale.setScalar(s);
     }
     if (this.sacGroup) {
-      const pulse = 1 + Math.sin(this.elapsed * 3.6) * 0.045;
+      const baseSac = isSpitter ? 1.1 : 1;
+      const pulse = baseSac * (1 + Math.sin(this.elapsed * 3.8) * 0.055 + (anim === 'throw' ? Math.sin(p01 * Math.PI) * 0.14 : 0));
       this.sacGroup.scale.setScalar(pulse);
       if (anim === 'throw') {
         const release = p01 < 0.5 ? 0 : (p01 - 0.5) / 0.5;
-        this.sacGroup.position.z = -0.255 - 0.03 * release;
+        this.sacGroup.position.z = -0.255 - 0.035 * release;
       } else {
         this.sacGroup.position.z = -0.255;
       }
