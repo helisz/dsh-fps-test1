@@ -29,8 +29,29 @@ const TOUCH_CONTROLS: Array<[string, string]> = [
   ['CLASS', 'Change class'],
 ];
 
-export function HowToPlay({ touchMode = false }: { touchMode?: boolean }) {
-  const controls = touchMode ? TOUCH_CONTROLS : CONTROLS;
+const GAMEPAD_CONTROLS: Array<[string, string]> = [
+  ['Left stick', 'Move'],
+  ['Right stick', 'Look'],
+  ['RT', 'Fire'],
+  ['LT', 'Aim'],
+  ['X', 'Reload'],
+  ['Y', 'Cycle guns'],
+  ['RB', 'Throwable'],
+  ['LB', 'Class skill'],
+  ['L3', 'Sprint'],
+  ['A', 'Jump'],
+  ['B', 'Crouch / Prone'],
+  ['Start', 'Pause'],
+];
+
+export function HowToPlay({
+  touchMode = false,
+  gamepadMode = false,
+}: {
+  touchMode?: boolean;
+  gamepadMode?: boolean;
+}) {
+  const controls = gamepadMode ? GAMEPAD_CONTROLS : touchMode ? TOUCH_CONTROLS : CONTROLS;
   return (
     <div className="howto">
       <div className="howto-rules">

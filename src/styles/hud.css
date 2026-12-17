@@ -1006,6 +1006,14 @@
   line-height: 1;
 }
 
+.slot-key--pad {
+  width: auto;
+  min-width: 15px;
+  padding: 0 3px;
+  font-size: 8px;
+  letter-spacing: 0.02em;
+}
+
 .weapon-slot.is-active .slot-key {
   background: var(--orange);
   color: #211408;

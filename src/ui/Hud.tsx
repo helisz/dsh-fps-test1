@@ -23,6 +23,7 @@ interface HudProps {
   gore: boolean;
   showFps?: boolean;
   touchMode?: boolean;
+  gamepadMode?: boolean;
 }
 
 interface HitmarkerState {
@@ -188,7 +189,14 @@ function BloodSplatter() {
   );
 }
 
-export function Hud({ store, snapshot, gore, showFps = false, touchMode = false }: HudProps) {
+export function Hud({
+  store,
+  snapshot,
+  gore,
+  showFps = false,
+  touchMode = false,
+  gamepadMode = false,
+}: HudProps) {
   const { player, blueScore, redScore, timeLeft, scoreLimit, feed, weapons, scoreRows, zombie } = snapshot;
   const zombieRun = !!zombie;
   const [hitmarker, setHitmarker] = useState<HitmarkerState | null>(null);
@@ -542,7 +550,9 @@ export function Hud({ store, snapshot, gore, showFps = false, touchMode = false 
         <div className={`weapon-slots${zombieRun ? '' : ' weapon-slots--tdm'}`} aria-label="Weapon loadout">
           {weapons.map((w, i) => (
             <div key={w.id} className={`weapon-slot${w.active ? ' is-active' : ''}`} title={w.name}>
-              <span className="slot-key">{i + 1}</span>
+              <span className={'slot-key' + (gamepadMode ? ' slot-key--pad' : '')}>
+                {gamepadMode ? 'Y' : i + 1}
+              </span>
               <span className="slot-name">{w.shortName}</span>
               <span className="slot-mag">{w.mag}</span>
             </div>
@@ -553,7 +563,9 @@ export function Hud({ store, snapshot, gore, showFps = false, touchMode = false 
                 className={`weapon-slot weapon-slot--throwable${player.throwableCount <= 0 ? ' is-empty' : ''}`}
                 title={throwableDef ? `${throwableDef.name}, ${player.throwableCount} remaining` : 'No throwable'}
               >
-                <span className="slot-key">G</span>
+                <span className={'slot-key' + (gamepadMode ? ' slot-key--pad' : '')}>
+                  {gamepadMode ? 'RB' : 'G'}
+                </span>
                 {player.throwableId && (
                   <ThrowableIcon throwable={player.throwableId} size={14} className="slot-icon" />
                 )}
@@ -564,7 +576,9 @@ export function Hud({ store, snapshot, gore, showFps = false, touchMode = false 
                 className={`weapon-slot weapon-slot--skill${skillCooling ? ' is-cooling' : ' is-ready'}`}
                 title={`${tdmClass.skillName} skill`}
               >
-                <span className="slot-key">4</span>
+                <span className={'slot-key' + (gamepadMode ? ' slot-key--pad' : '')}>
+                  {gamepadMode ? 'LB' : '4'}
+                </span>
                 {player.skillId && <SkillIcon skill={player.skillId} size={14} className="slot-icon" />}
                 <span className="slot-name">{tdmClass.skillName}</span>
                 <span className="slot-mag">{skillCooling ? `${Math.ceil(player.skillCooldown)}s` : 'READY'}</span>

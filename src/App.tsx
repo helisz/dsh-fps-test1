@@ -19,6 +19,7 @@ import { ZombieResultsScreen } from './ui/ZombieResultsScreen';
 import { WaveTransition } from './ui/WaveTransition';
 import { useFullscreen } from './ui/fullscreen';
 import { SnowflakeIcon } from './ui/icons';
+import { useGamepadStatus } from './ui/useGamepadStatus';
 
 const STORAGE_KEY = 'frostbite:prefs:v1';
 
@@ -81,8 +82,12 @@ export default function App() {
   const gameRef = useRef<Game | null>(null);
   const touchMode = useMemo(() => detectTouchMode(), []);
   const fullscreen = useFullscreen();
+  const gamepad = useGamepadStatus();
 
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences());
+  const gamepadUiActive = preferences.settings.gamepadEnabled && gamepad.connected;
+  // A connected controller switches even touch devices to the desktop HUD layout.
+  const isTouchUi = touchMode && !gamepadUiActive;
   const [ready, setReady] = useState(false);
   const [fatal, setFatal] = useState<string | null>(null);
   const [classMenu, setClassMenu] = useState<ClassMenuState | null>(null);
@@ -378,10 +383,12 @@ export default function App() {
   }, []);
 
   const showTdmTouchLayer =
-    gameVisible && phase === 'playing' && touchMode && !isZombie && !countdownIntro && !zombieShopOpen && !classMenu;
+    gameVisible && phase === 'playing' && isTouchUi && !isZombie && !countdownIntro && !zombieShopOpen && !classMenu;
 
   return (
-    <div className={`app app--${phase}${touchMode ? ' is-touch' : ''}${showFullscreenBtn ? ' has-fullscreen-btn' : ''}${classMenu ? ' has-class-menu' : ''}`}>
+    <div
+      className={`app app--${phase}${isTouchUi ? ' is-touch' : ''}${gamepadUiActive ? ' is-gamepad' : ''}${showFullscreenBtn ? ' has-fullscreen-btn' : ''}${classMenu ? ' has-class-menu' : ''}`}
+    >
       <canvas ref={canvasRef} className="game-canvas" aria-label="FROSTBITE game world" />
 
       {!fatal && (
@@ -407,7 +414,8 @@ export default function App() {
           onConfigChange={updateConfig}
           onSettingsChange={updateSettings}
           onDeploy={handleDeploy}
-          touchMode={touchMode}
+          touchMode={isTouchUi}
+          gamepadMode={gamepadUiActive}
           initialView={menuLandingView}
         />
       )}
@@ -420,7 +428,8 @@ export default function App() {
           snapshot={snapshot}
           gore={preferences.settings.gore}
           showFps={preferences.settings.showFps}
-          touchMode={touchMode}
+          touchMode={isTouchUi}
+          gamepadMode={gamepadUiActive}
         />
       )}
 
@@ -434,7 +443,7 @@ export default function App() {
         />
       )}
 
-      {gameVisible && phase === 'playing' && touchMode && snapshot.player.alive && !zombieIntermission && !countdownIntro && (
+      {gameVisible && phase === 'playing' && isTouchUi && snapshot.player.alive && !zombieIntermission && !countdownIntro && (
         <TouchControls
           snapshot={snapshot}
           onMove={handleVirtualMove}
@@ -495,6 +504,7 @@ export default function App() {
           selected={classMenu.selected}
           currentClassId={currentClassId}
           pendingClassId={pendingClassId !== currentClassId ? pendingClassId : null}
+          gamepadMode={gamepadUiActive}
           onSelect={handleClassSelect}
           onConfirm={handleClassConfirm}
           onCancel={handleClassCancel}

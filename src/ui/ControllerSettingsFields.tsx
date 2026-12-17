@@ -1,7 +1,7 @@
-import { useEffect, useId, useState, type CSSProperties } from 'react';
-import { detectConnectedGamepad } from '../game/gamepad';
+import { useId, type CSSProperties } from 'react';
 import type { GameSettings } from '../game/types';
 import type { AimAssistPreset } from '../systems/AimAssistSystem';
+import { useGamepadStatus } from './useGamepadStatus';
 
 interface ControllerSettingsFieldsProps {
   settings: GameSettings;
@@ -14,23 +14,6 @@ const AIM_ASSIST_OPTIONS: ReadonlyArray<{ id: AimAssistPreset; label: string; hi
   { id: 'high', label: 'Strong', hint: 'Heavier slowdown and stronger rotational tracking.' },
   { id: 'lock', label: 'Lock', hint: 'Locks the crosshair onto a visible target and holds it there.' },
 ];
-
-function useGamepadStatus(): { connected: boolean; id: string } {
-  const [status, setStatus] = useState(() => detectConnectedGamepad());
-  useEffect(() => {
-    const update = () => setStatus(detectConnectedGamepad());
-    update();
-    window.addEventListener('gamepadconnected', update);
-    window.addEventListener('gamepaddisconnected', update);
-    const timer = window.setInterval(update, 1000);
-    return () => {
-      window.removeEventListener('gamepadconnected', update);
-      window.removeEventListener('gamepaddisconnected', update);
-      window.clearInterval(timer);
-    };
-  }, []);
-  return status;
-}
 
 export function ControllerSettingsFields({ settings, onChange }: ControllerSettingsFieldsProps) {
   const prefix = useId();

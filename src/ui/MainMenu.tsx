@@ -23,6 +23,7 @@ interface MainMenuProps {
   onSettingsChange: (settings: GameSettings) => void;
   onDeploy: () => void;
   touchMode: boolean;
+  gamepadMode?: boolean;
   /** Opening screen; 'deploy' is used when returning from the TDM results screen. */
   initialView?: 'home' | 'deploy';
 }
@@ -43,6 +44,7 @@ export function MainMenu({
   onSettingsChange,
   onDeploy,
   touchMode,
+  gamepadMode = false,
   initialView = 'home',
 }: MainMenuProps) {
   const [view, setView] = useState<MenuView>(initialView);
@@ -145,7 +147,7 @@ export function MainMenu({
           {modal === 'settings' ? (
             <SettingsFields settings={settings} onChange={onSettingsChange} />
           ) : (
-            <HowToPlay touchMode={touchMode} />
+            <HowToPlay touchMode={touchMode} gamepadMode={gamepadMode} />
           )}
         </div>
       </section>

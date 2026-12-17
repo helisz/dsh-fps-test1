@@ -11,6 +11,7 @@ interface ClassMenuProps {
   selected: TdmClassId;
   currentClassId: TdmClassId;
   pendingClassId: TdmClassId | null;
+  gamepadMode?: boolean;
   onSelect: (id: TdmClassId) => void;
   onConfirm: () => void;
   onCancel: () => void;
@@ -25,6 +26,7 @@ export function ClassMenu({
   selected,
   currentClassId,
   pendingClassId,
+  gamepadMode = false,
   onSelect,
   onConfirm,
   onCancel,
@@ -122,23 +124,31 @@ export function ClassMenu({
 
                 <span className="ui-class-loadout">
                   <span className="ui-class-row">
-                    <span className="ui-class-key">1</span>
+                    <span className={'ui-class-key' + (gamepadMode ? ' ui-class-key--pad' : '')}>
+                      {gamepadMode ? 'Y' : '1'}
+                    </span>
                     <strong className="ui-class-row-value">{WEAPONS[shortGun].shortName}</strong>
                     <span className="ui-class-row-note">SHORT GUN</span>
                   </span>
                   <span className="ui-class-row">
-                    <span className="ui-class-key">2</span>
+                    <span className={'ui-class-key' + (gamepadMode ? ' ui-class-key--pad' : '')}>
+                      {gamepadMode ? 'Y' : '2'}
+                    </span>
                     <strong className="ui-class-row-value">{WEAPONS[mainGun].shortName}</strong>
                     <span className="ui-class-row-note">MAIN GUN</span>
                   </span>
                   <span className="ui-class-row">
-                    <span className="ui-class-key">3</span>
+                    <span className={'ui-class-key' + (gamepadMode ? ' ui-class-key--pad' : '')}>
+                      {gamepadMode ? 'RB' : '3'}
+                    </span>
                     <ThrowableIcon throwable={def.throwableId} size={14} className="ui-class-row-icon" />
                     <strong className="ui-class-row-value">{throwable.name}</strong>
                     <span className="ui-class-row-note">×{def.throwableCount}</span>
                   </span>
                   <span className="ui-class-row">
-                    <span className="ui-class-key">4</span>
+                    <span className={'ui-class-key' + (gamepadMode ? ' ui-class-key--pad' : '')}>
+                      {gamepadMode ? 'LB' : '4'}
+                    </span>
                     <SkillIcon skill={def.skillId} size={14} className="ui-class-row-icon" />
                     <strong className="ui-class-row-value">{def.skillName}</strong>
                     <span className="ui-class-row-note">{def.skillCooldown}s CD</span>
