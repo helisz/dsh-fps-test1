@@ -43,7 +43,7 @@ interface MainMenuProps {
   touchMode: boolean;
 }
 
-type MenuView = 'home' | 'deploy';
+type MenuView = 'home' | 'mode' | 'deploy';
 type MenuModal = 'settings' | 'howto' | null;
 
 const PRESETS = [1, 3, 5, 10];
@@ -84,10 +84,10 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
     if (team === 'blue') setConfig({ blueSize: clamped });
     else setConfig({ redSize: clamped });
   };
-  const selectModeTab = (mode: 'tdm' | 'zombie') => {
-    if (mode === activeMode) return;
-    if (mode === 'zombie') setConfig({ mapId: ZOMBIE_MAPS[0].id });
-    else setConfig({ mapId: lastTdmMapRef.current });
+  const chooseMode = (mode: 'tdm' | 'zombie') => {
+    setConfig({ mapId: mode === 'zombie' ? ZOMBIE_MAPS[0].id : lastTdmMapRef.current });
+    setModal(null);
+    setView('deploy');
   };
 
   const visibleMaps = activeMode === 'zombie' ? ZOMBIE_MAPS : TDM_MAPS;
@@ -157,9 +157,29 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
     </div>
   ) : null;
 
-  if (view === 'deploy') {
+  const zombieInfoRow = (
+    <div className="ui-info-row" aria-label="Zombie Survival summary">
+      <span className="ui-info">
+        <WeaponIcon weapon={ZOMBIE_START_WEAPON} size={24} />
+        {WEAPONS[ZOMBIE_START_WEAPON].shortName}
+      </span>
+      <span className="ui-info">
+        <WindowIcon size={14} />
+        {SPOOKY_WINDOWS.length} Windows
+      </span>
+      <span className="ui-info">
+        <HeartIcon size={14} />1 Life
+      </span>
+      <span className="ui-info">
+        <SkullIcon size={14} />
+        Butcher W{FIRST_BOSS_WAVE}
+      </span>
+    </div>
+  );
+
+  if (view === 'mode') {
     return (
-      <div className="ui-menu ui-menu--deploy">
+      <div className="ui-menu ui-menu--mode">
         <div className="ui-topbar">
           <button
             type="button"
@@ -170,32 +190,62 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
           >
             <BackIcon size={20} />
           </button>
-          <div className="ui-tabs" role="tablist" aria-label="Game mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeMode === 'tdm'}
-              className={'ui-tab' + (activeMode === 'tdm' ? ' is-active' : '')}
-              onClick={() => selectModeTab('tdm')}
-            >
-              <SnowflakeIcon size={14} />
-              TDM
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeMode === 'zombie'}
-              className={'ui-tab ui-tab--zombie' + (activeMode === 'zombie' ? ' is-active' : '')}
-              onClick={() => selectModeTab('zombie')}
-            >
-              <SkullIcon size={14} />
-              ZOMBIE
-            </button>
+          <h1 className="ui-page-title">MODE SELECTION</h1>
+          {helpButton}
+        </div>
+
+        <div className="ui-mode-grid" role="group" aria-label="Mode selection">
+          <button
+            type="button"
+            className={'ui-mode-card ui-mode-card--tdm' + (activeMode === 'tdm' ? ' is-current' : '')}
+            aria-label="TDM, Team Death Match"
+            onClick={() => chooseMode('tdm')}
+          >
+            <span className="ui-mode-icon">
+              <SnowflakeIcon size={72} />
+            </span>
+            <strong className="ui-mode-title">TDM</strong>
+            <span className="ui-mode-sub">Team Death Match</span>
+          </button>
+          <button
+            type="button"
+            className={'ui-mode-card ui-mode-card--zombie' + (activeMode === 'zombie' ? ' is-current' : '')}
+            aria-label="Zombie, Zombie Survival Night"
+            onClick={() => chooseMode('zombie')}
+          >
+            <span className="ui-mode-icon">
+              <SkullIcon size={72} />
+            </span>
+            <strong className="ui-mode-title">ZOMBIE</strong>
+            <span className="ui-mode-sub">Zombie Survival Night</span>
+          </button>
+        </div>
+        {modalOverlay}
+      </div>
+    );
+  }
+
+  if (view === 'deploy') {
+    return (
+      <div className="ui-menu ui-menu--deploy">
+        <div className="ui-topbar">
+          <button
+            type="button"
+            className="ui-icon-btn ui-back"
+            aria-label="Back"
+            title="Back"
+            onClick={() => setView('mode')}
+          >
+            <BackIcon size={20} />
+          </button>
+          <div className={'ui-mode-chip' + (isZombie ? ' ui-mode-chip--zombie' : '')}>
+            {isZombie ? <SkullIcon size={14} /> : <SnowflakeIcon size={14} />}
+            <span>{isZombie ? 'ZOMBIE' : 'TDM'}</span>
           </div>
           {helpButton}
         </div>
 
-        <div className="ui-setup">
+        <div className="ui-map-layout">
           <div className="ui-maps" role="radiogroup" aria-label="Map">
             {visibleMaps.map((map) => {
               const selected = map.id === activeMap.id;
@@ -219,6 +269,10 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
 
           <div className="ui-options">
             <div className="ui-difficulty" role="group" aria-label="Difficulty">
+              <div className="ui-difficulty-head">
+                <span className="ui-options-title">Difficulty</span>
+                {isZombie && <span className="ui-difficulty-stat">{'HP ×' + hpMultiplier}</span>}
+              </div>
               <div className="ui-seg">
                 {DIFFICULTY_ORDER.map((id) => (
                   <button
@@ -232,27 +286,9 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
                   </button>
                 ))}
               </div>
-              {isZombie && <span className="ui-difficulty-stat">{'HP ×' + hpMultiplier}</span>}
             </div>
 
-            {isZombie ? (
-              <div className="ui-info-row" aria-label="Zombie Survival summary">
-                <span className="ui-info">
-                  <WeaponIcon weapon={ZOMBIE_START_WEAPON} size={24} />
-                  {WEAPONS[ZOMBIE_START_WEAPON].shortName}
-                </span>
-                <span className="ui-info">
-                  <WindowIcon size={14} />
-                  {SPOOKY_WINDOWS.length} Windows
-                </span>
-                <span className="ui-info">
-                  <HeartIcon size={14} />1 Life
-                </span>
-                <span className="ui-info">
-                  <SkullIcon size={14} />Butcher W{FIRST_BOSS_WAVE}
-                </span>
-              </div>
-            ) : (
+            {!isZombie && (
               <details className="ui-details">
                 <summary aria-label="Match options">
                   <span className="ui-sum">
@@ -366,6 +402,8 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
           </div>
         </div>
 
+        {isZombie && zombieInfoRow}
+
         <button type="button" className="ui-cta" aria-label="Deploy match" onClick={onDeploy}>
           DEPLOY
         </button>
@@ -385,17 +423,10 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
         <SnowflakeIcon className="ui-brand-icon" size={26} />
         <h1 className="ui-logo">{GAME_TITLE}</h1>
         <p className="ui-tagline">{TITLE_LINE}</p>
+        <button type="button" className="ui-play" onClick={() => setView('mode')}>
+          PLAY
+        </button>
       </div>
-      <button
-        type="button"
-        className="ui-cta"
-        onClick={() => {
-          setModal(null);
-          setView('deploy');
-        }}
-      >
-        PLAY
-      </button>
       {modalOverlay}
     </div>
   );

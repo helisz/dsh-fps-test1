@@ -11,6 +11,7 @@ import {
   DEFAULT_MATCH_CONFIG,
   DEFAULT_PRIMARY_WEAPON,
   DIFFICULTIES,
+  MATCH_COUNTDOWN,
   PLAYER_EYE_HEIGHT,
   PLAYER_GRAVITY,
   PLAYER_JUMP_VELOCITY,
@@ -355,7 +356,7 @@ export class Game implements ZombieHost {
     this.difficultyDef = DIFFICULTIES[cfg.difficulty];
     this.score = { blue: 0, red: 0 };
     this.time = 0;
-    this.countdownRemaining = 3;
+    this.countdownRemaining = MATCH_COUNTDOWN;
     this.botAggroAt = 1.25;
     this.matchRunning = true;
     this.matchResult = null;
@@ -430,13 +431,6 @@ export class Game implements ZombieHost {
     if (!this.touchMode) this.requestPointerLock();
 
     this.publishNow();
-    this.store.emit({
-      type: 'banner',
-      text: 'MATCH START',
-      sub: `FIRST TO ${cfg.scoreLimit}  ·  ${Math.round(cfg.timeLimit / 60)} MIN`,
-      tone: 'info',
-      duration: 2600,
-    });
   }
 
   // ---------------------------------------------------------------------------
@@ -454,7 +448,7 @@ export class Game implements ZombieHost {
     this.difficultyDef = DIFFICULTIES[cfg.difficulty];
     this.score = { blue: 0, red: 0 };
     this.time = 0;
-    this.countdownRemaining = 0;
+    this.countdownRemaining = MATCH_COUNTDOWN;
     this.botAggroAt = 0;
     this.matchRunning = true;
     this.matchResult = null;
@@ -1136,12 +1130,12 @@ export class Game implements ZombieHost {
   private tick(dt: number): void {
     // Advance simulation time only while the match is actually running.
     if (!this.matchRunning) return;
-    if (this.zombie) {
-      this.tickZombie(dt);
-      return;
-    }
     if (this.countdownRemaining > 0) {
       this.updateCountdown(dt);
+      return;
+    }
+    if (this.zombie) {
+      this.tickZombie(dt);
       return;
     }
     this.time += dt;
@@ -1229,7 +1223,7 @@ export class Game implements ZombieHost {
     if (current > 0 && current !== previous) this.audio.countdownBeep(false);
     if (this.countdownRemaining <= 0) {
       this.audio.countdownBeep(true);
-      this.emitBanner('FIGHT!', 'Squads are live.', 'warn', 1100);
+      this.zombie?.startRunClock();
     }
   }
 
@@ -2137,7 +2131,7 @@ export class Game implements ZombieHost {
       redScore: this.score.red,
       scoreLimit: this.zombie ? 0 : this.matchConfig.scoreLimit,
       timeLeft: this.zombie ? 0 : this.timeLeft(),
-      countdown: this.zombie ? 0 : this.countdownRemaining,
+      countdown: this.countdownRemaining,
       teamBlueSize: this.zombie ? 1 : this.matchConfig.blueSize,
       teamRedSize: this.zombie ? this.zombie.aliveCount : this.matchConfig.redSize,
       player: {

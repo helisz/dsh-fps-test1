@@ -133,7 +133,7 @@ function shuffle<T>(input: T[]): T[] {
 
 export class ZombieMode {
   private readonly mods: ZombieDifficultyMods;
-  private readonly startedAt = performance.now();
+  private startedAt = performance.now();
   private clock = 0;
   private waveValue = 1;
   private stageValue: 'combat' | 'intermission' = 'combat';
@@ -160,6 +160,11 @@ export class ZombieMode {
   ) {
     this.mods = ZOMBIE_DIFFICULTY[difficulty];
     this.beginWave(1);
+  }
+
+  /** Begin run timing when the deploy countdown releases the player. */
+  public startRunClock(): void {
+    this.startedAt = performance.now();
   }
 
   get wave(): number {

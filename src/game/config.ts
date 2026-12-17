@@ -51,6 +51,7 @@ export const MAPS: readonly MapMeta[] = [
 
 export const PLAYER_MAX_HEALTH = 100;
 export const RESPAWN_TIME = 3;
+export const MATCH_COUNTDOWN = 3;
 export const TEAM_SIZE_MIN = 1;
 export const TEAM_SIZE_MAX = 10;
 export const DEFAULT_SCORE_LIMIT = 30;

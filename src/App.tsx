@@ -3,6 +3,7 @@ import { DEFAULT_PREFERENCES, GAME_TITLE, sanitizeConfig, sanitizePreferences, s
 import { Game } from './game/Game';
 import { GameStore } from './game/store';
 import type { AppPreferences, GameSettings, MatchConfig, WeaponId } from './game/types';
+import { DeployIntro } from './ui/DeployIntro';
 import { Hud } from './ui/Hud';
 import { MainMenu } from './ui/MainMenu';
 import { PauseMenu } from './ui/PauseMenu';
@@ -172,6 +173,7 @@ export default function App() {
   const phase = snapshot.phase;
   const isZombie = snapshot.mapId === 'spooky-house' || !!snapshot.zombie;
   const zombieShopOpen = phase === 'playing' && snapshot.zombie?.stage === 'intermission';
+  const countdownIntro = phase === 'playing' && snapshot.countdown > 0;
   const gameVisible = ready && !fatal;
   const showFullscreenBtn = fullscreen.supported && !fullscreen.isFullscreen;
 
@@ -206,7 +208,9 @@ export default function App() {
         />
       )}
 
-      {gameVisible && phase !== 'menu' && !(isZombie && phase === 'ended') && (
+      {gameVisible && countdownIntro && <DeployIntro snapshot={snapshot} />}
+
+      {gameVisible && phase !== 'menu' && !countdownIntro && !(isZombie && phase === 'ended') && (
         <Hud store={store} snapshot={snapshot} gore={preferences.settings.gore} touchMode={touchMode} />
       )}
 
@@ -220,7 +224,7 @@ export default function App() {
         />
       )}
 
-      {gameVisible && phase === 'playing' && touchMode && snapshot.player.alive && !zombieShopOpen && (
+      {gameVisible && phase === 'playing' && touchMode && snapshot.player.alive && !zombieShopOpen && !countdownIntro && (
         <TouchControls
           snapshot={snapshot}
           onMove={handleVirtualMove}
@@ -254,7 +258,7 @@ export default function App() {
         <ResultsScreen result={snapshot.result} onPlayAgain={handlePlayAgain} onMenu={handleQuit} />
       )}
 
-      {!(phase === 'menu' || phase === 'paused' || phase === 'ended' || zombieShopOpen) && (
+      {!(phase === 'menu' || phase === 'paused' || phase === 'ended' || zombieShopOpen || countdownIntro) && (
         <div className="rotate-device" role="status">
           <SnowflakeIcon size={38} />
           <strong>ROTATE</strong>

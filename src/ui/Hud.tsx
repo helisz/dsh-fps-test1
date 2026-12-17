@@ -295,13 +295,6 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
           {fps ?? '--'} FPS
         </div>
       )}
-      {snapshot.phase === 'playing' && snapshot.countdown > 0 && (
-        <div className="countdown-overlay" role="status" aria-live="assertive">
-          <strong key={Math.ceil(snapshot.countdown)} className="countdown-digit">
-            {Math.ceil(snapshot.countdown)}
-          </strong>
-        </div>
-      )}
       {sniperScoped && (
         <div className="scope-overlay" aria-hidden="true">
           <div className="scope-lens">
