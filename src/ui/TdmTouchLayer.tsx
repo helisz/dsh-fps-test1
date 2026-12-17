@@ -1,0 +1,95 @@
+import { TDM_CLASSES, THROWABLES } from '../game/classes';
+import type { GameSnapshot } from '../game/types';
+import { ClassIcon, GrenadeIcon, FlashbangIcon, SkillIcon } from './icons';
+
+interface TdmTouchLayerProps {
+  snapshot: GameSnapshot;
+  onOpenClass: () => void;
+  onThrow: () => void;
+  onUseSkill: () => void;
+}
+
+/**
+ * App-level touch layer for TDM: the class button left of the pause button and the
+ * throwable/skill dock left of the bottom-centre ammo strip. Rendered above the HUD
+ * and TouchControls (z-index in CSS) so the look zone never swallows taps, and it
+ * stays mounted while the player is dead so the class button is still reachable.
+ */
+export function TdmTouchLayer({ snapshot, onOpenClass, onThrow, onUseSkill }: TdmTouchLayerProps) {
+  const player = snapshot.player;
+  const classDef = TDM_CLASSES[player.classId];
+  const hasPending = player.pendingClassId !== player.classId;
+  const pendingDef = hasPending ? TDM_CLASSES[player.pendingClassId] : null;
+
+  const throwable = player.throwableId ? THROWABLES[player.throwableId] : null;
+  const throwDisabled = !throwable || player.throwableCount <= 0;
+  const throwAria = throwable
+    ? throwable.name +
+      ', ' +
+      player.throwableCount +
+      ' remaining' +
+      (throwDisabled ? ', empty' : '') +
+      '. Tap to throw.'
+    : 'No throwable available.';
+
+  const skillName = classDef?.skillName ?? 'Skill';
+  const cooling = player.skillCooldown > 0;
+  const cooldownSeconds = Math.ceil(player.skillCooldown);
+  const skillDisabled = !player.skillId || cooling;
+  const skillAria = cooling
+    ? skillName + ' skill, ready in ' + cooldownSeconds + ' seconds.'
+    : skillName + ' skill, ready. Tap to use.';
+
+  const classAria =
+    'Change class. Current class ' +
+    (classDef?.name ?? 'Assault') +
+    (pendingDef ? ', next life ' + pendingDef.name : '') +
+    '.';
+
+  return (
+    <div className="tdm-touch-layer">
+      <button
+        type="button"
+        className={'tdm-class-btn' + (hasPending ? ' has-pending' : '')}
+        aria-label={classAria}
+        title="Change class"
+        onClick={onOpenClass}
+      >
+        <ClassIcon size={18} />
+        <span className="tdm-class-label">CLASS</span>
+        {hasPending && <span className="tdm-class-pending-dot" aria-hidden="true" />}
+      </button>
+
+      {player.alive && (
+        <div className="tdm-dock" aria-label="Class actions">
+          <button
+            type="button"
+            className={'tdm-dock-btn tdm-dock-btn--throw' + (throwDisabled ? ' is-disabled' : '')}
+            aria-label={throwAria}
+            disabled={throwDisabled}
+            onClick={onThrow}
+          >
+            <span className="tdm-dock-key" aria-hidden="true">3</span>
+            {player.throwableId === 'flashbang' ? <FlashbangIcon size={18} /> : <GrenadeIcon size={18} />}
+            <span className="tdm-dock-label">
+              <span className="tdm-dock-name">{throwable?.shortName ?? 'THROW'}</span>
+              <span className="tdm-dock-count">×{player.throwableCount}</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={'tdm-dock-btn tdm-dock-btn--skill' + (cooling ? ' is-cooling' : ' is-ready')}
+            aria-label={skillAria}
+            disabled={skillDisabled}
+            onClick={onUseSkill}
+          >
+            <span className="tdm-dock-key" aria-hidden="true">4</span>
+            {player.skillId ? <SkillIcon skill={player.skillId} size={18} /> : <ClassIcon size={18} />}
+            <span className="tdm-dock-label">{cooling ? cooldownSeconds + 's' : 'READY'}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

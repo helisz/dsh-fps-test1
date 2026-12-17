@@ -1,19 +1,19 @@
 import {
+  ALL_WEAPON_ORDER,
   DEFAULT_MATCH_CONFIG,
-  DEFAULT_PRIMARY_WEAPON,
   DEFAULT_SETTINGS,
   PLAYER_MAX_HEALTH,
-  WEAPON_ORDER,
   WEAPONS,
   reserveAmmoFor,
 } from './config';
+import { DEFAULT_TDM_CLASS, TDM_CLASSES, getClassPrimary } from './classes';
 import type { GameEvent, GameSnapshot, WeaponId, WeaponSlotHud } from './types';
 
 export function buildWeaponSlots(
   mags: Record<string, number>,
   reserveAmmo: Record<string, number>,
   active: string,
-  order: readonly WeaponId[] = WEAPON_ORDER,
+  order: readonly WeaponId[] = TDM_CLASSES[DEFAULT_TDM_CLASS].guns,
 ): WeaponSlotHud[] {
   return order.map((id) => ({
     id,
@@ -26,6 +26,17 @@ export function buildWeaponSlots(
 }
 
 export function createInitialSnapshot(): GameSnapshot {
+  const classId = DEFAULT_MATCH_CONFIG.playerClass;
+  const classDef = TDM_CLASSES[classId];
+  const primary = getClassPrimary(classId);
+  const mags = Object.fromEntries(ALL_WEAPON_ORDER.map((id) => [id, WEAPONS[id].magSize])) as Record<
+    WeaponId,
+    number
+  >;
+  const reserves = Object.fromEntries(ALL_WEAPON_ORDER.map((id) => [id, reserveAmmoFor(id)])) as Record<
+    WeaponId,
+    number
+  >;
   return {
     phase: 'menu',
     mapId: DEFAULT_MATCH_CONFIG.mapId,
@@ -45,21 +56,26 @@ export function createInitialSnapshot(): GameSnapshot {
       killerName: '',
       killerWeapon: null,
       killerHeadshot: false,
-      weaponId: DEFAULT_PRIMARY_WEAPON,
-      ammo: WEAPONS[DEFAULT_PRIMARY_WEAPON].magSize,
-      magSize: WEAPONS[DEFAULT_PRIMARY_WEAPON].magSize,
-      reserveAmmo: reserveAmmoFor(DEFAULT_PRIMARY_WEAPON),
+      weaponId: primary,
+      ammo: mags[primary],
+      magSize: WEAPONS[primary].magSize,
+      reserveAmmo: reserves[primary],
       reloading: false,
       reloadProgress: 0,
       scoped: false,
       spreadPx: 8,
       switching: false,
+      classId,
+      pendingClassId: classId,
+      throwableId: classDef.throwableId,
+      throwableCount: classDef.throwableCount,
+      throwableMax: classDef.throwableCount,
+      skillId: classDef.skillId,
+      skillCooldown: 0,
+      skillCooldownTotal: classDef.skillCooldown,
     },
-    weapons: buildWeaponSlots(
-      { pistol: WEAPONS.pistol.magSize, smg: WEAPONS.smg.magSize, sniper: WEAPONS.sniper.magSize },
-      { pistol: reserveAmmoFor('pistol'), smg: reserveAmmoFor('smg'), sniper: reserveAmmoFor('sniper') },
-      DEFAULT_PRIMARY_WEAPON,
-    ),
+    weapons: buildWeaponSlots(mags, reserves, primary),
+    flash: null,
     radar: [],
     feed: [],
     scoreRows: [],

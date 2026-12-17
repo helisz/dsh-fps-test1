@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { formatTime, WEAPONS } from '../game/config';
+import { DEFAULT_TDM_CLASS, TDM_CLASSES, THROWABLES } from '../game/classes';
 import type { GameStore } from '../game/store';
-import type { BannerTone, GameSnapshot } from '../game/types';
+import type { BannerTone, GameSnapshot, KillCause } from '../game/types';
 import { Minimap } from './Minimap';
 import { ScoreboardTable } from './ScoreboardTable';
 import {
   HeadshotIcon,
   HeartIcon,
   SkullIcon,
+  SkillIcon,
   SnowflakeIcon,
   TargetIcon,
+  ThrowableIcon,
   WeaponIcon,
 } from './icons';
 import { CoinIcon } from './uiIcons';
@@ -121,6 +124,12 @@ function KillSkullBadge({ headshot }: { headshot: boolean; streak: number }) {
 }
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+
+/** Display name for a kill cause (guns plus the slot-3 frag grenade). */
+function killCauseLabel(cause: KillCause): string {
+  if (cause === 'grenade') return 'GRENADE';
+  return WEAPONS[cause]?.shortName ?? cause;
+}
 
 
 function BloodSplatter() {
@@ -281,6 +290,11 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
   }, []);
 
   const def = WEAPONS[player.weaponId];
+  const tdmClass = TDM_CLASSES[player.classId] ?? TDM_CLASSES[DEFAULT_TDM_CLASS];
+  const pendingClass = !zombieRun && player.pendingClassId !== player.classId ? TDM_CLASSES[player.pendingClassId] : null;
+  const nextLifeClass = TDM_CLASSES[player.pendingClassId] ?? tdmClass;
+  const throwableDef = !zombieRun && player.throwableId ? THROWABLES[player.throwableId] : null;
+  const skillCooling = !zombieRun && player.skillCooldown > 0;
   const lowHealth = player.alive ? clamp01((48 - player.health) / 48) : 0;
   const sniperScoped = player.alive && player.scoped && player.weaponId === 'sniper';
   const aiming = player.alive && player.scoped;
@@ -386,7 +400,7 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
               className={`feed-item${entry.playerKill ? ' is-player-kill' : ''}${entry.playerDeath ? ' is-player-death' : ''}`}
             >
               <span className={`feed-name feed-name--${entry.killerTeam}`}>{entry.killer}</span>
-              <span className="feed-weapon">
+              <span className="feed-weapon" title={killCauseLabel(entry.weaponId)}>
                 <WeaponIcon weapon={entry.weaponId} size={34} />
               </span>
               {entry.headshot && (
@@ -471,6 +485,11 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
             <span style={{ width: `${clamp01(player.health / player.maxHealth) * 100}%` }} />
           </div>
         </div>
+        {pendingClass && (
+          <span className="pending-class-chip" aria-live="polite" title={`Next life: ${pendingClass.name}`}>
+            NEXT LIFE: {pendingClass.shortName}
+          </span>
+        )}
       </div>
 
       <div className="hud-weapon">
@@ -499,14 +518,38 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
           </div>
         </div>
 
-        <div className="weapon-slots" aria-label="Weapon loadout">
+        <div className={`weapon-slots${zombieRun ? '' : ' weapon-slots--tdm'}`} aria-label="Weapon loadout">
           {weapons.map((w, i) => (
-            <div key={w.id} className={`weapon-slot${w.active ? ' is-active' : ''}`}>
+            <div key={w.id} className={`weapon-slot${w.active ? ' is-active' : ''}`} title={w.name}>
               <span className="slot-key">{i + 1}</span>
               <span className="slot-name">{w.shortName}</span>
               <span className="slot-mag">{w.mag}</span>
             </div>
           ))}
+          {!zombieRun && (
+            <>
+              <div
+                className={`weapon-slot weapon-slot--throwable${player.throwableCount <= 0 ? ' is-empty' : ''}`}
+                title={throwableDef ? `${throwableDef.name}, ${player.throwableCount} remaining` : 'No throwable'}
+              >
+                <span className="slot-key">3</span>
+                {player.throwableId && (
+                  <ThrowableIcon throwable={player.throwableId} size={14} className="slot-icon" />
+                )}
+                <span className="slot-name">{throwableDef?.shortName ?? 'THROW'}</span>
+                <span className="slot-mag">×{player.throwableCount}</span>
+              </div>
+              <div
+                className={`weapon-slot weapon-slot--skill${skillCooling ? ' is-cooling' : ' is-ready'}`}
+                title={`${tdmClass.skillName} skill`}
+              >
+                <span className="slot-key">4</span>
+                {player.skillId && <SkillIcon skill={player.skillId} size={14} className="slot-icon" />}
+                <span className="slot-name">{tdmClass.skillName}</span>
+                <span className="slot-mag">{skillCooling ? `${Math.ceil(player.skillCooldown)}s` : 'READY'}</span>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -532,9 +575,15 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
             <h2 className="death-title">YOU DIED</h2>
             <p className="death-cause">
               <span>{player.killerName || 'THE COLD'}</span>
-              {player.killerWeapon && <span> · {WEAPONS[player.killerWeapon].shortName}</span>}
+              {player.killerWeapon && <span> · {killCauseLabel(player.killerWeapon)}</span>}
               {player.killerHeadshot && <HeadshotIcon size={13} />}
             </p>
+            {!zombieRun && (
+              <div className="death-class-row">
+                <span>RESPAWN AS</span>
+                <strong>{nextLifeClass.shortName}</strong>
+              </div>
+            )}
             <div className="respawn-row">
               <span>RESPAWN</span>
               <strong>{Math.max(0, player.respawnIn).toFixed(1)}s</strong>

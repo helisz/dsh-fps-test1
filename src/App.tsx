@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { DEFAULT_PREFERENCES, GAME_TITLE, sanitizeConfig, sanitizePreferences, sanitizeSettings } from './game/config';
+import { DEFAULT_PREFERENCES, GAME_TITLE, MAPS, sanitizeConfig, sanitizePreferences, sanitizeSettings } from './game/config';
+import { DEFAULT_TDM_CLASS } from './game/classes';
 import { Game } from './game/Game';
 import { GameStore } from './game/store';
-import type { AppPreferences, GameSettings, MatchConfig, WeaponId } from './game/types';
+import type { AppPreferences, GameSettings, MatchConfig, TdmClassId, WeaponId } from './game/types';
+import { ClassMenu } from './ui/ClassMenu';
 import { DeployIntro } from './ui/DeployIntro';
+import { FlashOverlay } from './ui/FlashOverlay';
 import { Hud } from './ui/Hud';
 import { MainMenu } from './ui/MainMenu';
 import { PauseMenu } from './ui/PauseMenu';
 import { ResultsScreen } from './ui/ResultsScreen';
+import { TdmTouchLayer } from './ui/TdmTouchLayer';
 import { TouchControls } from './ui/TouchControls';
 import { ZombieShop } from './ui/ZombieShop';
 import { ZombieResultsScreen } from './ui/ZombieResultsScreen';
@@ -15,6 +19,11 @@ import { useFullscreen } from './ui/fullscreen';
 import { SnowflakeIcon } from './ui/icons';
 
 const STORAGE_KEY = 'frostbite:prefs:v1';
+
+type PreClassSource = 'deploy' | 'restart' | 'again';
+type ClassMenuState =
+  | { mode: 'pre'; source: PreClassSource; selected: TdmClassId }
+  | { mode: 'live'; source: 'pause' | 'play'; selected: TdmClassId };
 
 function loadPreferences(): AppPreferences {
   try {
@@ -39,6 +48,18 @@ function detectTouchMode(): boolean {
   }
 }
 
+/** TDM maps get the pre-countdown class picker; Spooky House (Zombie) never does. */
+function isTdmMap(mapId: MatchConfig['mapId']): boolean {
+  return MAPS.find((map) => map.id === mapId)?.mode === 'tdm';
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable === true;
+}
+
 interface WebkitWindow {
   __frostbite?: Game;
   __frostbiteStore?: GameStore;
@@ -55,6 +76,16 @@ export default function App() {
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences());
   const [ready, setReady] = useState(false);
   const [fatal, setFatal] = useState<string | null>(null);
+  const [classMenu, setClassMenu] = useState<ClassMenuState | null>(null);
+
+  const phase = snapshot.phase;
+  const isZombie = snapshot.mapId === 'spooky-house' || !!snapshot.zombie || !!snapshot.zombieResult;
+  const zombieShopOpen = phase === 'playing' && snapshot.zombie?.stage === 'intermission';
+  const countdownIntro = phase === 'playing' && snapshot.countdown > 0;
+  const gameVisible = ready && !fatal;
+  const showFullscreenBtn = fullscreen.supported && !fullscreen.isFullscreen;
+  const currentClassId = snapshot.player.classId ?? DEFAULT_TDM_CLASS;
+  const pendingClassId = snapshot.player.pendingClassId ?? currentClassId;
 
   // Engine lives for the lifetime of the page; React only mounts/unmounts overlays.
   useEffect(() => {
@@ -114,25 +145,124 @@ export default function App() {
     setPreferences((prev) => ({ ...prev, settings: sanitizeSettings(settings) }));
   }, []);
 
+  // --- Class selection flow -------------------------------------------------
+  const openPreClassMenu = useCallback(
+    (source: PreClassSource) => {
+      const config = preferences.config;
+      if (!isTdmMap(config.mapId)) return;
+      setClassMenu({ mode: 'pre', source, selected: config.playerClass ?? DEFAULT_TDM_CLASS });
+    },
+    [preferences.config],
+  );
+
   const handleDeploy = useCallback(() => {
+    if (isTdmMap(preferences.config.mapId)) {
+      openPreClassMenu('deploy');
+      return;
+    }
     gameRef.current?.startMatch(preferences.config);
-  }, [preferences.config]);
+  }, [openPreClassMenu, preferences.config]);
 
   const handleResume = useCallback(() => {
     gameRef.current?.requestResume();
   }, []);
 
   const handleRestart = useCallback(() => {
+    if (isTdmMap(preferences.config.mapId)) {
+      openPreClassMenu('restart');
+      return;
+    }
     gameRef.current?.startMatch(preferences.config, 'restart');
-  }, [preferences.config]);
+  }, [openPreClassMenu, preferences.config]);
 
   const handleQuit = useCallback(() => {
     gameRef.current?.quitToMenu();
   }, []);
 
   const handlePlayAgain = useCallback(() => {
+    if (isTdmMap(preferences.config.mapId)) {
+      openPreClassMenu('again');
+      return;
+    }
     gameRef.current?.startMatch(preferences.config, 'again');
-  }, [preferences.config]);
+  }, [openPreClassMenu, preferences.config]);
+
+  // Live class switcher: pauses while playing, then resumes after confirm/cancel.
+  const openLiveClass = useCallback((): boolean => {
+    if (classMenu) return false;
+    if (phase !== 'playing' && phase !== 'paused') return false;
+    if (isZombie || zombieShopOpen || snapshot.countdown > 0) return false;
+    setClassMenu({
+      mode: 'live',
+      source: phase === 'paused' ? 'pause' : 'play',
+      selected: pendingClassId ?? currentClassId,
+    });
+    if (phase === 'playing') {
+      gameRef.current?.pause('Choose your next class. It applies on your next respawn.');
+      // Release the mouse so the cards can be clicked on desktop; touch has no lock.
+      if (!touchMode && typeof document !== 'undefined' && document.pointerLockElement) {
+        try {
+          document.exitPointerLock();
+        } catch {
+          // ignore — pointer lock may already be gone
+        }
+      }
+    }
+    return true;
+  }, [classMenu, phase, isZombie, zombieShopOpen, snapshot.countdown, pendingClassId, currentClassId, touchMode]);
+
+  const handleClassSelect = useCallback((id: TdmClassId) => {
+    setClassMenu((prev) => (prev ? { ...prev, selected: id } : prev));
+  }, []);
+
+  const handleClassConfirm = useCallback(() => {
+    if (!classMenu) return;
+    const selected = classMenu.selected;
+    if (classMenu.mode === 'live') {
+      gameRef.current?.selectClass(selected);
+      updateConfig({ ...preferences.config, playerClass: selected });
+      setClassMenu(null);
+      gameRef.current?.requestResume();
+      return;
+    }
+    const reason = classMenu.source === 'restart' ? 'restart' : classMenu.source === 'again' ? 'again' : 'new';
+    const nextConfig = sanitizeConfig({ ...preferences.config, playerClass: selected });
+    updateConfig(nextConfig);
+    setClassMenu(null);
+    gameRef.current?.startMatch(nextConfig, reason);
+  }, [classMenu, preferences.config, updateConfig]);
+
+  const handleClassCancel = useCallback(() => {
+    if (!classMenu) return;
+    // Only a live menu opened from play paused the match and should resume on cancel.
+    // A menu opened from the pause screen closes back to that screen (phase stays paused).
+    const shouldResume = classMenu.mode === 'live' && classMenu.source === 'play';
+    setClassMenu(null);
+    if (shouldResume) gameRef.current?.requestResume();
+  }, [classMenu]);
+
+  // B hotkey opens the live class switcher (desktop); PauseMenu and the touch button
+  // call the same handler.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.code !== 'KeyB') return;
+      if (isTypingTarget(event.target)) return;
+      if (openLiveClass()) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [openLiveClass]);
+
+  const handleThrow = useCallback(() => {
+    gameRef.current?.throwThrowable();
+  }, []);
+
+  const handleUseSkill = useCallback(() => {
+    gameRef.current?.useSkill();
+  }, []);
 
   const handleZombieBuyWeapon = useCallback((id: WeaponId) => {
     gameRef.current?.buyZombieWeapon(id);
@@ -170,15 +300,11 @@ export default function App() {
     gameRef.current?.pause('Paused. Tap RESUME to jump back in.');
   }, []);
 
-  const phase = snapshot.phase;
-  const isZombie = snapshot.mapId === 'spooky-house' || !!snapshot.zombie;
-  const zombieShopOpen = phase === 'playing' && snapshot.zombie?.stage === 'intermission';
-  const countdownIntro = phase === 'playing' && snapshot.countdown > 0;
-  const gameVisible = ready && !fatal;
-  const showFullscreenBtn = fullscreen.supported && !fullscreen.isFullscreen;
+  const showTdmTouchLayer =
+    gameVisible && phase === 'playing' && touchMode && !isZombie && !countdownIntro && !zombieShopOpen && !classMenu;
 
   return (
-    <div className={`app app--${phase}${touchMode ? ' is-touch' : ''}${showFullscreenBtn ? ' has-fullscreen-btn' : ''}`}>
+    <div className={`app app--${phase}${touchMode ? ' is-touch' : ''}${showFullscreenBtn ? ' has-fullscreen-btn' : ''}${classMenu ? ' has-class-menu' : ''}`}>
       <canvas ref={canvasRef} className="game-canvas" aria-label="FROSTBITE game world" />
 
       {!fatal && (
@@ -235,7 +361,18 @@ export default function App() {
         />
       )}
 
-      {gameVisible && phase === 'paused' && (
+      {showTdmTouchLayer && (
+        <TdmTouchLayer
+          snapshot={snapshot}
+          onOpenClass={openLiveClass}
+          onThrow={handleThrow}
+          onUseSkill={handleUseSkill}
+        />
+      )}
+
+      {gameVisible && phase === 'playing' && snapshot.flash && <FlashOverlay flash={snapshot.flash} />}
+
+      {gameVisible && phase === 'paused' && !classMenu && (
         <PauseMenu
           snapshot={snapshot}
           settings={preferences.settings}
@@ -243,6 +380,7 @@ export default function App() {
           onResume={handleResume}
           onRestart={handleRestart}
           onQuit={handleQuit}
+          onOpenClass={openLiveClass}
         />
       )}
 
@@ -256,6 +394,18 @@ export default function App() {
 
       {gameVisible && phase === 'ended' && !snapshot.zombieResult && snapshot.result && (
         <ResultsScreen result={snapshot.result} onPlayAgain={handlePlayAgain} onMenu={handleQuit} />
+      )}
+
+      {gameVisible && classMenu && (
+        <ClassMenu
+          mode={classMenu.mode}
+          selected={classMenu.selected}
+          currentClassId={currentClassId}
+          pendingClassId={pendingClassId !== currentClassId ? pendingClassId : null}
+          onSelect={handleClassSelect}
+          onConfirm={handleClassConfirm}
+          onCancel={handleClassCancel}
+        />
       )}
 
       {!(phase === 'menu' || phase === 'paused' || phase === 'ended' || zombieShopOpen || countdownIntro) && (

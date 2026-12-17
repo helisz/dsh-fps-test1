@@ -5,11 +5,11 @@ import {
   BOT_BODY_LOWER,
   BOT_BODY_RADIUS,
   BOT_BODY_UPPER,
+  BOT_EYE_HEIGHT,
   BOT_HEAD_CENTER_HEIGHT,
   BOT_HEAD_RADIUS,
   BOT_NAME_POOL,
   DEFAULT_MATCH_CONFIG,
-  DEFAULT_PRIMARY_WEAPON,
   DIFFICULTIES,
   MATCH_COUNTDOWN,
   PLAYER_EYE_HEIGHT,
@@ -20,7 +20,6 @@ import {
   PLAYER_SPRINT_SPEED,
   PLAYER_WALK_SPEED,
   RESPAWN_TIME,
-  WEAPON_ORDER,
   WEAPONS,
   reserveAmmoFor,
   accuracyPercent,
@@ -28,6 +27,24 @@ import {
   sanitizeConfig,
   sanitizeSettings,
 } from './config';
+import {
+  ADRENALINE_ALLY_HEAL,
+  ADRENALINE_SELF_HEAL,
+  ALLY_RADIUS,
+  AMMO_CACHE_PLAYER_GRENADES,
+  DEFAULT_TDM_CLASS,
+  FLASH_FACING_DOT,
+  MARK_FADE_DURATION,
+  MARK_FULL_DURATION,
+  TDM_CLASSES,
+  TDM_CLASS_ORDER,
+  THROWABLE_FUSE,
+  flashTimingsAt,
+  getClassGuns,
+  getClassPrimary,
+  grenadeDamageAt,
+  withinFacingCone,
+} from './classes';
 import { Effects } from './effects';
 import { EnvironmentLibrary, ENVIRONMENT_INTENSITY } from './environment';
 import { InputManager } from './input';
@@ -50,6 +67,7 @@ import {
   type GamePhase,
   type GameSettings,
   type GameSnapshot,
+  type KillCause,
   type MapId,
   type MatchConfig,
   type MatchOutcome,
@@ -58,6 +76,8 @@ import {
   type ResolvedGraphicsQuality,
   type ScoreRow,
   type Team,
+  type TdmClassId,
+  type ThrowableId,
   type WeaponId,
   type ZombieRunResult,
 } from './types';
@@ -87,6 +107,37 @@ const SWITCH_TIME = 0.34;
 const SWITCH_HALF = SWITCH_TIME / 2;
 const STEP_UP = 0.45;
 const DEG2RAD = Math.PI / 180;
+const THROW_COOLDOWN = 0.85;
+const THROW_SPEED = 17;
+const THROW_LIFT = 2.5;
+const THROW_GRAVITY = 16;
+const PROJECTILE_RADIUS = 0.12;
+const BOT_THROW_FLIGHT_MIN = 0.8;
+const BOT_THROW_FLIGHT_MAX = 1.9;
+
+interface ProjectileState {
+  id: number;
+  kind: ThrowableId;
+  owner: Combatant;
+  ownerTeam: Team;
+  mesh: THREE.Mesh;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  explodeAt: number;
+}
+
+interface MarkState {
+  bot: Bot;
+  fullUntil: number;
+  fadeEnd: number;
+  fadeDuration: number;
+  sprite: THREE.Sprite;
+  material: THREE.SpriteMaterial;
+}
 
 function shuffle<T>(input: T[]): T[] {
   const arr = input.slice();
@@ -97,19 +148,12 @@ function shuffle<T>(input: T[]): T[] {
   return arr;
 }
 
-/** Balanced-ish weapon mix for one team's bots; snipers are deliberately capped. */
-function pickSpecials(count: number): WeaponId[] {
+/** Evenly spread TDM classes across a squad, then randomly assign them to bots. */
+function pickBotClasses(count: number): TdmClassId[] {
   if (count <= 0) return [];
-  const sniperCount = count >= 8 ? 2 : count >= 3 ? 1 : 0;
-  const rest = count - sniperCount;
-  const smgCount = Math.round(rest * 0.55);
-  const pistolCount = rest - smgCount;
-  const out: WeaponId[] = [
-    ...Array<WeaponId>(sniperCount).fill('sniper'),
-    ...Array<WeaponId>(smgCount).fill('smg'),
-    ...Array<WeaponId>(pistolCount).fill('pistol'),
-  ];
-  return shuffle(out);
+  const pool: TdmClassId[] = [];
+  for (let i = 0; i < count; i++) pool.push(TDM_CLASS_ORDER[i % TDM_CLASS_ORDER.length]);
+  return shuffle(pool);
 }
 
 function pickLanes(count: number): BotLane[] {
@@ -143,7 +187,19 @@ export class Game implements ZombieHost {
   matchResult: MatchResult | null = null;
   zombie: ZombieMode | null = null;
   zombieResult: ZombieRunResult | null = null;
-  private ownedWeapons: WeaponId[] = [...WEAPON_ORDER];
+  private ownedWeapons: WeaponId[] = [...getClassGuns(DEFAULT_TDM_CLASS)];
+  private classId: TdmClassId = DEFAULT_TDM_CLASS;
+  private pendingClassId: TdmClassId = DEFAULT_TDM_CLASS;
+  private throwableCount = TDM_CLASSES[DEFAULT_TDM_CLASS].throwableCount;
+  private skillReadyAt = 0;
+  private nextPlayerThrowAt = 0;
+  private flashWhiteUntil = 0;
+  private flashFadeEnd = 0;
+  private flashFadeDuration = 0;
+  private projectiles: ProjectileState[] = [];
+  private projectileSeq = 0;
+  private marks = new Map<string, MarkState>();
+  private markTexture: THREE.Texture | null = null;
 
   private raf = 0;
   private lastFrame = 0;
@@ -182,7 +238,7 @@ export class Game implements ZombieHost {
   private onGround = true;
   private scoped = false;
   private wasScoped = false;
-  private activeWeapon: WeaponId = DEFAULT_PRIMARY_WEAPON;
+  private activeWeapon: WeaponId = getClassPrimary(DEFAULT_TDM_CLASS);
   private mags: Record<WeaponId, number> = {
     pistol: WEAPONS.pistol.magSize,
     smg: WEAPONS.smg.magSize,
@@ -215,7 +271,7 @@ export class Game implements ZombieHost {
   private playerRespawnAt = 0;
   private playerProtectionUntil = 0;
   private playerKillerName = '';
-  private playerKillerWeapon: WeaponId | null = null;
+  private playerKillerWeapon: KillCause | null = null;
   private playerKillerHeadshot = false;
   private deathT = 0;
   private shotsFired = 0;
@@ -267,7 +323,7 @@ export class Game implements ZombieHost {
       x: 0,
       y: 0,
       z: 18.2,
-      weaponId: DEFAULT_PRIMARY_WEAPON,
+      weaponId: getClassPrimary(DEFAULT_TDM_CLASS),
     };
 
     this.bindDom();
@@ -349,7 +405,10 @@ export class Game implements ZombieHost {
     this.zombie?.dispose();
     this.zombie = null;
     this.zombieResult = null;
-    this.ownedWeapons = [...WEAPON_ORDER];
+    this.classId = cfg.playerClass;
+    this.pendingClassId = cfg.playerClass;
+    this.ownedWeapons = getClassGuns(cfg.playerClass);
+    this.clearTdmTransients();
     this.setMap(cfg.mapId);
     this.world.resetPickups();
     this.clearBots();
@@ -394,22 +453,23 @@ export class Game implements ZombieHost {
     const names = shuffle(BOT_NAME_POOL);
     let nameCursor = 0;
     const blueCount = cfg.blueSize - 1;
-    const blueWeapons = pickSpecials(blueCount);
+    const blueClasses = pickBotClasses(blueCount);
     const blueLanes = pickLanes(blueCount);
     const redCount = cfg.redSize;
-    const redWeapons = pickSpecials(redCount);
+    const redClasses = pickBotClasses(redCount);
     const redLanes = pickLanes(redCount);
 
     for (const team of ['blue', 'red'] as const) {
       const count = team === 'blue' ? blueCount : redCount;
-      const weapons = team === 'blue' ? blueWeapons : redWeapons;
+      const classes = team === 'blue' ? blueClasses : redClasses;
       const lanes = team === 'blue' ? blueLanes : redLanes;
       for (let i = 0; i < count; i++) {
         const id = `${team}-bot-${i}`;
         const spawn = this.pickFreeSpawn(team, id);
         const name = names[nameCursor % names.length] ?? `Snowbot ${nameCursor + 1}`;
         nameCursor++;
-        const bot = new Bot(this, id, name, team, weapons[i], lanes[i], spawn, this.world.spawnYaw(team));
+        const classId = classes[i];
+        const bot = new Bot(this, id, name, team, getClassPrimary(classId), lanes[i], spawn, this.world.spawnYaw(team), classId);
         this.stats.set(id, { kills: 0, deaths: 0 });
         this.bots.push(bot);
       }
@@ -442,6 +502,12 @@ export class Game implements ZombieHost {
     this.zombie?.dispose();
     this.zombie = null;
     this.zombieResult = null;
+    this.classId = DEFAULT_TDM_CLASS;
+    this.pendingClassId = DEFAULT_TDM_CLASS;
+    this.throwableCount = 0;
+    this.skillReadyAt = 0;
+    this.nextPlayerThrowAt = 0;
+    this.clearTdmTransients();
     this.clearBots();
     this.setMap('spooky-house');
     this.world.resetPickups();
@@ -512,7 +578,7 @@ export class Game implements ZombieHost {
   }
 
   private getWeaponOrder(): WeaponId[] {
-    return this.zombie ? this.ownedWeapons : WEAPON_ORDER;
+    return this.zombie ? this.ownedWeapons : getClassGuns(this.classId);
   }
 
   /** Starts the next wave after the between-wave shop. */
@@ -711,7 +777,13 @@ export class Game implements ZombieHost {
     this.zombie?.dispose();
     this.zombie = null;
     this.zombieResult = null;
-    this.ownedWeapons = [...WEAPON_ORDER];
+    this.classId = this.matchConfig.playerClass;
+    this.pendingClassId = this.classId;
+    this.ownedWeapons = getClassGuns(this.classId);
+    this.throwableCount = TDM_CLASSES[this.classId].throwableCount;
+    this.skillReadyAt = 0;
+    this.nextPlayerThrowAt = 0;
+    this.clearTdmTransients();
     this.phase = 'menu';
     this.matchRunning = false;
     this.matchResult = null;
@@ -949,7 +1021,7 @@ export class Game implements ZombieHost {
     this.player.y = this.world.groundHeight(spawn.x, spawn.z);
     this.player.alive = true;
     this.player.health = PLAYER_MAX_HEALTH;
-    this.player.weaponId = DEFAULT_PRIMARY_WEAPON;
+    this.player.weaponId = this.zombie ? ZOMBIE_START_WEAPON : getClassPrimary(this.classId);
     this.yaw = this.world.spawnYaw('blue');
     this.pitch = 0;
     this.velX = 0;
@@ -969,8 +1041,10 @@ export class Game implements ZombieHost {
     this.playerRespawnAt = 0;
   }
 
+  /** TDM only: refill guns and class abilities for a new life. Pending class is applied by the caller. */
   private resetWeaponState(): void {
-    this.activeWeapon = DEFAULT_PRIMARY_WEAPON;
+    const primary = getClassPrimary(this.classId);
+    this.activeWeapon = primary;
     this.mags = {
       pistol: WEAPONS.pistol.magSize,
       smg: WEAPONS.smg.magSize,
@@ -994,11 +1068,16 @@ export class Game implements ZombieHost {
     this.bloom = 0;
     this.scoped = false;
     this.wasScoped = false;
-    this.viewModel.setActive(DEFAULT_PRIMARY_WEAPON);
-    this.player.weaponId = DEFAULT_PRIMARY_WEAPON;
+    const classDef = TDM_CLASSES[this.classId];
+    this.throwableCount = classDef.throwableCount;
+    this.skillReadyAt = this.time;
+    this.nextPlayerThrowAt = 0;
+    this.viewModel.setActive(primary);
+    this.player.weaponId = primary;
   }
 
   private respawnPlayer(): void {
+    if (!this.zombie) this.classId = this.pendingClassId;
     const spawn = this.pickFreeSpawn('blue', this.player.id);
     this.resetPlayerAt(spawn);
     this.resetWeaponState();
@@ -1011,7 +1090,8 @@ export class Game implements ZombieHost {
 
   private respawnBot(bot: Bot): void {
     const spawn = this.pickFreeSpawn(bot.team, bot.id);
-    bot.respawn(spawn, this.world.spawnYaw(bot.team));
+    const classId = TDM_CLASS_ORDER[Math.floor(Math.random() * TDM_CLASS_ORDER.length)];
+    bot.respawn(spawn, this.world.spawnYaw(bot.team), classId);
   }
 
   private bumpStat(id: string, key: 'kills' | 'deaths'): void {
@@ -1084,6 +1164,7 @@ export class Game implements ZombieHost {
     this.matchResult = this.computeResult(reason);
     this.matchRunning = false;
     this.phase = 'ended';
+    this.clearTdmTransients();
     this.input.setEnabled(false);
     this.input.clear();
     this.weaponSwitch = null;
@@ -1141,6 +1222,9 @@ export class Game implements ZombieHost {
     }
     this.time += dt;
 
+    this.updateProjectiles(dt);
+    if (this.phase !== 'playing') return;
+
     this.checkTimeWarnings();
 
     if (!this.player.alive && this.time >= this.playerRespawnAt) {
@@ -1168,6 +1252,7 @@ export class Game implements ZombieHost {
       }
       if (this.phase === 'playing') this.separateActors();
     }
+    if (this.phase === 'playing') this.updateMarks(this.time);
 
     if (this.phase === 'playing' && !this.player.alive) {
       // A bot may have ended the player's life this frame; settle the death camera before rendering.
@@ -1464,6 +1549,454 @@ export class Game implements ZombieHost {
     return this.player.alive && this.input.isMouseDown(2) && !this.reloading && !this.weaponSwitch;
   }
 
+  // ---------------------------------------------------------------------------
+  // TDM classes, throwables, skills and Recon marks
+  // ---------------------------------------------------------------------------
+
+  /** Schedule a class change for the player's next respawn. */
+  public selectClass(id: TdmClassId): void {
+    if (this.zombie) return;
+    if (!TDM_CLASSES[id]) return;
+    this.pendingClassId = id;
+    this.publishNow();
+  }
+
+  /** Player key 3 / mobile throw button: launch the current class throwable. */
+  public throwThrowable(): boolean {
+    if (this.zombie || this.phase !== 'playing' || !this.player.alive || !this.matchRunning) return false;
+    if (this.time < this.nextPlayerThrowAt || this.throwableCount <= 0) return false;
+    const classDef = TDM_CLASSES[this.classId];
+    const dir = new THREE.Vector3();
+    this.camera.getWorldDirection(dir);
+    const origin = this.camera.position.clone().addScaledVector(dir, 0.55);
+    origin.y -= 0.12;
+    const velocity = dir.clone().multiplyScalar(THROW_SPEED);
+    velocity.y += THROW_LIFT;
+    this.spawnProjectile(this.player, classDef.throwableId, origin, velocity);
+    this.throwableCount -= 1;
+    this.nextPlayerThrowAt = this.time + THROW_COOLDOWN;
+    this.audio.zombieThrow();
+    this.publishNow();
+    return true;
+  }
+
+  /** Player key 4 / mobile skill button. */
+  public useSkill(): boolean {
+    if (this.zombie || this.phase !== 'playing' || !this.player.alive || !this.matchRunning) return false;
+    if (this.time < this.skillReadyAt) return false;
+    const classDef = TDM_CLASSES[this.classId];
+    this.applyClassSkill(this.player, this.classId);
+    this.skillReadyAt = this.time + classDef.skillCooldown;
+    this.store.emit({ type: 'banner', text: classDef.skillName.toUpperCase(), tone: 'info', duration: 1000 });
+    this.publishNow();
+    return true;
+  }
+
+  /** Called by Bot after its random post-respawn action delay. */
+  public botThrowThrowable(bot: Bot): boolean {
+    if (this.zombie || this.phase !== 'playing' || !bot.alive || bot.throwableCount <= 0) return false;
+    let target: Combatant | null = null;
+    let best = 90;
+    for (const c of this.getCombatants()) {
+      if (!c.alive || c.team === bot.team || c.id === bot.id) continue;
+      const d = Math.hypot(c.x - bot.x, c.z - bot.z);
+      if (d < best) {
+        best = d;
+        target = c;
+      }
+    }
+    if (!target) return false;
+    const fx = -Math.sin(bot.yaw);
+    const fz = -Math.cos(bot.yaw);
+    const origin = new THREE.Vector3(bot.x + fx * 0.45, bot.y + BOT_EYE_HEIGHT - 0.15, bot.z + fz * 0.45);
+    const tx = target.x + (Math.random() - 0.5) * 1.4;
+    const tz = target.z + (Math.random() - 0.5) * 1.4;
+    const ty = this.world.groundHeight(tx, tz) + 0.18;
+    const dx = tx - origin.x;
+    const dz = tz - origin.z;
+    const flight = clamp(Math.hypot(dx, dz) / 14, BOT_THROW_FLIGHT_MIN, BOT_THROW_FLIGHT_MAX);
+    const velocity = new THREE.Vector3(
+      dx / flight,
+      (ty - origin.y + 0.5 * THROW_GRAVITY * flight * flight) / flight,
+      dz / flight,
+    );
+    this.spawnProjectile(bot, bot.throwableId, origin, velocity);
+    bot.throwableCount -= 1;
+    this.audio.zombieThrow();
+    return true;
+  }
+
+  /** Called by Bot when its random class action is skill 4. */
+  public botUseSkill(bot: Bot): boolean {
+    if (this.zombie || this.phase !== 'playing' || !bot.alive) return false;
+    this.applyClassSkill(bot, bot.classId);
+    bot.skillReadyAt = this.time + TDM_CLASSES[bot.classId].skillCooldown;
+    return true;
+  }
+
+  private applyClassSkill(caster: Combatant, classId: TdmClassId): void {
+    if (classId === 'assault') {
+      this.healCombatant(caster, ADRENALINE_SELF_HEAL);
+      for (const ally of this.alliesNear(caster)) this.healCombatant(ally, ADRENALINE_ALLY_HEAL);
+      return;
+    }
+    if (classId === 'support') {
+      this.refillSelf(caster, classId);
+      for (const ally of this.alliesNear(caster)) {
+        if (ally.isPlayer) {
+          this.refillPlayerCurrentMagazine();
+          this.throwableCount = Math.min(
+            TDM_CLASSES[this.classId].throwableCount,
+            this.throwableCount + AMMO_CACHE_PLAYER_GRENADES,
+          );
+        } else {
+          this.refillBotMagazine(ally as Bot);
+        }
+      }
+      return;
+    }
+    this.castMark(caster);
+  }
+
+  private healCombatant(target: Combatant, amount: number): void {
+    if (!target.alive || amount <= 0) return;
+    target.health = Math.min(PLAYER_MAX_HEALTH, target.health + amount);
+  }
+
+  /** Alive same-team combatants in a 10m 3D radius around the caster, excluding the caster. */
+  private alliesNear(caster: Combatant): Combatant[] {
+    return this.getCombatants().filter(
+      (c) =>
+        c.alive &&
+        c.id !== caster.id &&
+        c.team === caster.team &&
+        Math.hypot(c.x - caster.x, c.y - caster.y, c.z - caster.z) <= ALLY_RADIUS,
+    );
+  }
+
+  private refillSelf(caster: Combatant, classId: TdmClassId): void {
+    const classDef = TDM_CLASSES[classId];
+    if (caster.isPlayer) {
+      for (const id of getClassGuns(classId)) {
+        this.mags[id] = WEAPONS[id].magSize;
+        this.reserveAmmo[id] = reserveAmmoFor(id);
+      }
+      this.reloading = false;
+      this.reloadStart = 0;
+      this.reloadEnd = 0;
+      this.throwableCount = classDef.throwableCount;
+      this.nextPlayerThrowAt = 0;
+      return;
+    }
+    const bot = caster as Bot;
+    bot.mag = bot.def.magSize;
+    bot.reloading = false;
+    bot.reloadUntil = 0;
+    bot.throwableCount = classDef.throwableCount;
+  }
+
+  private refillPlayerCurrentMagazine(): void {
+    const id = this.activeWeapon;
+    this.mags[id] = WEAPONS[id].magSize;
+    this.reloading = false;
+    this.reloadStart = 0;
+    this.reloadEnd = 0;
+  }
+
+  private refillBotMagazine(bot: Bot): void {
+    if (!bot.alive) return;
+    bot.mag = bot.def.magSize;
+    bot.reloading = false;
+    bot.reloadUntil = 0;
+  }
+
+  /** Only blue-team marks are kept: they are the marks the player can see. */
+  private castMark(caster: Combatant): void {
+    if (caster.team !== 'blue') return;
+    for (const c of this.getCombatants()) {
+      if (!c.alive || c.team !== 'red' || c.isPlayer) continue;
+      this.addMark(c as Bot);
+    }
+  }
+
+  private getMarkTexture(): THREE.Texture {
+    if (this.markTexture) return this.markTexture;
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const g = ctx.createRadialGradient(32, 32, 3, 32, 32, 29);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.28, '#ff5548');
+      g.addColorStop(0.72, '#ff2018');
+      g.addColorStop(1, 'rgba(255, 32, 24, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(32, 32, 30, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    this.markTexture = texture;
+    return texture;
+  }
+
+  private addMark(bot: Bot): void {
+    const now = this.time;
+    let mark = this.marks.get(bot.id);
+    if (!mark) {
+      const material = new THREE.SpriteMaterial({
+        map: this.getMarkTexture(),
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const sprite = new THREE.Sprite(material);
+      sprite.scale.set(0.42, 0.42, 1);
+      sprite.renderOrder = 999;
+      sprite.position.set(bot.x, bot.y + 2.12, bot.z);
+      this.world.scene.add(sprite);
+      mark = { bot, fullUntil: 0, fadeEnd: 0, fadeDuration: MARK_FADE_DURATION, sprite, material };
+      this.marks.set(bot.id, mark);
+    }
+    mark.fullUntil = now + MARK_FULL_DURATION;
+    mark.fadeEnd = mark.fullUntil + MARK_FADE_DURATION;
+    mark.fadeDuration = MARK_FADE_DURATION;
+    mark.material.opacity = 1;
+    mark.sprite.visible = true;
+  }
+
+  private updateMarks(now: number): void {
+    if (this.marks.size === 0) return;
+    for (const [id, mark] of [...this.marks]) {
+      if (!mark.bot.alive || now >= mark.fadeEnd) {
+        this.world.scene.remove(mark.sprite);
+        mark.material.dispose();
+        this.marks.delete(id);
+        continue;
+      }
+      mark.sprite.position.set(mark.bot.x, mark.bot.y + 2.12, mark.bot.z);
+      mark.material.opacity =
+        now <= mark.fullUntil ? 1 : Math.max(0, (mark.fadeEnd - now) / Math.max(0.001, mark.fadeDuration));
+    }
+  }
+
+  private clearMarks(): void {
+    for (const mark of this.marks.values()) {
+      this.world.scene.remove(mark.sprite);
+      mark.material.dispose();
+    }
+    this.marks.clear();
+  }
+
+  private spawnProjectile(
+    owner: Combatant,
+    kind: ThrowableId,
+    origin: THREE.Vector3,
+    velocity: THREE.Vector3,
+  ): void {
+    const isGrenade = kind === 'grenade';
+    const material = new THREE.MeshStandardMaterial({
+      color: isGrenade ? 0x42553a : 0xe8eef8,
+      roughness: 0.42,
+      metalness: 0.38,
+      emissive: isGrenade ? 0x15200f : 0xffe3a1,
+      emissiveIntensity: 0.35,
+    });
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(PROJECTILE_RADIUS, 12, 8), material);
+    mesh.castShadow = true;
+    mesh.position.set(origin.x, origin.y, origin.z);
+    this.world.scene.add(mesh);
+    this.projectiles.push({
+      id: ++this.projectileSeq,
+      kind,
+      owner,
+      ownerTeam: owner.team,
+      mesh,
+      x: origin.x,
+      y: origin.y,
+      z: origin.z,
+      vx: velocity.x,
+      vy: velocity.y,
+      vz: velocity.z,
+      explodeAt: this.time + THROWABLE_FUSE,
+    });
+  }
+
+  private removeProjectileMesh(p: ProjectileState): void {
+    this.world.scene.remove(p.mesh);
+    p.mesh.geometry.dispose();
+    const mat = p.mesh.material;
+    if (Array.isArray(mat)) {
+      for (const m of mat) m.dispose();
+    } else {
+      mat.dispose();
+    }
+  }
+
+  private clearTdmTransients(): void {
+    this.clearMarks();
+    for (const p of this.projectiles) this.removeProjectileMesh(p);
+    this.projectiles = [];
+    this.flashWhiteUntil = 0;
+    this.flashFadeEnd = 0;
+    this.flashFadeDuration = 0;
+  }
+
+  private updateProjectiles(dt: number): void {
+    if (this.projectiles.length === 0) return;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      if (this.time >= p.explodeAt) {
+        this.projectiles.splice(i, 1);
+        this.detonateProjectile(p);
+        if (this.phase !== 'playing') return;
+        continue;
+      }
+      p.vy -= THROW_GRAVITY * dt;
+      const prev = new THREE.Vector3(p.x, p.y, p.z);
+      const step = new THREE.Vector3(p.vx, p.vy, p.vz).multiplyScalar(dt);
+      const dist = step.length();
+      if (dist > 1e-5) {
+        const dir = step.clone().multiplyScalar(1 / dist);
+        const hit = this.world.raycast(prev, dir, dist + PROJECTILE_RADIUS);
+        if (hit) {
+          const n = hit.normal;
+          const vn = p.vx * n.x + p.vy * n.y + p.vz * n.z;
+          if (vn < 0) {
+            p.vx -= 2 * vn * n.x;
+            p.vy -= 2 * vn * n.y;
+            p.vz -= 2 * vn * n.z;
+          }
+          p.vx *= 0.42;
+          p.vy *= 0.42;
+          p.vz *= 0.42;
+          p.x = hit.point.x + n.x * PROJECTILE_RADIUS;
+          p.y = hit.point.y + n.y * PROJECTILE_RADIUS;
+          p.z = hit.point.z + n.z * PROJECTILE_RADIUS;
+        } else {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.z += p.vz * dt;
+        }
+      }
+      const floor = this.world.groundHeight(p.x, p.z) + PROJECTILE_RADIUS;
+      if (p.y < floor) {
+        p.y = floor;
+        if (p.vy < 0) p.vy = -p.vy * 0.35;
+        p.vx *= 0.7;
+        p.vz *= 0.7;
+      }
+      p.mesh.position.set(p.x, p.y, p.z);
+    }
+  }
+
+  private detonateProjectile(p: ProjectileState): void {
+    this.removeProjectileMesh(p);
+    const center = new THREE.Vector3(p.x, p.y, p.z);
+    const owner = p.owner;
+    if (p.kind === 'grenade') {
+      this.effects.spawnMuzzleFlash(center, 1.9);
+      this.effects.spawnDust(center, 16, '#ffd08a');
+      this.audio.bossSlam();
+      for (const target of this.getCombatants()) {
+        if (this.phase !== 'playing') break;
+        if (!target.alive) continue;
+        // Only the player gets the self-half rule; a bot's own blast never hurts it.
+        const self = target.id === owner.id && owner.isPlayer;
+        if (!self && target.team === owner.team) continue;
+        if (target.isPlayer && !self && this.time < this.playerProtectionUntil) continue;
+        const point = new THREE.Vector3(
+          target.x,
+          target.y + (target.isPlayer ? 1.05 : 1.12),
+          target.z,
+        );
+        const d = center.distanceTo(point);
+        const damage = grenadeDamageAt(d, self);
+        if (damage <= 0) continue;
+        if (!self && this.world.lineBlocked(center, point)) continue;
+        this.applyGrenadeDamage(target, damage, p);
+      }
+      return;
+    }
+
+    // Flashbang: facing + LOS + distance, with the player's own duration halved.
+    for (const target of this.getCombatants()) {
+      if (this.phase !== 'playing') break;
+      if (!target.alive) continue;
+      // A bot's own flashbang does not blind it; same-team targets are skipped below.
+      const self = target.id === owner.id && owner.isPlayer;
+      if (!self && target.team === owner.team) continue;
+      if (target.isPlayer && !self && this.time < this.playerProtectionUntil) continue;
+      const eye = new THREE.Vector3(
+        target.x,
+        target.y + (target.isPlayer ? PLAYER_EYE_HEIGHT : BOT_EYE_HEIGHT),
+        target.z,
+      );
+      const d = center.distanceTo(eye);
+      const timings = flashTimingsAt(d, self);
+      if (!timings) continue;
+      if (!self && this.world.lineBlocked(center, eye)) continue;
+      if (target.isPlayer) {
+        const toBlast = center.clone().sub(eye).normalize();
+        const forward = new THREE.Vector3();
+        this.camera.getWorldDirection(forward);
+        if (forward.dot(toBlast) < FLASH_FACING_DOT) continue;
+        this.applyPlayerFlash(timings.white, timings.fade);
+      } else {
+        const bot = target as Bot;
+        const fx = -Math.sin(bot.yaw);
+        const fz = -Math.cos(bot.yaw);
+        if (!withinFacingCone(fx, fz, center.x - bot.x, center.z - bot.z)) continue;
+        bot.blindUntil = Math.max(bot.blindUntil, this.time + timings.white);
+      }
+    }
+  }
+
+  private applyGrenadeDamage(target: Combatant, damage: number, p: ProjectileState): void {
+    const owner = p.owner;
+    const self = target.id === owner.id && owner.isPlayer;
+    if (!target.alive) return;
+    target.health = Math.max(0, target.health - damage);
+    if (target.isPlayer) {
+      const lethal = target.health <= 0;
+      this.audio.playerHit(lethal);
+      this.store.emit({ type: 'player-hit', damage, health: target.health, lethal });
+      this.recoilPitch += Math.min(0.08, 0.02 + damage * 0.0008);
+      if (lethal) {
+        const dir = new THREE.Vector3(target.x - p.x, 0, target.z - p.z);
+        if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+        dir.normalize();
+        this.registerKill(owner, target, 'grenade', false, dir, new THREE.Vector3(p.x, p.y, p.z));
+      }
+      return;
+    }
+    if (owner.isPlayer && !self) this.playerDamage += damage;
+    if (target.health <= 0) {
+      const dir = new THREE.Vector3(target.x - p.x, 0, target.z - p.z);
+      if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+      dir.normalize();
+      this.registerKill(owner, target, 'grenade', false, dir, new THREE.Vector3(p.x, p.y, p.z));
+    }
+  }
+
+  private applyPlayerFlash(white: number, fade: number): void {
+    if (white <= 0 && fade <= 0) return;
+    const now = this.time;
+    const newWhiteEnd = now + white;
+    const newFadeEnd = newWhiteEnd + fade;
+    if (newWhiteEnd >= this.flashWhiteUntil) {
+      this.flashWhiteUntil = newWhiteEnd;
+      this.flashFadeEnd = newFadeEnd;
+      this.flashFadeDuration = fade;
+    } else if (newFadeEnd > this.flashFadeEnd) {
+      this.flashFadeEnd = newFadeEnd;
+      this.flashFadeDuration = fade;
+    }
+  }
+
   private updateWeaponState(dt: number): void {
     void dt;
     const now = this.time;
@@ -1474,9 +2007,14 @@ export class Game implements ZombieHost {
     if (!this.weaponSwitch) {
       if (inp.wasPressed('Digit1')) requested = order[0] ?? null;
       else if (inp.wasPressed('Digit2')) requested = order[1] ?? null;
-      else if (inp.wasPressed('Digit3')) requested = order[2] ?? null;
-      else if (inp.wasPressed('Digit4')) requested = order[3] ?? null;
-      else if (wheel !== 0 && order.length > 0) {
+      if (this.zombie) {
+        if (inp.wasPressed('Digit3')) requested = order[2] ?? null;
+        else if (inp.wasPressed('Digit4')) requested = order[3] ?? null;
+      } else {
+        if (inp.wasPressed('Digit3')) this.throwThrowable();
+        if (inp.wasPressed('Digit4')) this.useSkill();
+      }
+      if (!requested && wheel !== 0 && order.length > 0) {
         const idx = Math.max(0, order.indexOf(this.activeWeapon));
         const next = (idx + (wheel > 0 ? 1 : order.length - 1)) % order.length;
         requested = order[next];
@@ -1712,15 +2250,44 @@ export class Game implements ZombieHost {
       }
       result = { hitCharacter, kill, headshot, endPoint };
     } else {
-      result = this.resolveBallistic(
-        this.player,
-        origin,
-        dir,
-        def.range,
-        def.damage,
-        def.headMult,
-        this.activeWeapon,
-      );
+      const pellets = Math.max(1, def.pellets ?? 1);
+      if (pellets <= 1) {
+        result = this.resolveBallistic(
+          this.player,
+          origin,
+          dir,
+          def.range,
+          def.damage,
+          def.headMult,
+          this.activeWeapon,
+        );
+      } else {
+        let hitCharacter = false;
+        let kill = false;
+        let headshot = false;
+        let endPoint = origin.clone().addScaledVector(baseDir, def.range);
+        const pelletSpread = spread * (def.pelletSpreadMult ?? 1);
+        for (let i = 0; i < pellets; i++) {
+          if (!this.matchRunning || this.phase !== 'playing') break;
+          const shotDir = i === 0 ? dir : spreadDirection(baseDir, pelletSpread);
+          const shot = this.resolveBallistic(
+            this.player,
+            origin,
+            shotDir,
+            def.range,
+            def.damage,
+            def.headMult,
+            this.activeWeapon,
+            false,
+          );
+          if (shot.hitCharacter) hitCharacter = true;
+          if (shot.kill) kill = true;
+          headshot = headshot || shot.headshot;
+          if (i === 0 || shot.hitCharacter) endPoint = shot.endPoint;
+        }
+        if (hitCharacter) this.shotsHit += 1;
+        result = { hitCharacter, kill, headshot, endPoint };
+      }
     }
 
     const isSniper = this.activeWeapon === 'sniper';
@@ -1836,6 +2403,7 @@ export class Game implements ZombieHost {
     baseDamage: number,
     headMult: number,
     weaponId: WeaponId,
+    countHitStat = true,
   ): ShotResult {
     let nearestHit: { hit: ReturnType<typeof rayCharacter> & object; actor: Combatant } | null = null;
     const combatants = this.getCombatants();
@@ -1868,7 +2436,7 @@ export class Game implements ZombieHost {
       }
 
       if (shooter.isPlayer) {
-        this.shotsHit++;
+        if (countHitStat) this.shotsHit++;
         this.playerDamage += damage;
       }
 
@@ -1912,36 +2480,40 @@ export class Game implements ZombieHost {
   private registerKill(
     killer: Combatant,
     victim: Combatant,
-    weaponId: WeaponId,
+    weaponId: KillCause,
     headshot: boolean,
     dir: THREE.Vector3,
     hitPoint: THREE.Vector3,
   ): void {
     if (!this.matchRunning) return;
-    if (!killer || killer.team === victim.team) return;
+    if (!killer) return;
+    const selfKill = killer.id === victim.id;
+    if (!selfKill && killer.team === victim.team) return;
     void hitPoint;
 
-    this.score[killer.team] += 1;
-    this.bumpStat(killer.id, 'kills');
     this.bumpStat(victim.id, 'deaths');
-    if (killer.isPlayer && headshot) this.playerHeadshotKills++;
+    if (!selfKill) {
+      this.score[killer.team] += 1;
+      this.bumpStat(killer.id, 'kills');
+      if (killer.isPlayer && headshot) this.playerHeadshotKills++;
+    }
 
     this.feedId++;
     const entry: FeedEntry = {
       id: this.feedId,
-      killer: killer.name,
+      killer: selfKill && victim.isPlayer ? 'YOURSELF' : killer.name,
       killerTeam: killer.team,
       victim: victim.name,
       victimTeam: victim.team,
       weaponId,
       headshot,
-      playerKill: killer.isPlayer,
+      playerKill: killer.isPlayer && !selfKill,
       playerDeath: victim.isPlayer,
     };
     this.feed.push(entry);
     if (this.feed.length > 6) this.feed.shift();
 
-    if (!this.firstBlood) {
+    if (!selfKill && !this.firstBlood) {
       this.firstBlood = true;
       this.store.emit({
         type: 'banner',
@@ -1952,7 +2524,7 @@ export class Game implements ZombieHost {
       });
     }
 
-    if (killer.isPlayer) {
+    if (!selfKill && killer.isPlayer) {
       const points = 100 + (headshot ? 50 : 0);
       this.playerKillStreak = this.time - this.playerLastKillAt <= 5.5 ? this.playerKillStreak + 1 : 1;
       this.playerLastKillAt = this.time;
@@ -1985,9 +2557,12 @@ export class Game implements ZombieHost {
       this.player.alive = false;
       this.player.health = 0;
       this.playerRespawnAt = this.time + RESPAWN_TIME;
-      this.playerKillerName = killer.name;
+      this.playerKillerName = selfKill ? 'YOURSELF' : killer.name;
       this.playerKillerWeapon = weaponId;
       this.playerKillerHeadshot = headshot;
+      this.flashWhiteUntil = 0;
+      this.flashFadeEnd = 0;
+      this.flashFadeDuration = 0;
       this.reloading = false;
       this.weaponSwitch = null;
       this.switchLower = 0;
@@ -2118,6 +2693,8 @@ export class Game implements ZombieHost {
     }
     for (const bot of this.bots) {
       if (!bot.alive) continue;
+      // Enemy radar blips appear only while a blue-team Recon mark is active.
+      if (bot.team === 'red' && !this.marks.has(bot.id)) continue;
       radar.push({
         id: bot.id,
         team: bot.team,
@@ -2127,6 +2704,13 @@ export class Game implements ZombieHost {
         yaw: bot.yaw,
       });
     }
+    const classDef = TDM_CLASSES[this.classId];
+    const whiteRemaining = this.zombie ? 0 : Math.max(0, this.flashWhiteUntil - this.time);
+    const fadeRemaining = this.zombie ? 0 : Math.max(0, this.flashFadeEnd - this.time);
+    const flash =
+      whiteRemaining > 0 || fadeRemaining > 0
+        ? { whiteRemaining, fadeRemaining, fadeDuration: this.flashFadeDuration }
+        : null;
     const snapshot: GameSnapshot = {
       phase: this.phase,
       mapId: this.world.mapId,
@@ -2155,8 +2739,17 @@ export class Game implements ZombieHost {
         scoped: this.scoped,
         spreadPx: this.spreadPx(),
         switching: this.weaponSwitch !== null,
+        classId: this.classId,
+        pendingClassId: this.pendingClassId,
+        throwableId: this.zombie ? null : classDef.throwableId,
+        throwableCount: this.zombie ? 0 : this.throwableCount,
+        throwableMax: this.zombie ? 0 : classDef.throwableCount,
+        skillId: this.zombie ? null : classDef.skillId,
+        skillCooldown: this.zombie ? 0 : Math.max(0, this.skillReadyAt - this.time),
+        skillCooldownTotal: this.zombie ? 0 : classDef.skillCooldown,
       },
       weapons: buildWeaponSlots(this.mags, this.reserveAmmo, this.activeWeapon, this.getWeaponOrder()),
+      flash,
       radar,
       feed: this.feed.slice(),
       scoreRows: this.zombie ? [] : this.buildScoreRows(),
@@ -2186,8 +2779,35 @@ export class Game implements ZombieHost {
     time: number;
     blue: number;
     red: number;
-    player: { x: number; y: number; z: number; health: number; alive: boolean; weapon: WeaponId };
-    bots: Array<{ id: string; name: string; team: Team; weapon: WeaponId; alive: boolean; x: number; z: number; health: number }>;
+    player: {
+      x: number;
+      y: number;
+      z: number;
+      health: number;
+      alive: boolean;
+      weapon: WeaponId;
+      classId: TdmClassId;
+      pendingClassId: TdmClassId;
+      throwableCount: number;
+      skillCooldown: number;
+      flashWhite: number;
+      flashFade: number;
+    };
+    bots: Array<{
+      id: string;
+      name: string;
+      team: Team;
+      weapon: WeaponId;
+      classId: TdmClassId;
+      throwableCount: number;
+      blindUntil: number;
+      alive: boolean;
+      x: number;
+      z: number;
+      health: number;
+    }>;
+    marks: number;
+    projectiles: number;
   } {
     return {
       phase: this.phase,
@@ -2201,17 +2821,28 @@ export class Game implements ZombieHost {
         health: this.player.health,
         alive: this.player.alive,
         weapon: this.activeWeapon,
+        classId: this.classId,
+        pendingClassId: this.pendingClassId,
+        throwableCount: this.throwableCount,
+        skillCooldown: Math.max(0, this.skillReadyAt - this.time),
+        flashWhite: Math.max(0, this.flashWhiteUntil - this.time),
+        flashFade: Math.max(0, this.flashFadeEnd - this.time),
       },
       bots: this.bots.map((b) => ({
         id: b.id,
         name: b.name,
         team: b.team,
         weapon: b.weaponId,
+        classId: b.classId,
+        throwableCount: b.throwableCount,
+        blindUntil: b.blindUntil,
         alive: b.alive,
         x: b.x,
         z: b.z,
         health: b.health,
       })),
+      marks: this.marks.size,
+      projectiles: this.projectiles.length,
     };
   }
 }

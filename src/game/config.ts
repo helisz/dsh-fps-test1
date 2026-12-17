@@ -6,9 +6,11 @@ import type {
   MapId,
   MatchConfig,
   Team,
+  TdmClassId,
   WeaponDef,
   WeaponId,
 } from './types';
+import { DEFAULT_TDM_CLASS } from './classes';
 
 export const GAME_TITLE = 'FROSTBITE';
 export const GAME_SUBTITLE = 'ICE ARENA';
@@ -86,6 +88,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 
 export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   mapId: 'ice-arena',
+  playerClass: DEFAULT_TDM_CLASS,
   blueSize: 5,
   redSize: 5,
   difficulty: 'normal',
@@ -98,13 +101,10 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   config: DEFAULT_MATCH_CONFIG,
 };
 
-export const WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'sniper'];
 /** Weapons that exist in the game; Zombie Survival unlocks two extra ones. */
 export const ALL_WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'sniper', 'shotgun', 'lmg'];
 /** Player-accessible weapon pool for Zombie Survival, in shop display order. */
 export const ZOMBIE_WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'shotgun', 'lmg'];
-/** The player deploys holding the all-rounder primary rather than the sidearm. */
-export const DEFAULT_PRIMARY_WEAPON: WeaponId = 'smg';
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   pistol: {
@@ -453,6 +453,10 @@ export function sanitizeConfig(input: Partial<MatchConfig> | null | undefined): 
     raw.difficulty === 'easy' || raw.difficulty === 'hard' || raw.difficulty === 'normal'
       ? raw.difficulty
       : DEFAULT_MATCH_CONFIG.difficulty;
+  const playerClass: TdmClassId =
+    raw.playerClass === 'assault' || raw.playerClass === 'support' || raw.playerClass === 'recon'
+      ? raw.playerClass
+      : DEFAULT_MATCH_CONFIG.playerClass;
   const scoreLimit =
     typeof raw.scoreLimit === 'number' && Number.isFinite(raw.scoreLimit)
       ? Math.round(clamp(raw.scoreLimit, 10, 100))
@@ -463,6 +467,7 @@ export function sanitizeConfig(input: Partial<MatchConfig> | null | undefined): 
       : DEFAULT_MATCH_CONFIG.timeLimit;
   return {
     mapId,
+    playerClass,
     blueSize: clampTeam(raw.blueSize, DEFAULT_MATCH_CONFIG.blueSize),
     redSize: clampTeam(raw.redSize, DEFAULT_MATCH_CONFIG.redSize),
     difficulty,

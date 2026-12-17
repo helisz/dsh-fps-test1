@@ -1,5 +1,5 @@
 import type { SVGProps } from 'react';
-import type { WeaponId } from '../game/types';
+import type { KillCause, SkillId, TdmClassId, ThrowableId } from '../game/types';
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };
 
@@ -104,7 +104,7 @@ export function DropIcon({ size, ...props }: IconProps) {
   );
 }
 
-export function WeaponIcon({ weapon, size, ...props }: IconProps & { weapon: WeaponId }) {
+export function WeaponIcon({ weapon, size, ...props }: IconProps & { weapon: KillCause }) {
   const view = '0 0 96 32';
   return (
     <svg {...base(size ?? 64, view, props)}>
@@ -151,6 +151,16 @@ export function WeaponIcon({ weapon, size, ...props }: IconProps & { weapon: Wea
           <path d="M74 21l6 8h3l-3-8zM84 21l6 8h2l-2-8z" opacity=".8" />
           <rect x="18" y="11" width="6" height="3" rx="1" />
           <rect x="87" y="15" width="8" height="5" rx="1.5" />
+        </g>
+      )}
+      {weapon === 'grenade' && (
+        <g fill="currentColor">
+          <circle cx="48" cy="18" r="11.4" />
+          <rect x="41.5" y="3.6" width="13" height="7.2" rx="2.4" />
+          <path d="M54.5 7.2h6l5.5-4.4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M30 18h-9M66 18h9" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" opacity=".6" />
+          <circle cx="70" cy="3.4" r="2.8" />
+          <path d="M41.5 14.8c-1.2 1.8-1.6 3.8-1.2 5.8" fill="none" stroke="#fff" strokeOpacity=".42" strokeWidth="1.6" strokeLinecap="round" />
         </g>
       )}
     </svg>
@@ -208,4 +218,63 @@ export function FullscreenIcon({ size, ...props }: IconProps) {
       <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
     </svg>
   );
+}
+
+export function GrenadeIcon({ size, ...props }: IconProps) {
+  return (
+    <svg {...base(size, '0 0 24 24', props)}>
+      <circle cx="12" cy="14.2" r="6.2" fill="currentColor" />
+      <rect x="9" y="5.2" width="6" height="3.6" rx="1.2" fill="currentColor" />
+      <path d="M15 6.8h3.2l1.8-1.8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <circle cx="20.4" cy="4.4" r="1.3" fill="currentColor" />
+      <path d="M6.3 12.4c-.7 1-.9 2.1-.7 3.2" fill="none" stroke="#fff" strokeOpacity=".42" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function FlashbangIcon({ size, ...props }: IconProps) {
+  return (
+    <svg {...base(size, '0 0 24 24', props)}>
+      <rect x="8" y="6.4" width="8" height="13" rx="3" fill="currentColor" />
+      <rect x="9.2" y="3.4" width="5.6" height="3.4" rx="1.2" fill="currentColor" />
+      <path d="M15.6 8.2l3-1.8M16.4 12h3.4M15.6 15.8l3 1.8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <path d="M10.6 9.4v6.2" fill="none" stroke="#fff" strokeOpacity=".42" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function AmmoIcon({ size, ...props }: IconProps) {
+  return (
+    <svg {...base(size, '0 0 24 24', props)}>
+      <path d="M5.4 8.4h3.2v9.2H5.4zM10.4 6.4h3.2v11.2h-3.2zM15.4 8.4h3.2v9.2h-3.2z" fill="currentColor" />
+      <path d="M5.4 6.6c.5-1 1.5-1.5 1.6-2.6.2 1.1 1.1 1.6 1.6 2.6zM10.4 4.2c.6-1 1.5-1.5 1.6-2.6.2 1.1 1.1 1.6 1.6 2.6zM15.4 6.6c.5-1 1.5-1.5 1.6-2.6.2 1.1 1.1 1.6 1.6 2.6z" fill="currentColor" />
+      <rect x="3.4" y="17.6" width="17.2" height="3" rx="1.2" fill="currentColor" opacity=".55" />
+    </svg>
+  );
+}
+
+export function ClassIcon({ size, ...props }: IconProps) {
+  return (
+    <svg {...base(size, '0 0 24 24', props)} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3.2l7 2.8v5c0 4.2-2.8 7.6-7 9-4.2-1.4-7-4.8-7-9v-5z" />
+      <path d="M9.2 9.6l2.8 2.8 2.8-2.8M12 12.4v4.2" />
+    </svg>
+  );
+}
+
+/** Skill glyph used by the class cards, HUD slot 4 and the mobile skill button. */
+export function SkillIcon({ skill, ...props }: IconProps & { skill: SkillId }) {
+  if (skill === 'adrenaline') return <HeartIcon {...props} />;
+  if (skill === 'ammoCache') return <AmmoIcon {...props} />;
+  return <TargetIcon {...props} />;
+}
+
+export function ThrowableIcon({ throwable, ...props }: IconProps & { throwable: ThrowableId }) {
+  return throwable === 'grenade' ? <GrenadeIcon {...props} /> : <FlashbangIcon {...props} />;
+}
+
+export function ClassGlyph({ classId, ...props }: IconProps & { classId: TdmClassId }) {
+  if (classId === 'assault') return <FlameIcon {...props} />;
+  if (classId === 'support') return <AmmoIcon {...props} />;
+  return <TargetIcon {...props} />;
 }

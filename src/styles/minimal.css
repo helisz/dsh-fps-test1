@@ -2660,6 +2660,928 @@
   }
 }
 
+/* ==========================================================================
+   TDM classes, throwables, skills, flashbang and mobile action layer
+   ========================================================================== */
+
+/* --- Class picker (pre-countdown and in-game) --------------------------- */
+
+.ui-class-overlay {
+  z-index: 80;
+  justify-content: flex-start;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px))
+    calc(14px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
+  background: rgba(2, 8, 16, 0.74);
+  backdrop-filter: blur(10px) saturate(0.9);
+  -webkit-backdrop-filter: blur(10px) saturate(0.9);
+}
+
+.ui-class-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(980px, 100%);
+  padding: 16px;
+}
+
+.ui-class-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.ui-class-head-copy {
+  min-width: 0;
+}
+
+.ui-class-kicker {
+  margin: 0 0 3px;
+  color: var(--orange);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.ui-class-title {
+  margin: 0;
+  color: #fff;
+  font-family: var(--display);
+  font-size: clamp(30px, 5.4vmin, 42px);
+  font-weight: 400;
+  letter-spacing: 0.035em;
+  line-height: 0.94;
+  text-shadow:
+    0 3px 0 rgba(1, 8, 18, 0.45),
+    0 12px 26px rgba(0, 0, 0, 0.3);
+}
+
+.ui-class-sub {
+  max-width: 68ch;
+  margin: 6px 0 0;
+  color: var(--ice-200);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ui-class-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ui-class-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid rgba(163, 215, 255, 0.2);
+  border-radius: 999px;
+  background: rgba(3, 12, 24, 0.5);
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ui-class-pill strong {
+  color: #fff;
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+}
+
+.ui-class-pill--next {
+  border-color: rgba(255, 179, 71, 0.5);
+  background: rgba(44, 23, 6, 0.62);
+  color: #ffd9a3;
+}
+
+.ui-class-pill--next strong {
+  color: #ffe7c2;
+}
+
+.ui-class-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ui-class-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 88% 0%, rgba(84, 154, 235, 0.16), transparent 55%),
+    linear-gradient(160deg, rgba(9, 28, 52, 0.86), rgba(5, 16, 32, 0.9));
+  color: var(--ice-100);
+  font-family: var(--body);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.1s ease;
+}
+
+.ui-class-card:hover {
+  border-color: rgba(190, 232, 255, 0.55);
+}
+
+.ui-class-card:active {
+  transform: translateY(1px);
+}
+
+.ui-class-card:focus-visible {
+  outline: 2px solid var(--ice-300);
+  outline-offset: 2px;
+}
+
+.ui-class-card.is-selected {
+  border-color: rgba(255, 184, 91, 0.86);
+  background:
+    radial-gradient(circle at 88% 0%, rgba(255, 164, 68, 0.24), transparent 58%),
+    linear-gradient(165deg, rgba(54, 34, 14, 0.86), rgba(11, 25, 44, 0.94));
+  box-shadow:
+    0 0 0 1px rgba(255, 184, 91, 0.34),
+    0 10px 28px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.ui-class-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ui-class-emblem {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(163, 215, 255, 0.24);
+  border-radius: 11px;
+  background: rgba(3, 14, 29, 0.62);
+  color: var(--ice-200);
+}
+
+.ui-class-card.is-selected .ui-class-emblem {
+  border-color: rgba(255, 184, 91, 0.58);
+  background: rgba(60, 33, 9, 0.6);
+  color: var(--orange);
+}
+
+.ui-class-name-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ui-class-name {
+  color: #fff;
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 400;
+  letter-spacing: 0.035em;
+  line-height: 0.95;
+}
+
+.ui-class-tagline {
+  color: var(--ice-200);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.ui-class-pick {
+  flex: none;
+  margin-left: auto;
+  padding: 3px 6px;
+  border: 1px solid rgba(163, 215, 255, 0.18);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 7px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  line-height: 1;
+}
+
+.ui-class-card.is-selected .ui-class-pick {
+  border-color: transparent;
+  background: var(--orange);
+  color: #241408;
+}
+
+.ui-class-blurb {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.36;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ui-class-loadout {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 7px;
+  border: 1px solid rgba(163, 215, 255, 0.12);
+  border-radius: 10px;
+  background: rgba(2, 10, 22, 0.42);
+}
+
+.ui-class-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 19px;
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.ui-class-key {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  background: rgba(3, 15, 31, 0.82);
+  color: #e4f7ff;
+  font-family: var(--display);
+  font-size: 9px;
+  line-height: 1;
+}
+
+.ui-class-card.is-selected .ui-class-key {
+  background: var(--orange);
+  color: #211408;
+}
+
+.ui-class-row-icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--ice-200);
+}
+
+.ui-class-row-value {
+  min-width: 0;
+  overflow: hidden;
+  color: #f2fbff;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ui-class-row-note {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+}
+
+.ui-class-skill-blurb {
+  color: var(--ice-200);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.36;
+}
+
+.ui-class-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px 12px;
+}
+
+.ui-class-foot-note {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+}
+
+.ui-class-buttons {
+  display: flex;
+  flex: none;
+  gap: 7px;
+}
+
+.ui-class-buttons .ui-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: clamp(13px, 2.8vmin, 16px);
+}
+
+.ui-class-confirm {
+  min-width: 124px;
+}
+
+/* 320px portrait: single column, scrollable. */
+@media (max-width: 760px) {
+  .ui-class-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ui-class-card {
+    height: auto;
+  }
+
+  .ui-class-blurb {
+    -webkit-line-clamp: 3;
+  }
+}
+
+@media (max-width: 520px) {
+  .ui-class-overlay {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px))
+      calc(10px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
+  }
+
+  .ui-class-panel {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .ui-class-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ui-class-buttons {
+    width: 100%;
+  }
+
+  .ui-class-buttons .ui-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 8px;
+  }
+
+  .ui-class-confirm {
+    min-width: 0;
+  }
+}
+
+/* 844x390 class: three compact cards across, no vertical overflow. */
+@media (max-height: 440px) and (orientation: landscape) and (min-width: 761px) {
+  .ui-class-overlay {
+    padding: calc(8px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px))
+      calc(8px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
+  }
+
+  .ui-class-panel {
+    gap: 7px;
+    padding: 10px 12px;
+  }
+
+  .ui-class-kicker {
+    margin-bottom: 2px;
+    font-size: 8px;
+  }
+
+  .ui-class-title {
+    font-size: clamp(24px, 5.2vmin, 30px);
+  }
+
+  .ui-class-sub {
+    margin-top: 3px;
+    font-size: 10px;
+    line-height: 1.3;
+  }
+
+  .ui-class-grid {
+    gap: 8px;
+  }
+
+  .ui-class-card {
+    gap: 5px;
+    padding: 9px;
+    border-radius: 13px;
+  }
+
+  .ui-class-emblem {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+  }
+
+  .ui-class-emblem svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .ui-class-name {
+    font-size: 22px;
+  }
+
+  .ui-class-tagline {
+    font-size: 9px;
+  }
+
+  .ui-class-blurb {
+    -webkit-line-clamp: 2;
+    font-size: 9.5px;
+  }
+
+  .ui-class-loadout {
+    gap: 1px;
+    padding: 4px 6px;
+  }
+
+  .ui-class-row {
+    min-height: 17px;
+    font-size: 9px;
+  }
+
+  .ui-class-row-value {
+    font-size: 9px;
+  }
+
+  .ui-class-row-note {
+    font-size: 7px;
+  }
+
+  .ui-class-skill-blurb {
+    font-size: 8.5px;
+    line-height: 1.3;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .ui-class-buttons .ui-btn {
+    min-height: 34px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+}
+
+/* --- HUD: four TDM slots, pending class, death respawn class ------------- */
+
+.weapon-slots--tdm {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  max-width: min(64vw, 620px);
+}
+
+.weapon-slot .slot-icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--ice-200);
+}
+
+.weapon-slot--throwable .slot-icon,
+.weapon-slot--throwable .slot-mag {
+  color: #ffd48a;
+}
+
+.weapon-slot--throwable.is-empty {
+  opacity: 0.62;
+}
+
+.weapon-slot--skill .slot-icon {
+  color: var(--orange);
+}
+
+.weapon-slot--skill .slot-name {
+  max-width: 96px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.weapon-slot--skill .slot-mag {
+  min-width: 36px;
+  font-size: 9px;
+  letter-spacing: 0.03em;
+  text-align: right;
+}
+
+.weapon-slot--skill.is-ready .slot-mag {
+  color: var(--green);
+}
+
+.weapon-slot--skill.is-cooling {
+  opacity: 0.82;
+}
+
+.pending-class-chip {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 1px solid rgba(255, 179, 71, 0.5);
+  border-radius: 999px;
+  background: rgba(36, 20, 8, 0.8);
+  color: #ffe0a8;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  line-height: 1;
+  white-space: nowrap;
+  text-transform: uppercase;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.26);
+}
+
+.app.is-touch .pending-class-chip {
+  top: calc(100% + 5px);
+  bottom: auto;
+  padding: 2px 6px;
+  font-size: 7px;
+}
+
+.death-class-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--ice-200);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.death-class-row strong {
+  color: #fff;
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+
+/* --- Pause: current class row + change button ---------------------------- */
+
+.ui-pause-class {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.ui-pause-class-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 7px;
+  min-width: 0;
+}
+
+.ui-pause-class-label {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  line-height: 1;
+}
+
+.ui-pause-class-name {
+  color: #fff;
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  line-height: 1;
+}
+
+.ui-pause-class-pending {
+  color: var(--orange);
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ui-pause-class-btn {
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: clamp(11px, 2.6vmin, 13px);
+  letter-spacing: 0.03em;
+}
+
+/* --- Help copy note ------------------------------------------------------- */
+
+.howto-class-note {
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid rgba(163, 215, 255, 0.14);
+  border-radius: 10px;
+  background: rgba(3, 12, 24, 0.34);
+  color: var(--ice-200);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+/* --- App-level touch layer: class button + throw/skill dock -------------- */
+
+.tdm-touch-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  color: #fff;
+  font-family: var(--body);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tdm-class-btn {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: calc(64px + env(safe-area-inset-right, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1.5px solid rgba(168, 226, 255, 0.34);
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(11, 38, 72, 0.88), rgba(5, 20, 42, 0.84));
+  color: #edfaff;
+  box-shadow:
+    0 4px 0 rgba(1, 8, 18, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.1s ease,
+    border-color 0.14s ease;
+}
+
+.tdm-class-btn svg {
+  width: 18px;
+  height: 18px;
+  color: var(--ice-200);
+}
+
+.tdm-class-label {
+  font-size: 7px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  line-height: 1;
+  color: var(--ice-100);
+}
+
+.tdm-class-btn:active {
+  transform: translateY(2px) scale(0.96);
+}
+
+.tdm-class-btn.has-pending {
+  border-color: rgba(255, 184, 91, 0.66);
+}
+
+.tdm-class-pending-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--orange);
+  box-shadow: 0 0 0 2px rgba(5, 24, 47, 0.92);
+}
+
+/* Dock sits immediately left of the centred ammo pill. The 67px offset leaves
+   only a few pixels before the widest 128px ammo pill while still clearing the
+   joystick; buttons themselves are separated by 2-3px. */
+.tdm-dock {
+  position: absolute;
+  right: calc(50% + 67px);
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.tdm-dock-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 44px;
+  height: 44px;
+  min-width: 0;
+  padding: 2px 1px;
+  border: 1.5px solid rgba(168, 226, 255, 0.34);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 34% 24%, rgba(113, 190, 255, 0.26), transparent 52%),
+    rgba(5, 24, 47, 0.82);
+  color: #edfaff;
+  box-shadow:
+    0 4px 0 rgba(1, 8, 18, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.07s ease,
+    border-color 0.12s ease,
+    background 0.12s ease;
+}
+
+.tdm-dock-btn svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--ice-200);
+}
+
+.tdm-dock-key {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  color: rgba(234, 247, 255, 0.62);
+  font-size: 7px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.tdm-dock-btn--throw svg {
+  color: #ffd48a;
+}
+
+.tdm-dock-btn--skill svg {
+  color: var(--orange);
+}
+
+.tdm-dock-btn--skill.is-ready {
+  border-color: rgba(108, 227, 176, 0.5);
+}
+
+.tdm-dock-btn--skill.is-ready svg {
+  color: var(--green);
+}
+
+.tdm-dock-btn--skill.is-consuming,
+.tdm-dock-btn.is-cooling {
+  opacity: 0.76;
+}
+
+.tdm-dock-btn:active:not(:disabled) {
+  transform: translateY(2px) scale(0.96);
+}
+
+.tdm-dock-btn:disabled,
+.tdm-dock-btn.is-disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.tdm-dock-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  max-width: 100%;
+  color: #eaf7ff;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+.tdm-dock-btn--skill .tdm-dock-label {
+  letter-spacing: 0.03em;
+}
+
+.tdm-dock-btn.is-ready .tdm-dock-label {
+  color: #b9ffe2;
+}
+
+.tdm-dock-btn.is-cooling .tdm-dock-label {
+  color: #ffe0a8;
+}
+
+/* 568x320 / 640x360 class: short buttons clear the stick (ends ~x148) and the
+   centred ammo strip (~x220) at 568px; right offset keeps them left of the look zone. */
+@media (max-height: 360px), (max-width: 640px) {
+  .tdm-dock {
+    right: calc(50% + 67px);
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    gap: 2px;
+  }
+
+  .tdm-dock-btn {
+    width: 30px;
+    height: 34px;
+    padding: 1px 0;
+    gap: 0;
+    border-width: 1.25px;
+    border-radius: 9px;
+  }
+
+  .tdm-dock-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .tdm-dock-key {
+    top: 2px;
+    left: 3px;
+    font-size: 6px;
+  }
+
+  .tdm-dock-label {
+    font-size: 7px;
+    letter-spacing: 0;
+  }
+
+  .tdm-dock-name {
+    display: none;
+  }
+}
+
+/* Touch pause/class buttons sit above the look zone; hide the layer when the
+   touch scoreboard is up (matches the existing TouchControls behaviour). */
+.app:has(.scoreboard-overlay) .tdm-touch-layer {
+  display: none;
+}
+
+/* --- Flashbang whiteout --------------------------------------------------- */
+
+.flash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 36;
+  background: radial-gradient(circle at 50% 44%, #ffffff 0%, #f4faff 58%, #e2f0ff 100%);
+  pointer-events: none;
+  will-change: opacity;
+}
+
+/* --- Reduced motion ------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-class-card,
+  .tdm-class-btn,
+  .tdm-dock-btn {
+    transition: none;
+  }
+}
+
+
 
 
 

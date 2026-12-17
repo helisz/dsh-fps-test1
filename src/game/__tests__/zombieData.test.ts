@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MAPS, WEAPONS, WEAPON_ORDER, sanitizeConfig } from '../config';
+import { MAPS, WEAPONS, sanitizeConfig } from '../config';
+import { getClassGuns } from '../classes';
 import {
   ZOMBIE_DIFFICULTY,
   ZOMBIE_KINDS,
@@ -18,8 +19,10 @@ import {
 } from '../world/spookyHouseData';
 
 describe('Zombie Survival data', () => {
-  it('adds two zombie-only weapons without changing the TDM loadout', () => {
-    expect(WEAPON_ORDER).toEqual(['pistol', 'smg', 'sniper']);
+  it('keeps the five shared weapons and class loadouts intact', () => {
+    expect(getClassGuns('assault')).toEqual(['shotgun', 'smg']);
+    expect(getClassGuns('support')).toEqual(['pistol', 'lmg']);
+    expect(getClassGuns('recon')).toEqual(['pistol', 'sniper']);
     expect(WEAPONS.pistol.reserveMags).toBe(4);
     expect(WEAPONS.smg.reserveMags).toBe(3);
     expect(WEAPONS.sniper.reserveMags).toBe(2);

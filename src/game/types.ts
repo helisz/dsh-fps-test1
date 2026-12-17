@@ -1,6 +1,11 @@
 export type Team = 'blue' | 'red';
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type WeaponId = 'pistol' | 'smg' | 'sniper' | 'shotgun' | 'lmg';
+export type TdmClassId = 'assault' | 'support' | 'recon';
+export type ThrowableId = 'grenade' | 'flashbang';
+export type SkillId = 'adrenaline' | 'ammoCache' | 'mark';
+/** Weapon kill causes plus the grenade, which is a slot-3 throwable rather than a gun. */
+export type KillCause = WeaponId | 'grenade';
 export type WeaponMode = 'semi' | 'auto' | 'bolt';
 export type GamePhase = 'menu' | 'playing' | 'paused' | 'ended';
 export type BotLane = 'west' | 'mid' | 'east';
@@ -20,6 +25,7 @@ export interface GameSettings {
 
 export interface MatchConfig {
   mapId: MapId;
+  playerClass: TdmClassId;
   blueSize: number;
   redSize: number;
   difficulty: Difficulty;
@@ -133,7 +139,7 @@ export interface FeedEntry {
   killerTeam: Team;
   victim: string;
   victimTeam: Team;
-  weaponId: WeaponId;
+  weaponId: KillCause;
   headshot: boolean;
   playerKill: boolean;
   playerDeath: boolean;
@@ -179,7 +185,7 @@ export interface PlayerHud {
   alive: boolean;
   respawnIn: number;
   killerName: string;
-  killerWeapon: WeaponId | null;
+  killerWeapon: KillCause | null;
   killerHeadshot: boolean;
   weaponId: WeaponId;
   ammo: number;
@@ -190,6 +196,24 @@ export interface PlayerHud {
   scoped: boolean;
   spreadPx: number;
   switching: boolean;
+  classId: TdmClassId;
+  pendingClassId: TdmClassId;
+  throwableId: ThrowableId | null;
+  throwableCount: number;
+  throwableMax: number;
+  skillId: SkillId | null;
+  /** Seconds until the class skill is ready; 0 when ready or unavailable. */
+  skillCooldown: number;
+  skillCooldownTotal: number;
+}
+
+export interface FlashHud {
+  /** Full-white phase remaining, in game seconds. */
+  whiteRemaining: number;
+  /** Fade-out phase remaining, in game seconds. */
+  fadeRemaining: number;
+  /** Total fade duration for this flash, used for opacity. */
+  fadeDuration: number;
 }
 
 export interface WeaponSlotHud {
@@ -224,6 +248,8 @@ export interface GameSnapshot {
   teamRedSize: number;
   player: PlayerHud;
   weapons: WeaponSlotHud[];
+  /** Player flashbang whiteout state; null when not blinded. */
+  flash: FlashHud | null;
   radar: RadarBlip[];
   feed: FeedEntry[];
   scoreRows: ScoreRow[];

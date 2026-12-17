@@ -13,6 +13,7 @@ const GAME_KEYS = new Set([
   'Digit1',
   'Digit2',
   'Digit3',
+  'Digit4',
   'Escape',
 ]);
 

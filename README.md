@@ -2,7 +2,7 @@
 
 *Winter does not forgive.*
 
-A single-player browser FPS built with React, TypeScript, three.js, and Vite. Two modes, three maps, five weapons, desktop and touch controls, and a compact mobile-first interface.
+A single-player browser FPS built with React, TypeScript, three.js, and Vite. Two modes, three maps, five guns, three TDM classes, throwables and skills, desktop and touch controls, and a compact mobile-first interface.
 
 **Live demo:** https://helisz.github.io/dsh-fps-test1/
 
@@ -33,8 +33,10 @@ The production site is deployed by `.github/workflows/deploy.yml` on pushes to `
 - **Title:** logo, "Winter does not forgive.", a centered **PLAY** button, and top-right fullscreen, settings, and help icons.
 - **Mode selection:** choose **TDM** or **ZOMBIE** from two mode cards.
 - **Map selection:** the left column is headed **MAP LIST** and contains only maps for the selected mode; the right column is headed **GAME OPTIONS** and holds one dark-blue frosted panel. TDM shows Difficulty, team-size rows, squad presets, and kill/time limits; Zombie shows Difficulty. All options are visible at once.
-- **Deploy:** a fixed **DEPLOY** button starts a three-second deep-blue fade showing the mode and map. Movement, weapons, bots, and zombie waves stay frozen; the normal HUD and touch controls appear when the fade ends.
-- **Pause:** **RESUME** sits in the same action row as **RESTART** and **QUIT**, right-aligned. Settings are always visible.
+- **TDM class selection:** **DEPLOY**, **RESTART**, and **PLAY AGAIN** open the class picker before the countdown. It lists Assault, Support, and Recon with their guns, throwable, skill, cooldown, and a short description. Confirm to start the match; Back returns to the screen underneath. The chosen class is remembered.
+- **Deploy:** confirming a TDM class, or pressing **DEPLOY** in Zombie, starts a three-second deep-blue fade showing the mode and map. Movement, weapons, bots, throwables, and objective clocks stay frozen; the normal HUD and touch controls appear when the fade ends.
+- **In-game class change:** TDM has a class button just left of the pause button on touch, a `B` shortcut on desktop, and **CHANGE CLASS** in the pause menu. Opening the picker pauses the match. The selection is pending and only takes effect on the next respawn; the current life keeps its guns, throwable, and skill. The HUD shows **NEXT LIFE: CLASS** while a change is pending.
+- **Pause:** **RESUME** sits in the same action row as **RESTART** and **QUIT**, right-aligned. The pause panel also shows the current class and a **CHANGE CLASS** button. Settings are always visible.
 - **Results:** TDM always shows the full scoreboard; Zombie runs show their run summary. **PLAY AGAIN** for TDM and **RETRY** for Zombie stay fixed at the bottom-right; **MENU** returns to the title screen.
 
 ## Modes and maps
@@ -49,7 +51,15 @@ The production site is deployed by `.github/workflows/deploy.yml` on pushes to `
 
 Blue (you plus friendly bots) fights red bots. The default is 5v5; team sizes range from 1v1 to 10v10 with presets for 1v1, 3v3, 5v5, and 10v10. The match ends at the kill limit or when the timer expires, and the higher score at the end of the timer wins.
 
-TDM carries the P-9 Sidearm, Rattler SMG, and Longshot 90 at once. Difficulty changes bot behaviour, not player health or damage.
+Each TDM life uses one class. Slots 1 and 2 are the class's actual guns, slot 2 is the spawn weapon, slot 3 is the class throwable, and slot 4 is the class skill:
+
+| Class | Slot 1 | Slot 2 (spawn) | Throwable | Skill (cooldown) |
+|---|---|---|---|---|
+| Assault | Rustbore 12 | Rattler SMG | Frag Grenade ×1 | Adrenaline (15s) |
+| Support | P-9 Sidearm | M250 Butcher | Frag Grenade ×2 | Ammo Cache (15s) |
+| Recon | P-9 Sidearm | Longshot 90 | Flashbang ×1 | Mark (20s) |
+
+Difficulty changes bot behaviour, not player health or damage. Bots are assigned a random class at spawn and again on respawn; a bot fields its class's slot-2 gun and uses that class's throwable and skill.
 
 ### Zombie Survival Night
 
@@ -61,7 +71,25 @@ Between waves, the shop opens automatically. Spend points on weapons, reserve am
 - Ammo refills: P-9 50, Rattler 90, Rustbore 125, Butcher 200.
 - Health refill: +100 for 100 points.
 - Zombie difficulty scales wave size, enemy health, damage, and speed.
+- Zombie does not use TDM classes, throwables, or skills; slots 1–4 remain its four owned guns.
 - Press F1 to draw bullet hitboxes, player colliders, and out-of-bounds walls.
+
+## Classes and abilities
+
+- **Adrenaline (Assault):** restores 75 health to the caster and 50 health to living allies within 10m, capped at 100.
+- **Ammo Cache (Support):** refills the caster's class magazines, reserves, and throwables. Living allies within 10m refill their current magazine. If a Support bot casts it, a nearby player also gains one grenade (up to the player's class maximum).
+- **Mark (Recon):** marks all enemies alive at cast for 5 seconds, then fades over 3 seconds. Marked enemies get a red overhead dot that renders through walls and appears on the minimap. Marks drop if the enemy dies; enemies that respawn afterward are not marked. Only blue-team marks are visible to the player.
+- Ally radius is 10 world units (the character model is about 1.75m tall; 10m is roughly 5.7 body heights). Ally effects ignore walls.
+- Cooldowns start on activation, freeze while the match is paused, and reset on respawn. A pending class gets a fresh skill cooldown and throwable inventory when it becomes active.
+- Skills are usable while alive; healing and refills are capped, and using a skill at full health still starts its cooldown.
+
+## Throwables
+
+Both throwables use a three-second fuse, ballistic flight with floor/wall bounces, and trigger line-of-sight cover checks from the blast to the target. Friendly units are excluded. The player can damage or blind themselves at half effect; bots are not hurt or blinded by their own throwables.
+
+- **Frag Grenade:** within 5m the base damage is 100; from 5m to 10m it falls linearly to 0; beyond 10m it does nothing. Self-damage is ×0.5, so a full-health player takes 50 at the centre. A lethal blast credits a kill, score, and feed entry with a grenade cause; a self-kill counts as a death but awards no enemy score.
+- **Flashbang:** if the target is facing the blast within a 60° half-angle cone and has line of sight, targets within 5m get a 3s whiteout plus a 2s fade; targets from 5m to 10m get 1s plus a 1s fade; beyond 10m there is no effect. Self-duration is ×0.5 for both phases. Enemy bots are blinded for the full-white phase (no targeting or firing) and can be flashed by the player or blue bots; the player's screen whites out from enemy or self flashbangs. Blue-team flashbangs do not flash the player. A player facing the blast takes the self-halved durations.
+- Throwables are used directly: desktop `3` throws the current class throwable and `4` activates the skill; touch uses the **FRAG / FLASH** and **SKILL** buttons immediately left of the weapon strip.
 
 ## Weapons and ammunition
 
@@ -73,7 +101,7 @@ Between waves, the shop opens automatically. Spend points on weapons, reserve am
 | Rustbore 12 | Shotgun | 6 | 24 / 48 |
 | M250 Butcher | Light machine gun | 80 | 160 / 320 |
 
-TDM starts with the P-9, Rattler, and Longshot; the Rattler is the default primary. Zombie Survival starts with the P-9 and unlocks the other weapons in the shop.
+TDM class loadouts are listed above; the TDM shotgun fires eight pellets per trigger. Zombie Survival starts with the P-9 and unlocks the other weapons in the shop.
 
 Reserve ammo is counted as exact bullets. Zombie Survival doubles reserve capacity compared with the table's TDM values; magazine sizes are unchanged. The HUD and shop display `magazine / reserve` counts.
 
@@ -82,6 +110,12 @@ When the active magazine is empty, the weapon reloads automatically if reserve a
 Reloading loads only the rounds needed to fill the current magazine and subtracts exactly that number from reserve. Rounds left in the magazine are never discarded. The reload choreography is CS2-inspired: magazine release, fresh magazine, slide or bolt rack, and settle.
 
 The P-9 and Rattler use iron sights; the Longshot uses a full scope. Aiming tightens spread and slows movement. Gore effects are enabled by default and can be turned off in Settings.
+
+## Minimap
+
+- The minimap stays in the top-right of the desktop TDM HUD. By default it shows the player and friendly bots only; enemy blips are hidden.
+- A Recon **Mark**, whether cast by the player or a blue bot, reveals the marked enemy blips on the minimap for the full 5s mark and its 3s fade.
+- Through-wall red dots above marked enemies are rendered in the world, so they remain visible when the minimap is hidden. The mobile HUD has no minimap, but the red dots still appear.
 
 ## Controls
 
@@ -95,8 +129,12 @@ The P-9 and Rattler use iron sights; the Longshot uses a full scope. Aiming tigh
 | Right click | Aim down sights or scope |
 | `Shift` | Sprint forward |
 | `Space` | Jump |
-| `1`–`4` or wheel | Switch weapon |
+| `1` / `2` | Class guns: slot 1 short gun / slot 2 main gun |
+| `3` | TDM: throw the class throwable; Zombie: switch to slot 3 |
+| `4` | TDM: use the class skill; Zombie: switch to slot 4 |
+| Wheel | Cycle the current guns |
 | `R` | Reload |
+| `B` | Open the class picker (TDM, pauses the match) |
 | `Tab` (hold) | Scoreboard |
 | `Esc` | Pause |
 
@@ -108,18 +146,23 @@ The P-9 and Rattler use iron sights; the Longshot uses a full scope. Aiming tigh
 | Drag the right side of the screen | Look |
 | **FIRE** | Fire |
 | **AIM / SCOPE** | Iron sights or scope |
-| **SWAP** | Switch to the next owned weapon |
+| **SWAP** | Cycle the current guns: TDM 1→2→1→2; Zombie cycles all owned guns |
 | **RELOAD** | Reload |
 | **JUMP** | Jump |
+| **FRAG / FLASH** | Throw the class throwable (TDM only; disabled at zero) |
+| **SKILL** | Use the class skill (TDM only; shows READY or cooldown) |
+| Class button (top-right, left of pause) | Open the class picker (TDM; stays available while dead) |
 | Pause button (top-right) | Pause |
 | Fullscreen icon (top-left) | Toggle browser fullscreen when supported |
 
-Touch controls are hidden until the deploy fade finishes. The top-right weapon readout is removed on touch; the bottom-center strip shows the current weapon name plus magazine and reserve bullets. Touch mode has no pointer lock. Portrait phones show a rotate prompt.
+Touch controls are hidden until the deploy fade finishes. The top-right weapon readout and minimap are removed on touch. The bottom-center strip shows the current weapon name plus magazine and reserve bullets; the throwable and skill buttons sit immediately to its left in the same row. Touch mode has no pointer lock. Portrait phones show a rotate prompt; the class picker is scrollable in portrait.
 
 ## HUD
 
-- **Desktop:** score, timer, and kill/time limit sit at the top center. Health is at bottom-left, the weapon and ammo at bottom-right, and the minimap appears in TDM. The TDM kill feed sits at top-left, below the FPS counter.
-- **Touch:** health sits at top-left with the FPS counter below it. A small centered weapon/ammo strip sits at the bottom of the screen. The minimap, kill feed, and top-right weapon readout are hidden.
+- **Desktop:** score, timer, and kill/time limit sit at the top center. Health is at bottom-left, the active weapon and ammo at bottom-right, and the loadout row shows four numbered slots: 1 and 2 guns, 3 throwable and count, 4 skill and READY / cooldown. The minimap appears in TDM. The TDM kill feed sits at top-left, below the FPS counter.
+- **Touch:** health sits at top-left with the FPS counter below it. The bottom-center weapon/ammo strip has the throwable and skill buttons attached on its left. The class button sits left of the pause button at top-right. The minimap, kill feed, and top-right weapon readout are hidden.
+- **Pending class:** when an in-game class change is queued, the health area shows **NEXT LIFE: CLASS**, and the death card shows the respawn class.
+- **Flashbang:** a full-screen white layer covers the world, HUD, and touch controls while the player is blinded; pause and class menus sit above it. The timeline is driven by game time, so pausing freezes it.
 - **Actions:** the title **PLAY** button is centered. **DEPLOY**, **PLAY AGAIN**, **RETRY**, and **NEXT WAVE** stay fixed at the bottom-right; **RESUME** is in the pause action row. Pause settings are always visible, and the results screen always includes the scoreboard.
 
 ## Settings
@@ -130,13 +173,16 @@ Open settings from the title screen gear icon, or find them permanently expanded
 - Graphics quality: Auto, High, Balanced, or Low. Auto chooses a tier for the device. High enables post-processing.
 - Auto fire and gore toggles.
 
-Preferences and match setup choices (mode, map, difficulty, team sizes, squad preset, kill limit, and time limit) persist in `localStorage` under `frostbite:prefs:v1`.
+Preferences and match setup choices (mode, map, class, difficulty, team sizes, squad preset, kill limit, and time limit) persist in `localStorage` under `frostbite:prefs:v1`.
 
 ## Technical overview
 
-- **React 19** owns the menus, HUD, results, pause screen, and touch controls. A plain TypeScript **three.js** engine runs the match. A small external store pushes snapshots to React at about 20 Hz; hitmarkers, banners, and other transient feedback use an event bus.
+- **React 19** owns the menus, class picker, HUD, results, pause screen, flash overlay, and touch layer. A plain TypeScript **three.js** engine runs the match. A small external store pushes snapshots to React at about 20 Hz; hitmarkers, banners, and other transient feedback use an event bus.
+- **Classes:** `classes.ts` holds the pure class, weapon-slot, throwable, and skill definitions. `Game` keeps the active and pending class, applies pending changes in `respawnPlayer`, resets class ammo and utility per life, and publishes class/ability cooldowns in the snapshot.
+- **Throwables:** `Game` owns ballistic projectile state, bounce/floor collision, fuse timing, blast falloff, flashbang bands/facing/blinding, and the self-damage path. Cover checks use world raycasts from the blast to the target chest/eye; only world geometry blocks.
+- **Recon marks:** blue-team marks create depth-test-disabled red sprites above marked bots and gate red blips in the radar snapshot; marks are removed on death or expiry. The minimap itself is unchanged and remains desktop-only.
+- **Bots:** each bot has a class, throwable/skill scheduling, and blind state. After spawn or respawn a bot waits 2.5–6.5 seconds, then randomly throws its class throwable at an enemy or uses its class skill. Support and Assault bot skills also affect nearby blue units, including the player. On respawn a bot rerolls its class and rebuilds its weapon rig.
 - **Rendering:** the world and first-person viewmodel use separate scenes. High quality adds half-resolution N8AO ambient occlusion, bloom, SMAA, and ACES output. Balanced and Low render directly with native MSAA. Bundled Poly Haven HDRI maps drive environment lighting, while weapons, characters, and world geometry are primarily procedural.
-- **Maps and collision:** obstacle definitions drive both player collision and bullet raycasts. Ice Arena uses layered colliders for cliffs, snow banks, crystals, and crates. Spooky House provides its own interior, window entry points, and collider geometry.
 - **Zombie mode:** one engine handles both modes. `ZombieMode` owns wave queues, points, shop state, windows, enemy pathing, projectiles, and boss entry. The deploy countdown freezes the zombie clock, then resets the run timer when gameplay begins.
 - **Ammo:** reserve counts are stored as exact bullets. Magazine reloads top up from that reserve and never discard the current magazine's remaining rounds.
 - **Input:** keyboard/mouse and touch inputs feed the same engine. Touch mode is detected from the device or forced by URL and bypasses pointer lock. WebAudio synthesizes weapon, reload, hit, ambient, and zombie sounds.
@@ -145,18 +191,19 @@ Preferences and match setup choices (mode, map, difficulty, team sizes, squad pr
 
 ```
 src/
-  App.tsx                    overlay routing, preferences, touch detection, debug handle
+  App.tsx                    overlay routing, class-menu state, preferences, touch detection, debug handle
   game/
-    Game.ts                  match loop, countdown, player, combat, ammo, snapshots
-    bot.ts                   bot state machine, navigation, firing, respawn
+    Game.ts                  match loop, countdown, classes, throwables, flash, skills, marks, combat, ammo
+    bot.ts                   bot state machine, classes, delayed class actions, blind state, navigation, firing
+    classes.ts               TDM classes, loadouts, throwables, skill and blast constants/helpers
     config.ts                weapons, maps, difficulty, settings, reserve helpers
     zombieData.ts            waves, enemy stats, shop prices, Zombie difficulty
     zombieMode.ts            waves, enemy AI, doors, projectiles, scoring
     store.ts                 external snapshot and event store
     world/                   arena, Spooky House, collision geometry
     __tests__/               Vitest logic tests
-  ui/                        MainMenu, DeployIntro, Hud, PauseMenu, ResultsScreen,
-                             ZombieShop, TouchControls, SettingsFields, HowToPlay
+  ui/                        MainMenu, ClassMenu, DeployIntro, Hud, FlashOverlay, TdmTouchLayer,
+                             PauseMenu, ResultsScreen, ZombieShop, TouchControls, SettingsFields, HowToPlay
   styles/                    base, HUD, overlays, touch, zombie, legacy menu, minimal UI
 docs/                        older design notes and earlier screenshots
 .github/workflows/deploy.yml GitHub Pages deployment
@@ -165,18 +212,20 @@ docs/                        older design notes and earlier screenshots
 ## Verification
 
 - `npm run typecheck` passes.
-- `npm test` runs 32 logic tests across navigation, physics, configuration, Zombie data, and Ice Arena collision geometry.
+- `npm test` runs 36 logic tests across navigation, physics, configuration, TDM class/ability helpers, Zombie data, and Ice Arena collision geometry.
 - `npm run build` succeeds with the relative Vite base.
-- The current UI was exercised in headless Chromium at 320×568, 390×844, 844×390, 1280×800, and 568×320 (touch HUD). Checks covered the title, mode selection, both map screens, deploy countdown, HUD visibility, exact-ammo reloads, pause, results, and the Zombie shop without page exceptions.
+- Headless Chromium checks cover the pre-countdown and in-game class menus, Desktop/Mobile HUDs, 320×568, 568×320, 844×390, and 1280×800 layouts, desktop keys 3/4, mobile SWAP/skill/throw buttons, minimap enemy hiding/reveal, through-wall red dots, flash whiteout, grenade falloff/self-kill/cover blocking, flash cover/facing/self-half, all three skills, per-respawn bot class rerolls and delayed bot class actions, and Zombie regression.
 
 ## Known limits
 
 - Single-player only: no online multiplayer, matchmaking, accounts, or backend.
-- Two TDM maps and one Zombie Survival map; no bomb mode, melee, grenades, vehicles, killcam, spectator mode, or gamepad support.
+- Two TDM maps and one Zombie Survival map; no bomb mode, melee, vehicles, killcam, spectator mode, or gamepad support.
+- TDM classes, throwables, and skills do not apply in Zombie Survival; its shop and four-gun loadout are unchanged.
+- Bots use their class's slot-2 gun and do not switch to the slot-1 gun during a life. They pick one random delayed throwable or skill action per life; they do not use class abilities in Zombie Survival.
 - Touch testing targets Chromium-based mobile browsers. Safari and Firefox are not part of the acceptance baseline; the fullscreen button hides when the Fullscreen API is unavailable.
-- The desktop TDM kill feed and minimap are not shown on touch. The kill feed is also hidden in Zombie Survival.
+- The desktop TDM kill feed and minimap are not shown on touch. The kill feed is also hidden in Zombie Survival. Mobile has no minimap; Recon red dots still render.
+- Desktop has no on-screen pause or class button: pause with `Esc`, open the class picker with `B`, or use **CHANGE CLASS** in the pause panel.
 - Zombie runs are not saved between page loads; there is no co-op, barricade repair, or revive system.
-- Bot behaviour is a lightweight tactical layer over a baked navigation grid; bots do not throw grenades or use voice.
 - The screenshots in `docs/screenshots` are from earlier UI builds and may not match the current interface.
 
 ## Credits

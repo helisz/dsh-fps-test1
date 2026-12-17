@@ -1,3 +1,4 @@
+import { TDM_CLASSES } from '../game/classes';
 import type { GameSettings, GameSnapshot } from '../game/types';
 import { SettingsFields } from './SettingsFields';
 import { SkullIcon } from './icons';
@@ -10,6 +11,7 @@ interface PauseMenuProps {
   onResume: () => void;
   onRestart: () => void;
   onQuit: () => void;
+  onOpenClass: () => void;
 }
 
 export function PauseMenu({
@@ -19,8 +21,13 @@ export function PauseMenu({
   onResume,
   onRestart,
   onQuit,
+  onOpenClass,
 }: PauseMenuProps) {
   const zombie = snapshot.zombie;
+  const player = snapshot.player;
+  const tdmClass = zombie ? null : TDM_CLASSES[player.classId];
+  const tdmPending =
+    !zombie && player.pendingClassId !== player.classId ? TDM_CLASSES[player.pendingClassId] : null;
 
   return (
     <div className="ui-overlay ui-overlay--pause" role="dialog" aria-modal="true" aria-label="Game paused">
@@ -47,6 +54,20 @@ export function PauseMenu({
             </>
           )}
         </div>
+        {tdmClass && (
+          <div className="ui-pause-class">
+            <div className="ui-pause-class-info">
+              <span className="ui-pause-class-label">CLASS</span>
+              <strong className="ui-pause-class-name">{tdmClass.name}</strong>
+              {tdmPending && (
+                <span className="ui-pause-class-pending">NEXT LIFE: {tdmPending.shortName}</span>
+              )}
+            </div>
+            <button type="button" className="ui-btn ui-pause-class-btn" onClick={onOpenClass}>
+              CHANGE CLASS
+            </button>
+          </div>
+        )}
         <div className="ui-pause-actions">
           <button type="button" className="ui-btn" onClick={onRestart}>
             RESTART

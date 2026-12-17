@@ -1,22 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DEFAULT_PRIMARY_WEAPON,
-  DIFFICULTIES,
-  WEAPONS,
-  WEAPON_ORDER,
-  accuracyPercent,
-  reserveAmmoFor,
-  sanitizeConfig,
-  sanitizePreferences,
-  sanitizeSettings,
-} from '../config';
+import { ALL_WEAPON_ORDER, DIFFICULTIES, WEAPONS, accuracyPercent, reserveAmmoFor, sanitizeConfig, sanitizePreferences, sanitizeSettings } from '../config';
+import { DEFAULT_TDM_CLASS, TDM_CLASSES, TDM_CLASS_ORDER, getClassGuns, getClassPrimary } from '../classes';
 
 describe('game configuration', () => {
-  it('always exposes three distinct weapons with plausible numbers', () => {
-    expect(WEAPON_ORDER).toEqual(['pistol', 'smg', 'sniper']);
-    const mags = WEAPON_ORDER.map((id) => WEAPONS[id].magSize);
-    expect(new Set(mags).size).toBe(3);
-    for (const id of WEAPON_ORDER) {
+  it('defines three TDM classes with different loadouts and five plausible weapons', () => {
+    expect(TDM_CLASS_ORDER).toEqual(['assault', 'support', 'recon']);
+    expect(getClassGuns('assault')).toEqual(['shotgun', 'smg']);
+    expect(getClassGuns('support')).toEqual(['pistol', 'lmg']);
+    expect(getClassGuns('recon')).toEqual(['pistol', 'sniper']);
+    expect(TDM_CLASSES.assault.throwableId).toBe('grenade');
+    expect(TDM_CLASSES.assault.throwableCount).toBe(1);
+    expect(TDM_CLASSES.support.throwableCount).toBe(2);
+    expect(TDM_CLASSES.recon.throwableId).toBe('flashbang');
+    expect(TDM_CLASSES.recon.throwableCount).toBe(1);
+    expect(TDM_CLASSES.assault.skillId).toBe('adrenaline');
+    expect(TDM_CLASSES.support.skillId).toBe('ammoCache');
+    expect(TDM_CLASSES.recon.skillId).toBe('mark');
+    expect(TDM_CLASSES.assault.skillCooldown).toBe(15);
+    expect(TDM_CLASSES.support.skillCooldown).toBe(15);
+    expect(TDM_CLASSES.recon.skillCooldown).toBe(20);
+    const primary = new Set(TDM_CLASS_ORDER.map((id) => getClassPrimary(id)));
+    expect(primary.size).toBe(3);
+    expect(new Set(TDM_CLASS_ORDER.flatMap((id) => getClassGuns(id))).size).toBe(5);
+    expect(ALL_WEAPON_ORDER).toEqual(['pistol', 'smg', 'sniper', 'shotgun', 'lmg']);
+    for (const id of ALL_WEAPON_ORDER) {
       const w = WEAPONS[id];
       expect(w.damage).toBeGreaterThan(0);
       expect(w.fireInterval).toBeGreaterThan(0);
@@ -60,20 +67,25 @@ describe('game configuration', () => {
 
     const c = sanitizeConfig({ blueSize: 99, redSize: -5, difficulty: 'nope' as never, scoreLimit: 9999, timeLimit: 1 });
     expect(c.blueSize).toBe(10);
+    expect(c.playerClass).toBe('assault');
+    expect(sanitizeConfig({ playerClass: 'recon' }).playerClass).toBe('recon');
+    expect(sanitizeConfig({ playerClass: 'medic' as never }).playerClass).toBe('assault');
     expect(c.redSize).toBe(1);
     expect(c.difficulty).toBe('normal');
     expect(c.scoreLimit).toBe(100);
     expect(c.timeLimit).toBe(60);
 
     const p = sanitizePreferences(null);
+    expect(p.config.playerClass).toBe('assault');
     expect(p.config.blueSize).toBeGreaterThanOrEqual(1);
     expect(p.settings.fov).toBeGreaterThanOrEqual(60);
     expect(p.settings.autoFire).toBe(false);
   });
 
-  it('starts on the SMG primary and makes ADS tighter than hip fire', () => {
-    expect(DEFAULT_PRIMARY_WEAPON).toBe('smg');
-    expect(DEFAULT_PRIMARY_WEAPON).not.toBe('pistol');
+  it('spawns the default Assault class on its SMG primary and makes ADS tighter than hip fire', () => {
+    expect(DEFAULT_TDM_CLASS).toBe('assault');
+    expect(getClassPrimary(DEFAULT_TDM_CLASS)).toBe('smg');
+    expect(getClassPrimary(DEFAULT_TDM_CLASS)).not.toBe('pistol');
     for (const id of ['pistol', 'smg'] as const) {
       const w = WEAPONS[id];
       expect(w.scopeFov).toBeLessThan(90);

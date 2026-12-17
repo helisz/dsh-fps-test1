@@ -9,12 +9,16 @@ import {
   WEAPONS,
 } from './config';
 import { angleDelta } from './physics';
+import { TDM_CLASSES, getClassPrimary } from './classes';
 import type {
   BotLane,
   Combatant,
   DifficultyDef,
   NavPoint,
+  SkillId,
   Team,
+  TdmClassId,
+  ThrowableId,
   WeaponDef,
   WeaponId,
 } from './types';
@@ -29,6 +33,9 @@ interface AdvanceGoal {
 }
 
 const LAST_SEEN_MEMORY = 2.7;
+/** Bots pick their one class action a few seconds after spawning (never immediately). */
+const BOT_ACTION_DELAY_MIN = 2.5;
+const BOT_ACTION_DELAY_MAX = 6.5;
 
 export class Bot implements Combatant {
   readonly game: Game;
@@ -36,10 +43,13 @@ export class Bot implements Combatant {
   readonly name: string;
   readonly team: Team;
   readonly isPlayer = false;
-  readonly weaponId: WeaponId;
-  readonly def: WeaponDef;
+  weaponId: WeaponId;
+  def: WeaponDef;
+  classId: TdmClassId;
+  throwableId: ThrowableId;
+  skillId: SkillId;
   readonly lane: BotLane;
-  readonly rig: BotRig;
+  rig: BotRig;
   private homeX: number;
   private homeZ: number;
 
@@ -50,6 +60,14 @@ export class Bot implements Combatant {
   health = 100;
   alive = true;
   respawnAt = 0;
+
+  // Class abilities.
+  throwableCount: number;
+  skillReadyAt = 0;
+  /** Flashbang blind window; no targeting or firing while now < blindUntil. */
+  blindUntil = 0;
+  private classActionKind: 'throwable' | 'skill' | null = null;
+  private classActionAt = 0;
 
   // Weapon state.
   mag: number;
@@ -96,6 +114,7 @@ export class Bot implements Combatant {
     lane: BotLane,
     spawn: { x: number; z: number },
     yaw: number,
+    classId: TdmClassId,
   ) {
     this.game = game;
     this.id = id;
@@ -103,6 +122,11 @@ export class Bot implements Combatant {
     this.team = team;
     this.weaponId = weaponId;
     this.def = WEAPONS[weaponId];
+    this.classId = classId;
+    const classDef = TDM_CLASSES[classId];
+    this.throwableId = classDef.throwableId;
+    this.throwableCount = classDef.throwableCount;
+    this.skillId = classDef.skillId;
     this.lane = lane;
     this.mag = this.def.magSize;
     this.x = spawn.x;
@@ -118,6 +142,7 @@ export class Bot implements Combatant {
     this.rig.root.rotation.y = this.yaw;
     game.world.scene.add(this.rig.root);
     this.nextThinkAt = game.time + 0.05 + Math.random() * 0.12;
+    this.scheduleClassAction(game.time);
   }
 
   /** Enemy (red) bots scale with the selected match difficulty; friendly (blue) bots stay balanced at Normal. */
@@ -143,17 +168,44 @@ export class Bot implements Combatant {
     });
   }
 
-  /** Called by the game on respawn. */
-  respawn(spawn: { x: number; z: number }, yaw: number): void {
+  /** Swap class and weapon model while keeping the same bot entity. */
+  private applyClass(classId: TdmClassId): void {
+    const classDef = TDM_CLASSES[classId];
+    const weaponId = getClassPrimary(classId);
+    if (this.classId === classId && this.weaponId === weaponId) return;
+    this.classId = classId;
+    this.throwableId = classDef.throwableId;
+    this.skillId = classDef.skillId;
+    this.weaponId = weaponId;
+    this.def = WEAPONS[weaponId];
+    this.rig.root.parent?.remove(this.rig.root);
+    this.rig.root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+    });
+    this.rig = createBotRig(this.team, weaponId);
+    this.rig.root.position.set(this.x, this.y, this.z);
+    this.rig.root.rotation.y = this.yaw;
+    this.game.world.scene.add(this.rig.root);
+  }
+
+  /** Called by the game on respawn; a new random class is chosen by Game. */
+  respawn(spawn: { x: number; z: number }, yaw: number, classId: TdmClassId = this.classId): void {
     this.x = spawn.x;
     this.z = spawn.z;
     this.homeX = spawn.x;
     this.homeZ = spawn.z;
     this.y = this.game.world.groundHeight(spawn.x, spawn.z);
     this.yaw = yaw;
+    this.applyClass(classId);
     this.health = 100;
     this.alive = true;
     this.respawnAt = 0;
+    this.throwableCount = TDM_CLASSES[this.classId].throwableCount;
+    this.skillReadyAt = this.game.time;
+    this.blindUntil = 0;
+    this.classActionKind = null;
+    this.classActionAt = 0;
     this.mag = this.def.magSize;
     this.reloading = false;
     this.reloadUntil = 0;
@@ -179,6 +231,7 @@ export class Bot implements Combatant {
     this.rig.root.visible = true;
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;
+    this.scheduleClassAction(this.game.time);
   }
 
   /** Called by the game once health reaches zero. */
@@ -187,6 +240,9 @@ export class Bot implements Combatant {
     this.respawnAt = this.game.time + RESPAWN_TIME;
     this.targetVisible = false;
     this.burstRemaining = 0;
+    this.blindUntil = 0;
+    this.classActionKind = null;
+    this.classActionAt = 0;
     let sign = Math.random() > 0.5 ? 1 : -1;
     if (fromDirection) {
       // Fall away from the shot using the local forward vector.
@@ -582,6 +638,7 @@ export class Bot implements Combatant {
   }
 
   private updateFiring(now: number): void {
+    if (now < this.blindUntil) return;
     const target = this.targetActor;
     if (!this.targetVisible || !target || !target.alive) return;
     if (this.reloading || this.mag <= 0) return;
@@ -630,12 +687,38 @@ export class Bot implements Combatant {
     }
   }
 
+  /** Pick the one random class action this life will attempt, after a short delay. */
+  private scheduleClassAction(baseTime: number): void {
+    this.classActionKind = this.throwableCount > 0 && Math.random() < 0.5 ? 'throwable' : 'skill';
+    this.classActionAt = baseTime + BOT_ACTION_DELAY_MIN + Math.random() * (BOT_ACTION_DELAY_MAX - BOT_ACTION_DELAY_MIN);
+  }
+
   update(dt: number): void {
     const now = this.game.time;
     if (!this.alive) {
       this.rig.updateDeath(dt);
       this.speedRatio = 0;
       return;
+    }
+
+    if (this.classActionKind && now >= this.classActionAt) {
+      if (now < this.blindUntil) {
+        this.classActionAt = Math.max(this.classActionAt, this.blindUntil + 0.5);
+      } else {
+        const kind = this.classActionKind;
+        this.classActionKind = null;
+        this.classActionAt = 0;
+        const ok = kind === 'throwable' ? this.game.botThrowThrowable(this) : this.game.botUseSkill(this);
+        if (!ok && this.alive) this.scheduleClassAction(now + 1.2);
+      }
+    }
+
+    const blinded = now < this.blindUntil;
+    if (blinded) {
+      this.targetActor = null;
+      this.targetId = null;
+      this.targetVisible = false;
+      this.burstRemaining = 0;
     }
 
     if (this.reloading && now >= this.reloadUntil) {
@@ -645,7 +728,7 @@ export class Bot implements Combatant {
 
     const diff = this.difficultyDef;
     if (now >= this.nextThinkAt) {
-      this.think(now);
+      if (!blinded) this.think(now);
       this.nextThinkAt = now + diff.thinkMin + Math.random() * (diff.thinkMax - diff.thinkMin);
     }
 
