@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FROSTBITE · Throwables 360° Preview</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #ffffff;
+        color: #182230;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      }
+      #stage {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .caption {
+        position: fixed;
+        top: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 8px 14px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.9);
+        border: 1px solid rgba(20, 32, 48, 0.14);
+        font-size: 13px;
+        font-weight: 700;
+        box-shadow: 0 6px 18px rgba(15, 25, 40, 0.08);
+      }
+      .labels {
+        position: fixed;
+        bottom: 22px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 140px;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: #2b394a;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <div class="caption">Drag to orbit 360° · Scroll to zoom · Frag Grenade &amp; Flashbang</div>
+    <div class="labels">
+      <span>FRAG GRENADE</span>
+      <span>FLASHBANG</span>
+    </div>
+    <script type="module" src="./src/preview/throwablesPreview.ts"></script>
+  </body>
+</html>

@@ -938,6 +938,7 @@ export class Bot implements Combatant {
       aimPitch,
       reloading: this.reloading,
       reloadProgress,
+      blinded: now < this.blindUntil,
     });
     this.stepDistance += moved;
   }

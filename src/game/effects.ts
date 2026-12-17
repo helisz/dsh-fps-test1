@@ -47,12 +47,43 @@ interface ParticleArrays {
   active: Uint8Array;
 }
 
+interface BlastSmokePuff {
+  mesh: THREE.Mesh;
+  vx: number;
+  vy: number;
+  vz: number;
+  baseScale: number;
+  maxScale: number;
+  life: number;
+  maxLife: number;
+}
+
+interface BlastEffect {
+  group: THREE.Group;
+  fireball: THREE.Mesh;
+  fireballMat: THREE.MeshBasicMaterial;
+  core: THREE.Mesh;
+  coreMat: THREE.MeshBasicMaterial;
+  ring: THREE.Mesh;
+  ringMat: THREE.MeshBasicMaterial;
+  light: THREE.PointLight;
+  peakLight: number;
+  smoke: BlastSmokePuff[];
+  smokeMats: THREE.MeshBasicMaterial[];
+  killRadius: number;
+  maxRadius: number;
+  elapsed: number;
+  fireDuration: number;
+  ringDuration: number;
+  totalDuration: number;
+}
+
 const PARTICLE_CAPACITY = 560;
 const DECAL_CAPACITY = 64;
-const TRACER_CAPACITY = 24;
+const TRACER_CAPACITY = 36;
 const FLASH_CAPACITY = 16;
 
-const BLOOD_COLORS = ['#d21c2b', '#b5121f', '#960d18', '#e12d39', '#7e0a14'];
+const BLOOD_COLORS = ['#e01525', '#c8101e', '#a30b16', '#ff2a38', '#7e0a14'];
 const SNOW_COLORS = ['#f8fdff', '#e2f2ff', '#c9e8ff'];
 const WOOD_COLORS = ['#c1854e', '#a46638', '#79502f'];
 const ICE_COLORS = ['#a8edff', '#7fd8ff', '#e5fbff'];
@@ -69,6 +100,11 @@ export class Effects {
   private decalMat!: THREE.MeshBasicMaterial;
   private tracers: TracerSlot[] = [];
   private flashes: FlashSlot[] = [];
+  private blasts: BlastEffect[] = [];
+  private blastSphereGeo: THREE.BufferGeometry;
+  private blastRingGeo: THREE.BufferGeometry;
+  private smokeGeo: THREE.BufferGeometry;
+  private outlineMat: THREE.MeshBasicMaterial;
   private flareTex: THREE.Texture;
   private bloodTex: THREE.Texture;
   private tracerGeo: THREE.BufferGeometry;
@@ -80,6 +116,15 @@ export class Effects {
     this.flareTex.userData.keep = true;
     this.bloodTex = makeBloodSplatTexture();
     this.bloodTex.userData.keep = true;
+
+    this.blastSphereGeo = new THREE.IcosahedronGeometry(1, 1);
+    this.blastSphereGeo.userData.shared = true;
+    this.blastRingGeo = new THREE.RingGeometry(0.84, 1.0, 32);
+    this.blastRingGeo.rotateX(-Math.PI / 2);
+    this.blastRingGeo.userData.shared = true;
+    this.smokeGeo = new THREE.IcosahedronGeometry(1, 0);
+    this.smokeGeo.userData.shared = true;
+    this.outlineMat = new THREE.MeshBasicMaterial({ color: '#111111', side: THREE.BackSide });
 
     this.tracerGeo = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true);
     this.tracerGeo.rotateX(Math.PI / 2); // align the cylinder's long axis to +Z
@@ -252,30 +297,48 @@ export class Effects {
       this.spawnDust(point, 5, '#eaf5ff');
       return;
     }
-    const chunks = lethal ? (headshot ? 5 : 3) : 0;
-    const drops = lethal ? (headshot ? 30 : 20) : headshot ? 12 : 8;
+
+    // Directional high-contrast blood jet streaks (reads clearly at mid & long range)
+    const jetCount = lethal ? (headshot ? 7 : 5) : headshot ? 5 : 3;
+    for (let i = 0; i < jetCount; i++) {
+      // Mix exit-wound spray (along bullet dir) and entry-wound splashback
+      const sprayBase = i === 0 ? direction.clone().negate() : direction;
+      const jetDir = this.randomDir(sprayBase, 0.85, 0.3);
+      const jetLen = (lethal ? 0.72 : headshot ? 0.56 : 0.42) + Math.random() * 0.45;
+      const end = point.clone().addScaledVector(jetDir, jetLen);
+      this.spawnTracer(
+        point,
+        end,
+        i % 2 === 0 ? '#e01525' : '#9c0a16',
+        lethal ? 0.022 : 0.016,
+        lethal ? 0.16 : 0.12,
+      );
+    }
+
+    const chunks = lethal ? (headshot ? 8 : 5) : headshot ? 3 : 1;
+    const drops = lethal ? (headshot ? 42 : 30) : headshot ? 24 : 16;
     for (let i = 0; i < drops; i++) {
-      const dir = this.randomDir(direction, lethal ? 1.5 : 1.1, lethal ? 0.6 : 0.35);
-      const speed = (lethal ? 2.4 : 1.4) + Math.random() * (lethal ? 5.2 : 2.4);
+      const dir = this.randomDir(direction, lethal ? 1.55 : 1.25, lethal ? 0.65 : 0.42);
+      const speed = (lethal ? 2.8 : 1.9) + Math.random() * (lethal ? 5.8 : 3.4);
       const c = new THREE.Color(BLOOD_COLORS[Math.floor(Math.random() * BLOOD_COLORS.length)]);
       this.spawnParticle(
-        point.x + (Math.random() - 0.5) * 0.12,
-        point.y + (Math.random() - 0.5) * 0.16,
-        point.z + (Math.random() - 0.5) * 0.12,
-        dir.x * speed + direction.x * 1.8,
-        dir.y * speed + 1.2,
-        dir.z * speed + direction.z * 1.8,
-        0.35 + Math.random() * 0.55,
-        0.02 + Math.random() * 0.04,
+        point.x + (Math.random() - 0.5) * 0.14,
+        point.y + (Math.random() - 0.5) * 0.18,
+        point.z + (Math.random() - 0.5) * 0.14,
+        dir.x * speed + direction.x * 2.4,
+        dir.y * speed + 1.45,
+        dir.z * speed + direction.z * 2.4,
+        0.38 + Math.random() * 0.55,
+        0.042 + Math.random() * 0.052,
         c,
-        10.5,
-        0.8,
+        11.0,
+        0.75,
       );
     }
     for (let i = 0; i < chunks; i++) {
-      const dir = this.randomDir(direction, 1.2, 0.9);
-      const speed = 3 + Math.random() * 3.2;
-      const c = new THREE.Color(i % 2 === 0 ? '#6e0a12' : '#a10d18');
+      const dir = this.randomDir(direction, 1.25, 0.85);
+      const speed = 3.2 + Math.random() * 3.6;
+      const c = new THREE.Color(i % 2 === 0 ? '#6e0a12' : '#c81020');
       this.spawnParticle(
         point.x,
         point.y + 0.05,
@@ -283,32 +346,256 @@ export class Effects {
         dir.x * speed,
         dir.y * speed + 2.2,
         dir.z * speed,
-        0.6 + Math.random() * 0.35,
-        0.055 + Math.random() * 0.045,
+        0.55 + Math.random() * 0.35,
+        0.072 + Math.random() * 0.048,
         c,
-        12,
+        12.5,
         0.45,
       );
     }
-    // A fine mist right at the impact.
-    if (lethal || headshot) {
-      const mist = new THREE.Color('#c91826');
-      for (let i = 0; i < 5; i++) {
-        this.spawnParticle(
-          point.x,
-          point.y,
-          point.z,
-          (Math.random() - 0.5) * 1.8,
-          Math.random() * 1.2,
-          (Math.random() - 0.5) * 1.8,
-          0.28 + Math.random() * 0.25,
-          0.045 + Math.random() * 0.05,
-          mist,
-          2,
-          1.8,
-        );
-      }
+    // Vivid crimson mist puff right at impact so every hit registers immediately
+    const mistCount = lethal ? 10 : headshot ? 8 : 4;
+    const mist = new THREE.Color('#df1828');
+    for (let i = 0; i < mistCount; i++) {
+      this.spawnParticle(
+        point.x + (Math.random() - 0.5) * 0.1,
+        point.y + (Math.random() - 0.5) * 0.1,
+        point.z + (Math.random() - 0.5) * 0.1,
+        (Math.random() - 0.5) * 2.2,
+        0.4 + Math.random() * 1.4,
+        (Math.random() - 0.5) * 2.2,
+        0.24 + Math.random() * 0.24,
+        0.065 + Math.random() * 0.055,
+        mist,
+        2.2,
+        2.0,
+      );
     }
+  }
+
+  /**
+   * Cel-shaded Frag Grenade explosion whose visual radii match gameplay blast radii:
+   * - Core fireball expands to `killRadius` (5m)
+   * - Ground shockwave ring expands to `maxRadius` (10m)
+   * - Billowing cartoon smoke clouds + hot shrapnel sparks + transient PointLight
+   */
+  spawnGrenadeExplosion(center: THREE.Vector3, killRadius = 5, maxRadius = 10): void {
+    const group = new THREE.Group();
+    group.position.copy(center);
+    this.scene.add(group);
+
+    const fireballMat = new THREE.MeshBasicMaterial({
+      color: '#ff5511',
+      transparent: true,
+      opacity: 0.92,
+      toneMapped: false,
+      depthWrite: false,
+    });
+    const fireball = new THREE.Mesh(this.blastSphereGeo, fireballMat);
+    const fbOutline = new THREE.Mesh(this.blastSphereGeo, this.outlineMat);
+    fbOutline.scale.setScalar(1.06);
+    fbOutline.userData.isOutline = true;
+    fireball.add(fbOutline);
+    fireball.scale.setScalar(0.3);
+    group.add(fireball);
+
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: '#fff6b8',
+      transparent: true,
+      opacity: 0.98,
+      toneMapped: false,
+      depthWrite: false,
+    });
+    const core = new THREE.Mesh(this.blastSphereGeo, coreMat);
+    core.scale.setScalar(0.2);
+    group.add(core);
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: '#ff9a3c',
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(this.blastRingGeo, ringMat);
+    ring.position.y = 0.08;
+    ring.scale.setScalar(0.4);
+    group.add(ring);
+
+    const light = new THREE.PointLight('#ff7a22', 28, maxRadius * 1.8, 1.8);
+    light.position.y = 0.8;
+    group.add(light);
+
+    const smokeColors = ['#262b33', '#3b424d', '#544e48', '#2f353f'];
+    const smokeMats = smokeColors.map(
+      (hex) =>
+        new THREE.MeshBasicMaterial({
+          color: hex,
+          transparent: true,
+          opacity: 0.88,
+          depthWrite: false,
+        }),
+    );
+    const smoke: BlastSmokePuff[] = [];
+    const puffCount = 16;
+    for (let i = 0; i < puffCount; i++) {
+      const mat = smokeMats[i % smokeMats.length];
+      const puff = new THREE.Mesh(this.smokeGeo, mat);
+      const puffOutline = new THREE.Mesh(this.smokeGeo, this.outlineMat);
+      puffOutline.scale.setScalar(1.07);
+      puffOutline.userData.isOutline = true;
+      puff.add(puffOutline);
+
+      const angle = (i / puffCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const ringTier = i < 10 ? 1 : 0.45;
+      const horizSpeed = (2.6 + Math.random() * 2.8) * ringTier;
+      const upSpeed = (i < 10 ? 1.4 : 3.2) + Math.random() * 1.8;
+      puff.position.set(Math.cos(angle) * 0.4, 0.35 + Math.random() * 0.4, Math.sin(angle) * 0.4);
+      puff.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      const baseScale = 0.55 + Math.random() * 0.45;
+      puff.scale.setScalar(baseScale);
+      group.add(puff);
+      const maxLife = 1.25 + Math.random() * 0.65;
+      smoke.push({
+        mesh: puff,
+        vx: Math.cos(angle) * horizSpeed,
+        vy: upSpeed,
+        vz: Math.sin(angle) * horizSpeed,
+        baseScale,
+        maxScale: baseScale * (2.3 + Math.random() * 0.9),
+        life: maxLife,
+        maxLife,
+      });
+    }
+
+    // Fiery shrapnel & dark debris burst
+    const sparkPalette = ['#fff2a6', '#ff8c24', '#ff4411', '#22262c'];
+    for (let i = 0; i < 34; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const elev = 0.15 + Math.random() * 0.95;
+      const spd = 6.5 + Math.random() * 11.5;
+      const c = new THREE.Color(sparkPalette[i % sparkPalette.length]);
+      this.spawnParticle(
+        center.x + (Math.random() - 0.5) * 0.5,
+        center.y + 0.25 + Math.random() * 0.35,
+        center.z + (Math.random() - 0.5) * 0.5,
+        Math.cos(a) * Math.cos(elev) * spd,
+        Math.sin(elev) * spd + 2.5,
+        Math.sin(a) * Math.cos(elev) * spd,
+        0.45 + Math.random() * 0.5,
+        0.07 + Math.random() * 0.08,
+        c,
+        13.5,
+        0.9,
+      );
+    }
+
+    this.blasts.push({
+      group,
+      fireball,
+      fireballMat,
+      core,
+      coreMat,
+      ring,
+      ringMat,
+      light,
+      peakLight: 28,
+      smoke,
+      smokeMats,
+      killRadius,
+      maxRadius,
+      elapsed: 0,
+      fireDuration: 0.48,
+      ringDuration: 0.42,
+      totalDuration: 1.95,
+    });
+  }
+
+  /** Crisp cyan-white 3D flashbang detonation burst matching the flashbang's #33F0FF energy ring. */
+  spawnFlashbangBurst(center: THREE.Vector3): void {
+    const group = new THREE.Group();
+    group.position.copy(center);
+    this.scene.add(group);
+
+    const fireballMat = new THREE.MeshBasicMaterial({
+      color: '#33f0ff',
+      transparent: true,
+      opacity: 0.92,
+      toneMapped: false,
+      depthWrite: false,
+    });
+    const fireball = new THREE.Mesh(this.blastSphereGeo, fireballMat);
+    fireball.scale.setScalar(0.25);
+    group.add(fireball);
+
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 1,
+      toneMapped: false,
+      depthWrite: false,
+    });
+    const core = new THREE.Mesh(this.blastSphereGeo, coreMat);
+    core.scale.setScalar(0.2);
+    group.add(core);
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: '#7ef7ff',
+      transparent: true,
+      opacity: 0.95,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(this.blastRingGeo, ringMat);
+    ring.position.y = 0.08;
+    ring.scale.setScalar(0.35);
+    group.add(ring);
+
+    const light = new THREE.PointLight('#bdf9ff', 24, 15, 1.8);
+    light.position.y = 0.5;
+    group.add(light);
+
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const elev = (Math.random() - 0.15) * 1.1;
+      const spd = 4.5 + Math.random() * 6.5;
+      const c = new THREE.Color(i % 2 === 0 ? '#ffffff' : '#33f0ff');
+      this.spawnParticle(
+        center.x,
+        center.y + 0.15,
+        center.z,
+        Math.cos(a) * Math.cos(elev) * spd,
+        Math.sin(elev) * spd + 1.4,
+        Math.sin(a) * Math.cos(elev) * spd,
+        0.22 + Math.random() * 0.22,
+        0.055 + Math.random() * 0.045,
+        c,
+        4.0,
+        2.2,
+      );
+    }
+
+    this.blasts.push({
+      group,
+      fireball,
+      fireballMat,
+      core,
+      coreMat,
+      ring,
+      ringMat,
+      light,
+      peakLight: 24,
+      smoke: [],
+      smokeMats: [],
+      killRadius: 2.4,
+      maxRadius: 6.5,
+      elapsed: 0,
+      fireDuration: 0.26,
+      ringDuration: 0.3,
+      totalDuration: 0.34,
+    });
   }
 
   spawnDust(point: THREE.Vector3, count: number, color = '#eef8ff', normal?: THREE.Vector3): void {
@@ -524,6 +811,16 @@ export class Effects {
       f.active = false;
       f.sprite.visible = false;
     }
+    for (const b of this.blasts) this.disposeBlast(b);
+    this.blasts = [];
+  }
+
+  private disposeBlast(b: BlastEffect): void {
+    this.scene.remove(b.group);
+    b.fireballMat.dispose();
+    b.coreMat.dispose();
+    b.ringMat.dispose();
+    for (const m of b.smokeMats) m.dispose();
   }
 
   update(dt: number): void {
@@ -606,6 +903,69 @@ export class Effects {
       if (f.life <= 0) {
         f.active = false;
         f.sprite.visible = false;
+      }
+    }
+
+    for (let i = this.blasts.length - 1; i >= 0; i--) {
+      const b = this.blasts[i];
+      b.elapsed += dt;
+      if (b.elapsed >= b.totalDuration) {
+        this.disposeBlast(b);
+        this.blasts.splice(i, 1);
+        continue;
+      }
+
+      // Fireball expands rapidly to killRadius (5m for frag) then fades
+      const fireP = Math.min(1, b.elapsed / b.fireDuration);
+      if (fireP < 1) {
+        const expand = 1 - Math.pow(1 - Math.min(1, fireP / 0.42), 3);
+        const r = 0.35 + (b.killRadius - 0.35) * expand;
+        b.fireball.scale.setScalar(r);
+        b.core.scale.setScalar(r * 0.62 * (1 - fireP * 0.35));
+        b.fireballMat.opacity = 0.92 * (1 - fireP * fireP);
+        b.coreMat.opacity = Math.max(0, 1 - fireP * 1.4);
+        b.light.intensity = b.peakLight * (1 - fireP);
+      } else {
+        b.fireball.visible = false;
+        b.core.visible = false;
+        b.light.intensity = 0;
+      }
+
+      // Ground shockwave ring expands out to maxRadius (10m for frag)
+      const ringP = Math.min(1, b.elapsed / b.ringDuration);
+      if (ringP < 1) {
+        const ease = 1 - Math.pow(1 - ringP, 2.2);
+        const ringR = 0.4 + (b.maxRadius - 0.4) * ease;
+        b.ring.scale.setScalar(ringR);
+        b.ringMat.opacity = 0.9 * (1 - ringP);
+      } else {
+        b.ring.visible = false;
+      }
+
+      // Billowing cartoon smoke clouds
+      if (b.smoke.length > 0) {
+        const smokeDrag = Math.exp(-1.9 * dt);
+        for (const s of b.smoke) {
+          s.life -= dt;
+          if (s.life <= 0) {
+            s.mesh.visible = false;
+            continue;
+          }
+          s.vx *= smokeDrag;
+          s.vz *= smokeDrag;
+          s.vy = s.vy * Math.exp(-1.2 * dt) + 0.35 * dt;
+          s.mesh.position.x += s.vx * dt;
+          s.mesh.position.y += s.vy * dt;
+          s.mesh.position.z += s.vz * dt;
+          s.mesh.rotation.y += dt * 0.9;
+          const lifeP = 1 - s.life / s.maxLife;
+          const grow = Math.min(1, lifeP / 0.32);
+          const shrink = lifeP > 0.68 ? 1 - (lifeP - 0.68) / 0.32 : 1;
+          const sc = (s.baseScale + (s.maxScale - s.baseScale) * grow) * Math.max(0.01, shrink);
+          s.mesh.scale.setScalar(sc);
+        }
+        const smokeFade = Math.max(0, 1 - Math.max(0, (b.elapsed - 0.95) / 1.0));
+        for (const m of b.smokeMats) m.opacity = 0.86 * smokeFade;
       }
     }
   }

@@ -35,6 +35,8 @@ import {
   AMMO_CACHE_PLAYER_GRENADES,
   DEFAULT_TDM_CLASS,
   FLASH_FACING_DOT,
+  GRENADE_KILL_RADIUS,
+  GRENADE_MAX_RADIUS,
   MARK_FADE_DURATION,
   MARK_FULL_DURATION,
   TDM_CLASSES,
@@ -58,6 +60,7 @@ import {
 } from './physics';
 import { applyTierToObject, setRenderFlags } from './meshBatch';
 import { PostFX } from './postfx';
+import { createFlashbang, createFragGrenade, type ThrowableModel } from './throwableModels.js';
 import { buildWeaponSlots, GameStore } from './store';
 import {
   PLAYER_ID,
@@ -124,13 +127,18 @@ interface ProjectileState {
   kind: ThrowableId;
   owner: Combatant;
   ownerTeam: Team;
-  mesh: THREE.Mesh;
+  model: ThrowableModel;
   x: number;
   y: number;
   z: number;
   vx: number;
   vy: number;
   vz: number;
+  avX: number;
+  avY: number;
+  avZ: number;
+  settled: boolean;
+  lastBounceAt: number;
   explodeAt: number;
 }
 
@@ -1642,21 +1650,22 @@ export class Game implements ZombieHost {
     this.publishNow();
   }
 
-  /** Desktop G / mobile throw button: launch the current class throwable. */
+  private pendingPlayerThrow: { kind: ThrowableId; releaseAt: number } | null = null;
+
+  /** Desktop G / mobile throw button: play pull-pin throw animation and release at 0.19s. */
   public throwThrowable(): boolean {
     if (this.zombie || this.phase !== 'playing' || !this.player.alive || !this.matchRunning) return false;
-    if (this.time < this.nextPlayerThrowAt || this.throwableCount <= 0) return false;
+    if (this.pendingPlayerThrow || this.time < this.nextPlayerThrowAt || this.throwableCount <= 0) return false;
     const classDef = TDM_CLASSES[this.classId];
-    const dir = new THREE.Vector3();
-    this.camera.getWorldDirection(dir);
-    const origin = this.camera.position.clone().addScaledVector(dir, 0.55);
-    origin.y -= 0.12;
-    const velocity = dir.clone().multiplyScalar(THROW_SPEED);
-    velocity.y += THROW_LIFT;
-    this.spawnProjectile(this.player, classDef.throwableId, origin, velocity);
     this.throwableCount -= 1;
     this.nextPlayerThrowAt = this.time + THROW_COOLDOWN;
-    this.audio.zombieThrow();
+    this.scoped = false;
+    this.adsProgress = 0;
+    this.viewModel.triggerThrow(classDef.throwableId, 0.42);
+    this.pendingPlayerThrow = {
+      kind: classDef.throwableId,
+      releaseAt: this.time + 0.19,
+    };
     this.publishNow();
     return true;
   }
@@ -1881,56 +1890,76 @@ export class Game implements ZombieHost {
     origin: THREE.Vector3,
     velocity: THREE.Vector3,
   ): void {
-    const isGrenade = kind === 'grenade';
-    const material = new THREE.MeshStandardMaterial({
-      color: isGrenade ? 0x42553a : 0xe8eef8,
-      roughness: 0.42,
-      metalness: 0.38,
-      emissive: isGrenade ? 0x15200f : 0xffe3a1,
-      emissiveIntensity: 0.35,
-    });
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(PROJECTILE_RADIUS, 12, 8), material);
-    mesh.castShadow = true;
-    mesh.position.set(origin.x, origin.y, origin.z);
-    this.world.scene.add(mesh);
+    const model = kind === 'grenade' ? createFragGrenade() : createFlashbang();
+    // Pin was pulled and spoon lever popped off at release
+    model.pin.visible = false;
+    model.lever.visible = false;
+    model.group.scale.setScalar(1.28);
+    model.group.position.set(origin.x, origin.y, origin.z);
+    model.group.rotation.set(Math.random() * 0.5, Math.random() * Math.PI * 2, Math.random() * 0.5);
+    applyTierToObject(model.group);
+    this.world.scene.add(model.group);
+
+    // Give crisp forward pitch tumble + lateral spin based on throw direction
+    const horizSpeed = Math.hypot(velocity.x, velocity.z);
+    const spinBase = clamp(horizSpeed * 0.85, 6.5, 13.5);
     this.projectiles.push({
       id: ++this.projectileSeq,
       kind,
       owner,
       ownerTeam: owner.team,
-      mesh,
+      model,
       x: origin.x,
       y: origin.y,
       z: origin.z,
       vx: velocity.x,
       vy: velocity.y,
       vz: velocity.z,
+      avX: (velocity.z >= 0 ? 1 : -1) * spinBase * (0.85 + Math.random() * 0.3),
+      avY: (Math.random() - 0.5) * 7.5,
+      avZ: -(velocity.x >= 0 ? 1 : -1) * spinBase * 0.65,
+      settled: false,
+      lastBounceAt: -1,
       explodeAt: this.time + THROWABLE_FUSE,
     });
   }
 
   private removeProjectileMesh(p: ProjectileState): void {
-    this.world.scene.remove(p.mesh);
-    p.mesh.geometry.dispose();
-    const mat = p.mesh.material;
-    if (Array.isArray(mat)) {
-      for (const m of mat) m.dispose();
-    } else {
-      mat.dispose();
-    }
+    this.world.scene.remove(p.model.group);
+    p.model.dispose();
   }
 
   private clearTdmTransients(): void {
     this.clearMarks();
     for (const p of this.projectiles) this.removeProjectileMesh(p);
     this.projectiles = [];
+    this.pendingPlayerThrow = null;
     this.flashWhiteUntil = 0;
     this.flashFadeEnd = 0;
     this.flashFadeDuration = 0;
   }
 
   private updateProjectiles(dt: number): void {
+    if (this.pendingPlayerThrow && this.time >= this.pendingPlayerThrow.releaseAt) {
+      const { kind } = this.pendingPlayerThrow;
+      this.pendingPlayerThrow = null;
+      if (this.player.alive && this.phase === 'playing') {
+        const dir = new THREE.Vector3();
+        this.camera.getWorldDirection(dir);
+        const origin = this.camera.position.clone().addScaledVector(dir, 0.52);
+        origin.y -= 0.1;
+        const velocity = dir.clone().multiplyScalar(THROW_SPEED);
+        velocity.y += THROW_LIFT;
+        this.spawnProjectile(this.player, kind, origin, velocity);
+        this.audio.zombieThrow();
+      }
+    }
+
     if (this.projectiles.length === 0) return;
+    const prev = new THREE.Vector3();
+    const step = new THREE.Vector3();
+    const dir = new THREE.Vector3();
+
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       if (this.time >= p.explodeAt) {
@@ -1939,41 +1968,94 @@ export class Game implements ZombieHost {
         if (this.phase !== 'playing') return;
         continue;
       }
-      p.vy -= THROW_GRAVITY * dt;
-      const prev = new THREE.Vector3(p.x, p.y, p.z);
-      const step = new THREE.Vector3(p.vx, p.vy, p.vz).multiplyScalar(dt);
-      const dist = step.length();
-      if (dist > 1e-5) {
-        const dir = step.clone().multiplyScalar(1 / dist);
-        const hit = this.world.raycast(prev, dir, dist + PROJECTILE_RADIUS);
-        if (hit) {
-          const n = hit.normal;
-          const vn = p.vx * n.x + p.vy * n.y + p.vz * n.z;
-          if (vn < 0) {
-            p.vx -= 2 * vn * n.x;
-            p.vy -= 2 * vn * n.y;
-            p.vz -= 2 * vn * n.z;
+
+      if (!p.settled) {
+        p.vy -= THROW_GRAVITY * dt;
+        prev.set(p.x, p.y, p.z);
+        step.set(p.vx * dt, p.vy * dt, p.vz * dt);
+        const dist = step.length();
+        if (dist > 1e-5) {
+          dir.copy(step).multiplyScalar(1 / dist);
+          const hit = this.world.raycast(prev, dir, dist + PROJECTILE_RADIUS);
+          if (hit) {
+            const n = hit.normal;
+            const vn = p.vx * n.x + p.vy * n.y + p.vz * n.z;
+            if (vn < 0) {
+              // Decompose velocity into normal bounce (restitution 0.45) + tangential friction (0.72)
+              const vnx = vn * n.x;
+              const vny = vn * n.y;
+              const vnz = vn * n.z;
+              const vtx = p.vx - vnx;
+              const vty = p.vy - vny;
+              const vtz = p.vz - vnz;
+              const restitution = Math.abs(n.y) > 0.6 ? 0.42 : 0.46;
+              const friction = Math.abs(n.y) > 0.6 ? 0.74 : 0.72;
+              p.vx = vtx * friction - vnx * restitution;
+              p.vy = vty * friction - vny * restitution;
+              p.vz = vtz * friction - vnz * restitution;
+
+              // Update tumble spin from bounce impulse
+              p.avX = p.avX * 0.65 + (p.vz / PROJECTILE_RADIUS) * 0.35;
+              p.avY = p.avY * 0.6 + (Math.random() - 0.5) * 4.0;
+              p.avZ = p.avZ * 0.65 - (p.vx / PROJECTILE_RADIUS) * 0.35;
+
+              if (-vn > 1.2 && this.time - p.lastBounceAt > 0.08) {
+                p.lastBounceAt = this.time;
+                this.audio.grenadeBounce({ x: p.x, y: p.y, z: p.z });
+              }
+            }
+            p.x = hit.point.x + n.x * (PROJECTILE_RADIUS + 0.004);
+            p.y = hit.point.y + n.y * (PROJECTILE_RADIUS + 0.004);
+            p.z = hit.point.z + n.z * (PROJECTILE_RADIUS + 0.004);
+          } else {
+            p.x += step.x;
+            p.y += step.y;
+            p.z += step.z;
           }
-          p.vx *= 0.42;
-          p.vy *= 0.42;
-          p.vz *= 0.42;
-          p.x = hit.point.x + n.x * PROJECTILE_RADIUS;
-          p.y = hit.point.y + n.y * PROJECTILE_RADIUS;
-          p.z = hit.point.z + n.z * PROJECTILE_RADIUS;
-        } else {
-          p.x += p.vx * dt;
-          p.y += p.vy * dt;
-          p.z += p.vz * dt;
         }
+
+        const floor = this.world.groundHeight(p.x, p.z) + PROJECTILE_RADIUS;
+        if (p.y <= floor) {
+          p.y = floor;
+          if (p.vy < -0.75) {
+            const impactSpeed = -p.vy;
+            p.vy = impactSpeed * 0.42;
+            p.vx *= 0.74;
+            p.vz *= 0.74;
+            p.avX = (p.vz / PROJECTILE_RADIUS) * 0.55;
+            p.avZ = -(p.vx / PROJECTILE_RADIUS) * 0.55;
+            p.avY *= 0.6;
+            if (impactSpeed > 1.2 && this.time - p.lastBounceAt > 0.08) {
+              p.lastBounceAt = this.time;
+              this.audio.grenadeBounce({ x: p.x, y: p.y, z: p.z });
+            }
+          } else {
+            // Smooth rolling deceleration on the ground without micro-bouncing
+            p.vy = 0;
+            const drag = Math.exp(-5.5 * dt);
+            p.vx *= drag;
+            p.vz *= drag;
+            p.avX = p.vz / PROJECTILE_RADIUS;
+            p.avZ = -p.vx / PROJECTILE_RADIUS;
+            p.avY *= drag;
+            if (Math.hypot(p.vx, p.vz) < 0.1) {
+              p.vx = 0;
+              p.vz = 0;
+              p.avX = 0;
+              p.avY = 0;
+              p.avZ = 0;
+              p.settled = true;
+            }
+          }
+        }
+
+        // Apply 3-axis flight/rolling rotation
+        p.model.group.rotation.x += p.avX * dt;
+        p.model.group.rotation.y += p.avY * dt;
+        p.model.group.rotation.z += p.avZ * dt;
       }
-      const floor = this.world.groundHeight(p.x, p.z) + PROJECTILE_RADIUS;
-      if (p.y < floor) {
-        p.y = floor;
-        if (p.vy < 0) p.vy = -p.vy * 0.35;
-        p.vx *= 0.7;
-        p.vz *= 0.7;
-      }
-      p.mesh.position.set(p.x, p.y, p.z);
+
+      p.model.group.position.set(p.x, p.y, p.z);
     }
   }
 
@@ -1982,8 +2064,7 @@ export class Game implements ZombieHost {
     const center = new THREE.Vector3(p.x, p.y, p.z);
     const owner = p.owner;
     if (p.kind === 'grenade') {
-      this.effects.spawnMuzzleFlash(center, 1.9);
-      this.effects.spawnDust(center, 16, '#ffd08a');
+      this.effects.spawnGrenadeExplosion(center, GRENADE_KILL_RADIUS, GRENADE_MAX_RADIUS);
       this.audio.bossSlam();
       for (const target of this.getCombatants()) {
         if (this.phase !== 'playing') break;
@@ -2006,7 +2087,9 @@ export class Game implements ZombieHost {
       return;
     }
 
-    // Flashbang: facing + LOS + distance, with the player's own duration halved.
+    // Flashbang: 3D cyan-white flash burst + facing/LOS/distance blind check.
+    this.effects.spawnFlashbangBurst(center);
+    this.audio.bossSlam();
     for (const target of this.getCombatants()) {
       if (this.phase !== 'playing') break;
       if (!target.alive) continue;

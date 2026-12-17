@@ -26,6 +26,8 @@ export interface BotAnimInput {
   reloading?: boolean;
   /** 0..1 reload progress. */
   reloadProgress?: number;
+  /** True while flashbang-blinded (shows orbiting dizzy stars above head). */
+  blinded?: boolean;
 }
 
 export interface BotRig {
@@ -848,6 +850,56 @@ interface BotBoneTemplates {
   tailRot: THREE.Euler | null;
 }
 
+let sharedStarGeo: THREE.BufferGeometry | null = null;
+let sharedStarMat: THREE.MeshBasicMaterial | null = null;
+let sharedStarOutlineMat: THREE.MeshBasicMaterial | null = null;
+
+function createStunStars(): { group: THREE.Group; stars: THREE.Mesh[] } {
+  if (!sharedStarGeo) {
+    const shape = new THREE.Shape();
+    const outerR = 0.068;
+    const innerR = 0.03;
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? outerR : innerR;
+      const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      if (i === 0) shape.moveTo(x, y);
+      else shape.lineTo(x, y);
+    }
+    shape.closePath();
+    sharedStarGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.018, bevelEnabled: false });
+    sharedStarGeo.translate(0, 0, -0.009);
+    sharedStarGeo.userData.shared = true;
+  }
+  if (!sharedStarMat) {
+    sharedStarMat = new THREE.MeshBasicMaterial({ color: '#ffe033', toneMapped: false });
+  }
+  if (!sharedStarOutlineMat) {
+    sharedStarOutlineMat = new THREE.MeshBasicMaterial({ color: '#111111', side: THREE.BackSide });
+  }
+
+  const group = new THREE.Group();
+  group.name = 'stunStars';
+  group.position.set(0, 0.36, 0);
+  group.visible = false;
+
+  const stars: THREE.Mesh[] = [];
+  const radius = 0.25;
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const star = new THREE.Mesh(sharedStarGeo, sharedStarMat);
+    star.position.set(Math.cos(a) * radius, 0, Math.sin(a) * radius);
+    const outline = new THREE.Mesh(sharedStarGeo, sharedStarOutlineMat);
+    outline.scale.setScalar(1.18);
+    outline.userData.isOutline = true;
+    star.add(outline);
+    group.add(star);
+    stars.push(star);
+  }
+  return { group, stars };
+}
+
 const botBoneTemplateCache = new Map<Team, BotBoneTemplates>();
 
 export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
@@ -1089,6 +1141,10 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
     solveTwoBoneArm(armRight, shoulderR, handRTarget, poleR, tmpVec, tmpDir, tmpBend, tmpElbow);
   };
 
+  // ---- Orbiting cartoon dizzy stars when flashbang-blinded ----
+  const stun = createStunStars();
+  head.add(stun.group);
+
   // Initial pose
   updateHandsIK(false, 0);
   applyTierToObject(root);
@@ -1238,6 +1294,19 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
 
       // ---- 5. Analytical 2-Bone Arm IK ----
       updateHandsIK(reloading, reloadProgress);
+
+      // ---- 6. Flashbang Dizzy Stars ----
+      const blinded = !!inp.blinded;
+      stun.group.visible = blinded;
+      if (blinded) {
+        stun.group.rotation.y += dt * 4.4;
+        stun.group.rotation.z = Math.sin(elapsed * 5.2 + idleSeed) * 0.14;
+        for (let i = 0; i < stun.stars.length; i++) {
+          const s = stun.stars[i];
+          s.position.y = Math.sin(elapsed * 7.5 + i * 2.1) * 0.032;
+          s.rotation.y = -stun.group.rotation.y + elapsed * 3.0;
+        }
+      }
     },
 
     startDeath(sign = 1) {
@@ -1247,6 +1316,7 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       rig.falling = true;
       rig.deathSign = sign >= 0 ? 1 : -1;
       muzzleFlash.visible = false;
+      stun.group.visible = false;
       flashTime = 0;
       legL.rotation.x = 0.08;
       legR.rotation.x = -0.08;
@@ -1280,6 +1350,7 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       throwT = 0;
       landT = 0;
       muzzleFlash.visible = false;
+      stun.group.visible = false;
       body.rotation.set(0, 0, 0);
       body.position.set(0, 0, 0);
       torso.position.set(0, WAIST_Y, 0);

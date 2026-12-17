@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { ALL_WEAPON_ORDER, WEAPONS } from './config';
 import { createMuzzleFlash, type MuzzleFlashInstance } from './muzzleFlash.js';
-import type { WeaponId } from './types';
+import { createFlashbang, createFragGrenade, type ThrowableModel } from './throwableModels.js';
+import type { ThrowableId, WeaponId } from './types';
 import { buildGunModel, type GunParts } from './weaponModels';
 
 export interface ViewState {
@@ -226,6 +227,8 @@ export class ViewModel {
   private active: WeaponId = 'pistol';
   private team: 'blue' | 'red' = 'blue';
   private onScopeFlash: ((info: { color: string; duration: number }) => void) | null = null;
+  private throwProps: Record<ThrowableId, { model: ThrowableModel; pinRest: THREE.Vector3; leverRest: THREE.Euler }>;
+  private throwAnim: { kind: ThrowableId; t: number; duration: number } | null = null;
   private swayX = 0;
   private swayY = 0;
   private elapsed = 0;
@@ -241,11 +244,38 @@ export class ViewModel {
     this.scene.add(rim);
     this.camera.position.set(0, 0, 0);
 
+    const frag = createFragGrenade();
+    frag.group.scale.setScalar(1.18);
+    frag.group.visible = false;
+    this.scene.add(frag.group);
+
+    const flash = createFlashbang();
+    flash.group.scale.setScalar(1.12);
+    flash.group.visible = false;
+    this.scene.add(flash.group);
+
+    this.throwProps = {
+      grenade: {
+        model: frag,
+        pinRest: frag.pin.position.clone(),
+        leverRest: frag.lever.rotation.clone(),
+      },
+      flashbang: {
+        model: flash,
+        pinRest: flash.pin.position.clone(),
+        leverRest: flash.lever.rotation.clone(),
+      },
+    };
+
     this.rebuildWeapons(initialTeam);
   }
 
   setScopeFlashHandler(handler: ((info: { color: string; duration: number }) => void) | null): void {
     this.onScopeFlash = handler;
+  }
+
+  triggerThrow(kind: ThrowableId, duration = 0.42): void {
+    this.throwAnim = { kind, t: 0, duration };
   }
 
   private clearWeapons(): void {
@@ -345,6 +375,9 @@ export class ViewModel {
       w.kickYaw = 0;
       w.muzzleFlash.update(10);
     }
+    this.throwAnim = null;
+    this.throwProps.grenade.model.group.visible = false;
+    this.throwProps.flashbang.model.group.visible = false;
     this.swayX = 0;
     this.swayY = 0;
   }
@@ -601,9 +634,11 @@ export class ViewModel {
         }
       }
 
-      // Weapon swap lowers the old gun / lifts the new one.
-      y -= 0.26 * state.switchLower;
-      rx -= 0.56 * state.switchLower;
+      // Weapon swap & throwable animation lower the gun temporarily.
+      const throwDip = this.throwAnim ? Math.sin(clamp01(this.throwAnim.t / this.throwAnim.duration) * Math.PI) : 0;
+      const lower = Math.max(state.switchLower, throwDip * 1.15);
+      y -= 0.26 * lower;
+      rx -= 0.56 * lower;
 
       // Recoil.
       z += w.kick * 0.056;
@@ -622,12 +657,75 @@ export class ViewModel {
       w.group.position.set(x, y, z);
       w.group.rotation.set(rx, ry, rz);
     }
+
+    // ---- First-person throwable pull-pin + whip-throw animation ----
+    this.throwProps.grenade.model.group.visible = false;
+    this.throwProps.flashbang.model.group.visible = false;
+    if (this.throwAnim) {
+      this.throwAnim.t += dt;
+      const p = this.throwAnim.t / this.throwAnim.duration;
+      if (p >= 1 || !state.visible) {
+        this.throwAnim = null;
+      } else if (p < 0.54) {
+        const entry = this.throwProps[this.throwAnim.kind];
+        const g = entry.model.group;
+        g.visible = true;
+        entry.model.pin.visible = true;
+        entry.model.pin.position.copy(entry.pinRest);
+        entry.model.lever.rotation.copy(entry.leverRest);
+
+        if (p < 0.24) {
+          // 0..0.24: Raise into view & yank pull-ring pin out to the left
+          const t = smooth(p, 0, 0.24);
+          g.position.set(
+            THREE.MathUtils.lerp(0.28, 0.13, t),
+            THREE.MathUtils.lerp(-0.34, -0.1, t),
+            THREE.MathUtils.lerp(-0.24, -0.34, t),
+          );
+          g.rotation.set(0.25 * (1 - t) - 0.12 * t, -0.45 * t, 0.28 * t);
+          const pull = smooth(p, 0.08, 0.23);
+          entry.model.pin.position.set(
+            entry.pinRest.x - 0.085 * pull,
+            entry.pinRest.y + 0.015 * pull,
+            entry.pinRest.z + 0.02 * pull,
+          );
+        } else if (p < 0.36) {
+          // 0.24..0.36: Pin gone; wind up back to the right shoulder
+          const t = smooth(p, 0.24, 0.36);
+          entry.model.pin.visible = false;
+          g.position.set(
+            THREE.MathUtils.lerp(0.13, 0.27, t),
+            THREE.MathUtils.lerp(-0.1, 0.05, t),
+            THREE.MathUtils.lerp(-0.34, -0.2, t),
+          );
+          g.rotation.set(
+            THREE.MathUtils.lerp(-0.12, 0.45, t),
+            THREE.MathUtils.lerp(-0.45, -0.15, t),
+            THREE.MathUtils.lerp(0.28, -0.35, t),
+          );
+        } else {
+          // 0.36..0.54: Whip forward & release (~0.45 = 0.19s); spoon lever springs off
+          const t = smooth(p, 0.36, 0.54);
+          entry.model.pin.visible = false;
+          g.position.set(
+            THREE.MathUtils.lerp(0.27, 0.04, t),
+            THREE.MathUtils.lerp(0.05, -0.04, t),
+            THREE.MathUtils.lerp(-0.2, -0.66, t),
+          );
+          g.rotation.set(
+            THREE.MathUtils.lerp(0.45, -1.6, t),
+            THREE.MathUtils.lerp(-0.15, 0.25, t),
+            THREE.MathUtils.lerp(-0.35, 0.4, t),
+          );
+          entry.model.lever.rotation.z = entry.leverRest.z + t * 1.1;
+        }
+      }
+    }
   }
 
   dispose(): void {
-    this.scene.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
-      if (mesh.geometry) mesh.geometry.dispose();
-    });
+    this.clearWeapons();
+    this.throwProps.grenade.model.dispose();
+    this.throwProps.flashbang.model.dispose();
   }
 }

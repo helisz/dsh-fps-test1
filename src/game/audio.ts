@@ -353,6 +353,13 @@ export class AudioManager {
     this.burst(out, 0.34, 0.1, 'bandpass', 760, 0.8, 0.1, 0.08);
   }
 
+  grenadeBounce(spatial?: Spatial): void {
+    const out = this.out(spatial, 0.85);
+    if (!out) return;
+    this.tone(out, 'triangle', 680, 420, 0.065, 0.075);
+    this.burst(out, 0.05, 0.06, 'bandpass', 1550, 2.2, 0, 0.005);
+  }
+
   gooSplat(spatial?: Spatial): void {
     const out = this.out(spatial, 1);
     if (!out) return;

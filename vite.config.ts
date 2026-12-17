@@ -22,6 +22,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         muzzleFlashPreview: resolve(__dirname, 'muzzle-flash-preview.html'),
+        throwablesPreview: resolve(__dirname, 'throwables-preview.html'),
       },
     },
   },
