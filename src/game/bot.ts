@@ -166,10 +166,10 @@ export class Bot implements Combatant {
 
   dispose(): void {
     this.rig.root.parent?.remove(this.rig.root);
-    // Shared materials stay alive for the next match; per-rig geometries can be freed.
+    // Shared materials and cached merged geometries stay alive for the next match.
     this.rig.root.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
-      if (mesh.geometry) mesh.geometry.dispose();
+      if (mesh.geometry && !mesh.geometry.userData?.shared) mesh.geometry.dispose();
     });
   }
 
@@ -186,7 +186,7 @@ export class Bot implements Combatant {
     this.rig.root.parent?.remove(this.rig.root);
     this.rig.root.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
-      if (mesh.geometry) mesh.geometry.dispose();
+      if (mesh.geometry && !mesh.geometry.userData?.shared) mesh.geometry.dispose();
     });
     this.rig = createBotRig(this.team, weaponId);
     this.rig.root.position.set(this.x, this.y, this.z);
@@ -285,9 +285,8 @@ export class Bot implements Combatant {
 
   getMuzzlePosition(): THREE.Vector3 {
     const muzzle = this.rig.gun.userData.muzzle as THREE.Object3D | undefined;
-    const group = this.rig.root;
-    group.updateMatrixWorld(true);
     if (muzzle) {
+      muzzle.updateWorldMatrix(true, false);
       const v = new THREE.Vector3();
       muzzle.getWorldPosition(v);
       return v;

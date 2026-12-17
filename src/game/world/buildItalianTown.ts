@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeCrateTexture, makeWaterNormalMap, metalMaterial, mulberry32, standardMaterial, toonMaterial } from '../artKit';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGroupByMaterial } from '../meshBatch';
 import { makeBox } from '../physics';
 import {
   CASTLE_MAX_Z,
@@ -1285,6 +1286,14 @@ export function buildItalianTown(
   }
 
   details.flush(scene);
+
+  const dynamicExclude = new Set<THREE.Object3D>();
+  if (fountainWater) dynamicExclude.add(fountainWater);
+  for (const hp of healthPads) {
+    dynamicExclude.add(hp.floatingGroup);
+    dynamicExclude.add(hp.ringMesh);
+  }
+  mergeGroupByMaterial(scene, { exclude: dynamicExclude });
 
   return { healthPads, fountainWater };
 }

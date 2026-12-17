@@ -5,7 +5,15 @@ import { createCartoonPistol } from './pistolModel';
 import { createCartoonShotgun } from './shotgunModel';
 import { createCartoonSniper } from './sniperModel';
 import { createCartoonHmg } from './hmgModel';
+import { instantiateTemplates, mergeGroupByMaterial, type MergedMeshTemplate } from './meshBatch';
 import type { Team, WeaponId } from './types';
+
+interface CachedThirdPersonGun {
+  templates: MergedMeshTemplate[];
+  muzzlePos: THREE.Vector3;
+}
+
+const thirdPersonGunCache = new Map<WeaponId, CachedThirdPersonGun>();
 
 interface GunMaterials {
   dark: THREE.MeshStandardMaterial;
@@ -210,10 +218,25 @@ function attachMagazine(group: THREE.Group, parts: GunParts, magazine: THREE.Obj
  * The returned group carries userData.muzzle and userData.parts.
  */
 export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE.Group {
+  const fp = !!options.firstPerson;
+
+  if (!fp) {
+    const cached = thirdPersonGunCache.get(weapon);
+    if (cached) {
+      const group = new THREE.Group();
+      instantiateTemplates(group, cached.templates);
+      const muzzle = new THREE.Object3D();
+      muzzle.position.copy(cached.muzzlePos);
+      group.add(muzzle);
+      group.userData.muzzle = muzzle;
+      group.userData.parts = {};
+      return group;
+    }
+  }
+
   const m = gunMaterials();
   const group = new THREE.Group();
   const parts: GunParts = {};
-  const fp = !!options.firstPerson;
   const team = options.team ?? 'blue';
   const outline = fp ? 1.055 : 1.04;
 
@@ -227,7 +250,7 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
       parts.leftArm = addArm(group, m, 'left', team, [-0.05, -0.085, 0.09], [-0.17, -0.3, 0.27]);
     }
     group.userData.muzzle = pistol.muzzlePoint;
-    } else if (weapon === 'smg') {
+  } else if (weapon === 'smg') {
     // The reusable cartoon SMG from the reference sheet: holo sight, orange
     // handguard, energy cell, PEW PEW receiver, taped grip and skeleton stock.
     const smg = createCartoonSMG({ outlineScale: outline });
@@ -251,7 +274,7 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
       parts.leftArm = addArm(group, m, 'left', team, [-0.005, 0.03, -0.48], [-0.2, -0.28, 0.12]);
     }
     group.userData.muzzle = shotgun.muzzlePoint;
-    } else if (weapon === 'lmg') {
+  } else if (weapon === 'lmg') {
     // The reusable cartoon HMG: perforated shroud, carry handle, ammo box and belt.
     const hmg = createCartoonHmg(outline);
     group.add(hmg.group);
@@ -262,7 +285,7 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
       parts.leftArm = addArm(group, m, 'left', team, [-0.005, -0.02, -0.32], [-0.2, -0.3, 0.08]);
     }
     group.userData.muzzle = hmg.muzzlePoint;
-    } else {
+  } else {
     // The reusable cartoon anti-materiel sniper: long barrel, big scope, box mag and thumbhole stock.
     const sniper = createCartoonSniper(outline);
     group.add(sniper.group);
@@ -273,7 +296,29 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
       parts.leftArm = addArm(group, m, 'left', team, [-0.015, 0.02, -0.34], [-0.2, -0.3, 0.1]);
     }
     group.userData.muzzle = sniper.muzzlePoint;
+  }
+
+  if (!fp) {
+    // Bake 3rd-person weapon into a handful of merged meshes (shared across all bots).
+    const muzzlePos = new THREE.Vector3(0, 0.04, -0.45);
+    const origMuzzle = group.userData.muzzle as THREE.Object3D | undefined;
+    if (origMuzzle) {
+      group.updateMatrixWorld(true);
+      origMuzzle.getWorldPosition(muzzlePos);
+      group.worldToLocal(muzzlePos);
     }
+    const templates = mergeGroupByMaterial(group, {
+      disableCastShadow: true,
+      markShared: true,
+    });
+    const muzzle = new THREE.Object3D();
+    muzzle.position.copy(muzzlePos);
+    group.add(muzzle);
+    group.userData.muzzle = muzzle;
+    group.userData.parts = {};
+    thirdPersonGunCache.set(weapon, { templates, muzzlePos });
+    return group;
+  }
 
   group.userData.parts = parts;
   return group;

@@ -211,7 +211,7 @@ export class World {
   dispose(): void {
     this.scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
-      if (mesh.geometry) mesh.geometry.dispose();
+      if (mesh.geometry && !mesh.geometry.userData?.shared) mesh.geometry.dispose();
     });
     for (const mat of this.materials) mat.dispose();
   }
@@ -1211,8 +1211,10 @@ export class World {
     return best;
   }
 
+  private readonly tmpLineDir = new THREE.Vector3();
+
   lineBlocked(from: THREE.Vector3, to: THREE.Vector3): boolean {
-    const dir = to.clone().sub(from);
+    const dir = this.tmpLineDir.subVectors(to, from);
     const len = dir.length();
     if (len < 1e-5) return false;
     dir.multiplyScalar(1 / len);

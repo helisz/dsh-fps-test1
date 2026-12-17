@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import {
+  applyTierToObject,
+  createBlobShadow,
+  instantiateTemplates,
+  mergeGroupByMaterial,
+  type MergedMeshTemplate,
+} from './meshBatch';
+import {
   RigBuilder,
   addChain,
   addCleaver,
@@ -11,6 +18,37 @@ import {
   zToon,
 } from './zombieCharacterKit';
 import type { ZombieKind } from './zombieData';
+
+interface ZombieBoneTemplates {
+  torso: MergedMeshTemplate[];
+  head: MergedMeshTemplate[];
+  armL: MergedMeshTemplate[];
+  foreL: MergedMeshTemplate[];
+  armR: MergedMeshTemplate[];
+  foreR: MergedMeshTemplate[];
+  legL: MergedMeshTemplate[];
+  shinL: MergedMeshTemplate[];
+  legR: MergedMeshTemplate[];
+  shinR: MergedMeshTemplate[];
+  sac: MergedMeshTemplate[] | null;
+  headPos: THREE.Vector3;
+  headScale: number;
+  armLPos: THREE.Vector3;
+  foreLPos: THREE.Vector3;
+  armRPos: THREE.Vector3;
+  foreRPos: THREE.Vector3;
+  legLPos: THREE.Vector3;
+  shinLPos: THREE.Vector3;
+  legRPos: THREE.Vector3;
+  shinRPos: THREE.Vector3;
+  sacPos: THREE.Vector3 | null;
+  sacScale: number;
+  acidOriginPos: THREE.Vector3 | null;
+  cleaverSocketPos: THREE.Vector3 | null;
+  cleaverSocketRot: THREE.Euler | null;
+}
+
+const zombieBoneCache = new Map<ZombieKind, ZombieBoneTemplates>();
 
 export type ZombieAnim = 'walk' | 'attack' | 'throw' | 'slam' | 'vault' | 'stagger' | 'leap';
 
@@ -78,31 +116,143 @@ class ProceduralZombieRig implements ZombieRig {
     this.root.rotation.order = 'YXZ';
     this.kind = kind;
     this.cfg = CFG[kind];
+    this.root.add(createBlobShadow(kind === 'brute' ? 1.75 : 1.05));
     this.root.add(this.legL, this.legR, this.torso);
     this.torso.add(this.head, this.armL, this.armR);
     this.armL.add(this.foreL);
     this.armR.add(this.foreR);
     this.legL.add(this.shinL);
     this.legR.add(this.shinR);
+
+    const cached = zombieBoneCache.get(kind);
+    if (cached) {
+      this.head.position.copy(cached.headPos);
+      this.head.scale.setScalar(cached.headScale);
+      this.armL.position.copy(cached.armLPos);
+      this.foreL.position.copy(cached.foreLPos);
+      this.armR.position.copy(cached.armRPos);
+      this.foreR.position.copy(cached.foreRPos);
+      this.legL.position.copy(cached.legLPos);
+      this.shinL.position.copy(cached.shinLPos);
+      this.legR.position.copy(cached.legRPos);
+      this.shinR.position.copy(cached.shinRPos);
+
+      instantiateTemplates(this.torso, cached.torso);
+      instantiateTemplates(this.head, cached.head);
+      instantiateTemplates(this.armL, cached.armL);
+      instantiateTemplates(this.foreL, cached.foreL);
+      instantiateTemplates(this.armR, cached.armR);
+      instantiateTemplates(this.foreR, cached.foreR);
+      instantiateTemplates(this.legL, cached.legL);
+      instantiateTemplates(this.shinL, cached.shinL);
+      instantiateTemplates(this.legR, cached.legR);
+      instantiateTemplates(this.shinR, cached.shinR);
+
+      if (cached.sac && cached.sacPos) {
+        const sac = new THREE.Group();
+        sac.position.copy(cached.sacPos);
+        sac.scale.setScalar(cached.sacScale);
+        this.torso.add(sac);
+        instantiateTemplates(sac, cached.sac);
+        this.sacGroup = sac;
+      }
+      if (cached.acidOriginPos) {
+        const origin = new THREE.Object3D();
+        origin.position.copy(cached.acidOriginPos);
+        this.head.add(origin);
+        this.acidOrigin = origin;
+      }
+      if (cached.cleaverSocketPos && cached.cleaverSocketRot) {
+        const socket = new THREE.Object3D();
+        socket.position.copy(cached.cleaverSocketPos);
+        socket.rotation.copy(cached.cleaverSocketRot);
+        this.torso.add(socket);
+        this.cleaverSocket = socket;
+      }
+      this.applyRestPose();
+      return;
+    }
+
+    let headScale = 0.8;
     switch (kind) {
       case 'walker':
         this.buildWalker();
-        this.head.scale.setScalar(0.8);
+        headScale = 0.8;
+        this.head.scale.setScalar(headScale);
         break;
       case 'runner':
         this.buildRunner();
-        this.head.scale.setScalar(0.82);
+        headScale = 0.82;
+        this.head.scale.setScalar(headScale);
         break;
       case 'spitter':
         this.buildSpitter();
-        this.head.scale.setScalar(0.82);
+        headScale = 0.82;
+        this.head.scale.setScalar(headScale);
         if (this.sacGroup) this.sacGroup.scale.setScalar(1.1);
         break;
       default:
         this.buildBrute();
-        this.head.scale.setScalar(0.86);
+        headScale = 0.86;
+        this.head.scale.setScalar(headScale);
         break;
     }
+
+    // Bake each articulated bone's static meshes into 1 mesh per material and cache per ZombieKind.
+    // Eye & pustule meshes are merged into head/torso to avoid ~15 extra draw calls per zombie;
+    // the Spitter's throat sac stays its own group so the spit inflation animation remains intact.
+    this.eyeMeshes.length = 0;
+    this.pulseParts.length = 0;
+
+    const torsoEx = new Set<THREE.Object3D>([this.head, this.armL, this.armR]);
+    if (this.sacGroup) torsoEx.add(this.sacGroup);
+    if (this.cleaverSocket) torsoEx.add(this.cleaverSocket);
+    const headEx = this.acidOrigin ? new Set<THREE.Object3D>([this.acidOrigin]) : undefined;
+
+    const torsoT = mergeGroupByMaterial(this.torso, { exclude: torsoEx, markShared: true });
+    const headT = mergeGroupByMaterial(this.head, { exclude: headEx, markShared: true });
+    const armLT = mergeGroupByMaterial(this.armL, { exclude: new Set([this.foreL]), markShared: true });
+    const foreLT = mergeGroupByMaterial(this.foreL, { markShared: true });
+    const armRT = mergeGroupByMaterial(this.armR, { exclude: new Set([this.foreR]), markShared: true });
+    const foreRT = mergeGroupByMaterial(this.foreR, { markShared: true });
+    const legLT = mergeGroupByMaterial(this.legL, { exclude: new Set([this.shinL]), markShared: true });
+    const shinLT = mergeGroupByMaterial(this.shinL, { markShared: true });
+    const legRT = mergeGroupByMaterial(this.legR, { exclude: new Set([this.shinR]), markShared: true });
+    const shinRT = mergeGroupByMaterial(this.shinR, { markShared: true });
+    const sacT = this.sacGroup ? mergeGroupByMaterial(this.sacGroup, { disableCastShadow: true, markShared: true }) : null;
+
+    // Temporary unmerged geometries were disposed by mergeGroupByMaterial; clear RigBuilder tracking.
+    this.b.dispose();
+
+    zombieBoneCache.set(kind, {
+      torso: torsoT,
+      head: headT,
+      armL: armLT,
+      foreL: foreLT,
+      armR: armRT,
+      foreR: foreRT,
+      legL: legLT,
+      shinL: shinLT,
+      legR: legRT,
+      shinR: shinRT,
+      sac: sacT,
+      headPos: this.head.position.clone(),
+      headScale,
+      armLPos: this.armL.position.clone(),
+      foreLPos: this.foreL.position.clone(),
+      armRPos: this.armR.position.clone(),
+      foreRPos: this.foreR.position.clone(),
+      legLPos: this.legL.position.clone(),
+      shinLPos: this.shinL.position.clone(),
+      legRPos: this.legR.position.clone(),
+      shinRPos: this.shinR.position.clone(),
+      sacPos: this.sacGroup ? this.sacGroup.position.clone() : null,
+      sacScale: this.sacGroup ? this.sacGroup.scale.x : 1,
+      acidOriginPos: this.acidOrigin ? this.acidOrigin.position.clone() : null,
+      cleaverSocketPos: this.cleaverSocket ? this.cleaverSocket.position.clone() : null,
+      cleaverSocketRot: this.cleaverSocket ? this.cleaverSocket.rotation.clone() : null,
+    });
+
     this.applyRestPose();
   }
 
@@ -119,6 +269,7 @@ class ProceduralZombieRig implements ZombieRig {
     this.foreL.rotation.x = c.elbow;
     this.foreR.rotation.x = c.elbow;
     this.head.rotation.set(-c.forwardLean * 0.65, 0, 0);
+    applyTierToObject(this.root);
   }
 
   private addFace(kind: ZombieKind, w: number, h: number, z: number, y: number): THREE.Mesh {

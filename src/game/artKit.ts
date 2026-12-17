@@ -281,6 +281,7 @@ export function addOutline(mesh: THREE.Mesh, scale = 1.045): THREE.Mesh {
   outline.castShadow = false;
   outline.receiveShadow = false;
   outline.name = 'outline';
+  outline.userData.isOutline = true;
   mesh.add(outline);
   return outline;
 }
@@ -683,7 +684,7 @@ export function disposeObject(root: THREE.Object3D): void {
   const seen = new Set<THREE.Material>();
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (mesh.geometry) mesh.geometry.dispose();
+    if (mesh.geometry && !mesh.geometry.userData?.shared) mesh.geometry.dispose();
     const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
     for (const m of mats) {
       if (seen.has(m)) continue;

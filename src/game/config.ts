@@ -165,7 +165,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     bloomRecovery: 0.028,
     scopedSpread: 0.0038,
     scopedMovingSpread: 0.0065,
-    scopeFov: 64,
+    scopeFov: 60,
     scopeSens: 0.74,
     scopedMoveMult: 0.87,
     recoilPitch: 0.0062,

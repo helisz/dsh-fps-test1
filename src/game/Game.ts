@@ -55,6 +55,7 @@ import {
   spreadDirection,
   type CharacterBox,
 } from './physics';
+import { applyTierToObject, setLowTierRendering } from './meshBatch';
 import { PostFX } from './postfx';
 import { buildWeaponSlots, GameStore } from './store';
 import {
@@ -964,22 +965,51 @@ export class Game implements ZombieHost {
     }
     this.postFX?.setWorld(this.world.scene);
     this.applyShadowQuality();
+    this.syncEnvironment();
     this.resize();
   }
 
   private applyShadowQuality(): void {
-    const size = this.graphics === 'low' ? 1024 : 2048;
-    this.world.setShadowMapSize(size);
+    const isLow = this.graphics === 'low';
+    const wantEnabled = !isLow;
+    const wantType = this.graphics === 'high' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
+    const shadowChanged =
+      this.renderer.shadowMap.enabled !== wantEnabled || this.renderer.shadowMap.type !== wantType;
+
+    this.renderer.shadowMap.enabled = wantEnabled;
+    this.renderer.shadowMap.type = wantType;
+    if (wantEnabled) {
+      this.world.setShadowMapSize(this.graphics === 'high' ? 2048 : 1024);
+    }
+    if (shadowChanged) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.world.scene.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.material) return;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) mat.needsUpdate = true;
+      });
+    }
+
+    setLowTierRendering(isLow);
+    applyTierToObject(this.world.scene, isLow);
   }
 
   private syncEnvironment(): void {
     const mapId = this.world.mapId;
     const scene = this.world.scene;
     const request = ++this.environmentRequest;
+    if (this.graphics === 'low') {
+      // Skip expensive 1K PMREM environment cubemap sampling on mobile / low tier.
+      scene.environment = null;
+      this.viewModel.scene.environment = null;
+      return;
+    }
     this.environments
       .load(mapId)
       .then((texture) => {
         if (this.destroyed || request !== this.environmentRequest || this.world.scene !== scene) return;
+        if (this.graphics === 'low') return;
         scene.environment = texture;
         scene.environmentIntensity = ENVIRONMENT_INTENSITY[mapId];
         this.viewModel.scene.environment = texture;
@@ -2098,30 +2128,42 @@ export class Game implements ZombieHost {
     this.audio.reload(def.id);
   }
 
+  private autoFireCheckAt = -1;
+  private autoFireCached = false;
+  private readonly autoFireDir = new THREE.Vector3();
+
   /**
    * Returns true when the exact crosshair center ray hits an unobstructed enemy
    * (Red bots in TDM; any living zombie including Boss in PvE). Never touches aim.
    */
   private hasAutoFireTarget(maxDistance: number): boolean {
-    const origin = this.camera.position.clone();
-    const dir = new THREE.Vector3();
-    this.camera.getWorldDirection(dir);
+    if (this.time - this.autoFireCheckAt < 0.033) {
+      return this.autoFireCached;
+    }
+    this.autoFireCheckAt = this.time;
+    const origin = this.camera.position;
+    this.camera.getWorldDirection(this.autoFireDir);
 
     if (this.zombie) {
-      return this.zombie.hasEnemyOnRay(origin, dir, maxDistance);
+      this.autoFireCached = this.zombie.hasEnemyOnRay(origin, this.autoFireDir, maxDistance);
+      return this.autoFireCached;
     }
 
     let nearestDist = Infinity;
     for (const bot of this.bots) {
       if (!bot.alive || bot.team === this.player.team) continue;
-      const hit = rayCharacter(origin, dir, this.buildCharacterBox(bot), maxDistance);
+      const hit = rayCharacter(origin, this.autoFireDir, this.buildCharacterBox(bot), maxDistance);
       if (hit && hit.distance < nearestDist) {
         nearestDist = hit.distance;
       }
     }
-    if (!Number.isFinite(nearestDist)) return false;
-    const worldHit = this.world.raycast(origin, dir, maxDistance);
-    return worldHit === null || nearestDist < worldHit.distance - 0.01;
+    if (!Number.isFinite(nearestDist)) {
+      this.autoFireCached = false;
+      return false;
+    }
+    const worldHit = this.world.raycast(origin, this.autoFireDir, maxDistance);
+    this.autoFireCached = worldHit === null || nearestDist < worldHit.distance - 0.01;
+    return this.autoFireCached;
   }
 
   private updatePlayerCombat(): void {

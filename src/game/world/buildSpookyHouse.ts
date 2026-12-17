@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { canvasTexture, mulberry32, standardMaterial } from '../artKit';
+import { mergeGroupByMaterial } from '../meshBatch';
 import { makeBox } from '../physics';
 import type { RaySolid } from './buildItalianTown';
 import type { SurfaceKind } from './World';
@@ -184,9 +185,10 @@ export function buildSpookyHouse(
   const pictureMat = track(standardMaterial('#201713', { roughness: 0.85 }));
 
   // ---------------------------------------------------------------------------
-  // Lighting: cold moon through the windows plus warm practical lights.
+  // Lighting: cold moon through the windows plus 2 broad warm practical lights
+  // (capped at 2 PointLights so mobile/desktop fragment shaders stay fast).
   // ---------------------------------------------------------------------------
-  scene.add(new THREE.HemisphereLight('#93a8ca', '#2a211c', 0.82));
+  scene.add(new THREE.HemisphereLight('#a6b4d2', '#3e2f24', 1.12));
 
   const moon = new THREE.DirectionalLight('#b7c9ff', 2.3);
   moon.position.set(-18, 26, -20);
@@ -207,37 +209,13 @@ export function buildSpookyHouse(
   moonDisc.position.set(-24, 21, -42);
   scene.add(moonDisc);
 
-  const fireLight = new THREE.PointLight('#ff8f45', 34, 12, 2);
-  fireLight.position.set(-10.4, 1.15, 1.55);
+  const fireLight = new THREE.PointLight('#ff9a52', 42, 18, 1.6);
+  fireLight.position.set(-8.5, 1.8, 1.2);
   scene.add(fireLight);
 
-  const diningLight = new THREE.PointLight('#ffc27a', 16, 9, 2);
-  diningLight.position.set(-8, 2.3, -5.6);
-  scene.add(diningLight);
-
-  const hallLight = new THREE.PointLight('#ffc48b', 20, 13, 2);
-  hallLight.position.set(0, 3.7, -1.2);
+  const hallLight = new THREE.PointLight('#ffc48b', 34, 22, 1.5);
+  hallLight.position.set(2.5, 3.6, 0.8);
   scene.add(hallLight);
-
-  const supplyLight = new THREE.PointLight('#ffb16c', 16, 11, 2);
-  supplyLight.position.set(7.6, 2.4, 2.2);
-  scene.add(supplyLight);
-
-  const hallBackLight = new THREE.PointLight('#ffc48b', 18, 13, 2);
-  hallBackLight.position.set(0, 3.4, 5.6);
-  scene.add(hallBackLight);
-
-  const westLight = new THREE.PointLight('#ffc27a', 13, 10, 2);
-  westLight.position.set(-8, 2.4, 5.8);
-  scene.add(westLight);
-
-  const studyLight = new THREE.PointLight('#ffc27a', 14, 9, 2);
-  studyLight.position.set(8, 2.4, -5.8);
-  scene.add(studyLight);
-
-  const defenseLight = new THREE.PointLight('#ffc27a', 12, 9, 2);
-  defenseLight.position.set(8, 2.4, 0.5);
-  scene.add(defenseLight);
 
   // ---------------------------------------------------------------------------
   // Small helpers
@@ -871,6 +849,9 @@ export function buildSpookyHouse(
   const starsMat = track(new THREE.PointsMaterial({ color: '#cdd8f4', size: 0.32, sizeAttenuation: true, transparent: true, opacity: 0.65, depthWrite: false, fog: false }));
   const stars = new THREE.Points(starsGeo, starsMat);
   scene.add(stars);
+
+  // Statically batch all non-moving architecture, furniture, and yard props by material.
+  mergeGroupByMaterial(scene, { exclude: new Set<THREE.Object3D>([intact, broken]) });
 
   // Mention spookyGroundHeightAt is the canonical movement height.
   void spookyGroundHeightAt;

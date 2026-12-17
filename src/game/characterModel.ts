@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import { addOutline, canvasTexture, makeFlareTexture, toonMaterial } from './artKit';
+import {
+  applyTierToObject,
+  createBlobShadow,
+  instantiateTemplates,
+  mergeGroupByMaterial,
+  type MergedMeshTemplate,
+} from './meshBatch';
 import type { Team, WeaponId } from './types';
 import { buildGunModel } from './weaponModels';
 
@@ -820,31 +827,173 @@ function getBotFlare(): THREE.Texture {
   return sharedBotFlare;
 }
 
+interface BotBoneTemplates {
+  body: MergedMeshTemplate[];
+  legL: MergedMeshTemplate[];
+  shinL: MergedMeshTemplate[];
+  legR: MergedMeshTemplate[];
+  shinR: MergedMeshTemplate[];
+  torso: MergedMeshTemplate[];
+  head: MergedMeshTemplate[];
+  tail: MergedMeshTemplate[] | null;
+  armRUpper: MergedMeshTemplate[];
+  armRFore: MergedMeshTemplate[];
+  armLUpper: MergedMeshTemplate[];
+  armLFore: MergedMeshTemplate[];
+  legLPos: THREE.Vector3;
+  shinLPos: THREE.Vector3;
+  legRPos: THREE.Vector3;
+  shinRPos: THREE.Vector3;
+  tailPos: THREE.Vector3 | null;
+  tailRot: THREE.Euler | null;
+}
+
+const botBoneTemplateCache = new Map<Team, BotBoneTemplates>();
+
 export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
   const c = getMats();
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
+  root.add(createBlobShadow(1.05));
 
-  // ---- Articulated Legs (thigh + knee/shin) ----
-  const { leg: legL, shin: shinL } = team === 'blue' ? makeBlueLeg(-1, c.blue) : makeRedLeg(-1, c.red);
-  const { leg: legR, shin: shinR } = team === 'blue' ? makeBlueLeg(1, c.blue) : makeRedLeg(1, c.red);
-  body.add(legL, legR);
-
-  // ---- Pelvis + Articulated Upper Torso ----
+  let legL: THREE.Group;
+  let shinL: THREE.Group;
+  let legR: THREE.Group;
+  let shinR: THREE.Group;
   const torso = new THREE.Group();
   torso.position.set(0, WAIST_Y, 0);
   body.add(torso);
-  if (team === 'blue') buildBlueTorso(body, torso, c.blue);
-  else buildRedTorso(body, torso, c.red);
 
-  // ---- Head ----
   const head = new THREE.Group();
   head.position.set(0, HEAD_LOCAL_Y, 0);
   torso.add(head);
+
   let tail: THREE.Group | null = null;
-  if (team === 'blue') buildBlueHead(head, c.blue, c);
-  else tail = buildRedHead(head, c.red, c);
+  let armRight: ArticulatedArm;
+  let armLeft: ArticulatedArm;
+
+  const cached = botBoneTemplateCache.get(team);
+  if (cached) {
+    legL = new THREE.Group();
+    legL.position.copy(cached.legLPos);
+    shinL = new THREE.Group();
+    shinL.position.copy(cached.shinLPos);
+    legL.add(shinL);
+
+    legR = new THREE.Group();
+    legR.position.copy(cached.legRPos);
+    shinR = new THREE.Group();
+    shinR.position.copy(cached.shinRPos);
+    legR.add(shinR);
+
+    body.add(legL, legR);
+    instantiateTemplates(body, cached.body);
+    instantiateTemplates(legL, cached.legL);
+    instantiateTemplates(shinL, cached.shinL);
+    instantiateTemplates(legR, cached.legR);
+    instantiateTemplates(shinR, cached.shinR);
+    instantiateTemplates(torso, cached.torso);
+    instantiateTemplates(head, cached.head);
+
+    if (cached.tail && cached.tailPos && cached.tailRot) {
+      tail = new THREE.Group();
+      tail.position.copy(cached.tailPos);
+      tail.rotation.copy(cached.tailRot);
+      head.add(tail);
+      instantiateTemplates(tail, cached.tail);
+    }
+
+    const rUpper = new THREE.Group();
+    const rFore = new THREE.Group();
+    torso.add(rUpper, rFore);
+    const rMeshes = [
+      ...instantiateTemplates(rUpper, cached.armRUpper),
+      ...instantiateTemplates(rFore, cached.armRFore),
+    ];
+    armRight = { upper: rUpper, fore: rFore, meshes: rMeshes };
+
+    const lUpper = new THREE.Group();
+    const lFore = new THREE.Group();
+    torso.add(lUpper, lFore);
+    const lMeshes = [
+      ...instantiateTemplates(lUpper, cached.armLUpper),
+      ...instantiateTemplates(lFore, cached.armLFore),
+    ];
+    armLeft = { upper: lUpper, fore: lFore, meshes: lMeshes };
+  } else {
+    // ---- Articulated Legs (thigh + knee/shin) ----
+    const leftLeg = team === 'blue' ? makeBlueLeg(-1, c.blue) : makeRedLeg(-1, c.red);
+    const rightLeg = team === 'blue' ? makeBlueLeg(1, c.blue) : makeRedLeg(1, c.red);
+    legL = leftLeg.leg;
+    shinL = leftLeg.shin;
+    legR = rightLeg.leg;
+    shinR = rightLeg.shin;
+    body.add(legL, legR);
+
+    // ---- Pelvis + Articulated Upper Torso ----
+    if (team === 'blue') buildBlueTorso(body, torso, c.blue);
+    else buildRedTorso(body, torso, c.red);
+
+    // ---- Head ----
+    if (team === 'blue') buildBlueHead(head, c.blue, c);
+    else tail = buildRedHead(head, c.red, c);
+
+    // ---- Articulated IK Arms ----
+    armRight = buildArticulatedArm(torso, team, 1, c);
+    armLeft = buildArticulatedArm(torso, team, -1, c);
+
+    // Bake each rigid bone's static meshes by material and cache across all bots of this team.
+    const bodyT = mergeGroupByMaterial(body, {
+      exclude: new Set([legL, legR, torso]),
+      markShared: true,
+    });
+    const legLT = mergeGroupByMaterial(legL, { exclude: new Set([shinL]), markShared: true });
+    const shinLT = mergeGroupByMaterial(shinL, { markShared: true });
+    const legRT = mergeGroupByMaterial(legR, { exclude: new Set([shinR]), markShared: true });
+    const shinRT = mergeGroupByMaterial(shinR, { markShared: true });
+    const torsoT = mergeGroupByMaterial(torso, {
+      exclude: new Set([head, armRight.upper, armRight.fore, armLeft.upper, armLeft.fore]),
+      markShared: true,
+    });
+    const headEx = tail ? new Set<THREE.Object3D>([tail]) : undefined;
+    const headT = mergeGroupByMaterial(head, { exclude: headEx, markShared: true });
+    const tailT = tail ? mergeGroupByMaterial(tail, { disableCastShadow: true, markShared: true }) : null;
+    const armRUpperT = mergeGroupByMaterial(armRight.upper, { markShared: true });
+    const armRForeT = mergeGroupByMaterial(armRight.fore, { markShared: true });
+    const armLUpperT = mergeGroupByMaterial(armLeft.upper, { markShared: true });
+    const armLForeT = mergeGroupByMaterial(armLeft.fore, { markShared: true });
+
+    armRight.meshes = [
+      ...(armRight.upper.children.filter((ch): ch is THREE.Mesh => (ch as THREE.Mesh).isMesh)),
+      ...(armRight.fore.children.filter((ch): ch is THREE.Mesh => (ch as THREE.Mesh).isMesh)),
+    ];
+    armLeft.meshes = [
+      ...(armLeft.upper.children.filter((ch): ch is THREE.Mesh => (ch as THREE.Mesh).isMesh)),
+      ...(armLeft.fore.children.filter((ch): ch is THREE.Mesh => (ch as THREE.Mesh).isMesh)),
+    ];
+
+    botBoneTemplateCache.set(team, {
+      body: bodyT,
+      legL: legLT,
+      shinL: shinLT,
+      legR: legRT,
+      shinR: shinRT,
+      torso: torsoT,
+      head: headT,
+      tail: tailT,
+      armRUpper: armRUpperT,
+      armRFore: armRForeT,
+      armLUpper: armLUpperT,
+      armLFore: armLForeT,
+      legLPos: legL.position.clone(),
+      shinLPos: shinL.position.clone(),
+      legRPos: legR.position.clone(),
+      shinRPos: shinR.position.clone(),
+      tailPos: tail ? tail.position.clone() : null,
+      tailRot: tail ? tail.rotation.clone() : null,
+    });
+  }
 
   // ---- Weapon Mount + Muzzle Flash ----
   const hold = weaponHold(weaponId);
@@ -872,10 +1021,6 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
   else muzzleFlash.position.set(0, 0.04, -0.45);
   muzzleFlash.visible = false;
   gun.add(muzzleFlash);
-
-  // ---- Articulated IK Arms ----
-  const armRight = buildArticulatedArm(torso, team, 1, c);
-  const armLeft = buildArticulatedArm(torso, team, -1, c);
 
   // Reusable math temporaries
   const shoulderR = new THREE.Vector3(0.285, 0.455, 0.015);
@@ -946,6 +1091,7 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
 
   // Initial pose
   updateHandsIK(false, 0);
+  applyTierToObject(root);
 
   const rig: BotRig = {
     root,

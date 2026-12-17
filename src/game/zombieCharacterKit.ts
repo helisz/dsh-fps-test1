@@ -774,7 +774,9 @@ export class RigBuilder {
   }
 
   dispose(): void {
-    for (const g of this.geometries) g.dispose();
+    for (const g of this.geometries) {
+      if (!g.userData?.shared) g.dispose();
+    }
     this.geometries.clear();
     this.cache.clear();
   }

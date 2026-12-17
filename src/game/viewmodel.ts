@@ -88,10 +88,9 @@ const BASE_POSE: Record<WeaponId, { pos: [number, number, number]; rot: [number,
  * toward the body, while the sniper keeps its own scope overlay.
  */
 const ADS_POSE: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
-  // The top of these guns/sights sits on the crosshair line, never above it.
-  // SMG is the exception: it keeps its hip-side hold, just closer and zoomed in.
+  // The top of these guns/sights sits on or just below the crosshair line, never above it.
   pistol: { pos: [0.0, -0.078, -0.56], rot: [0.012, 0.0, 0.0] },
-  smg: { pos: [0.26, -0.255, -0.48], rot: [0.012, 0.095, 0.035] },
+  smg: { pos: [0.0, -0.128, -0.52], rot: [0.015, 0.0, 0.0] },
   shotgun: { pos: [0.0, -0.129, -0.54], rot: [0.02, 0.0, 0.0] },
   lmg: { pos: [0.0, -0.133, -0.56], rot: [0.02, 0.0, 0.0] },
 };
