@@ -312,23 +312,34 @@ export function createBlobShadow(diameter = 1.05): THREE.Mesh {
   mesh.castShadow = false;
   mesh.receiveShadow = false;
   mesh.userData.isBlobShadow = true;
-  mesh.visible = currentLowTier;
+  mesh.visible = currentBlobShadows;
   return mesh;
 }
 
-let currentLowTier = false;
+let currentBlobShadows = false;
+let currentShowOutlines = true;
 
-export function setLowTierRendering(low: boolean): void {
-  currentLowTier = low;
+export function setRenderFlags(opts: { blobShadows: boolean; showOutlines: boolean }): void {
+  currentBlobShadows = opts.blobShadows;
+  currentShowOutlines = opts.showOutlines;
 }
 
-/** Syncs blob-shadow and outline visibility on an object subtree for the active graphics tier. */
-export function applyTierToObject(root: THREE.Object3D, low = currentLowTier): void {
+export function setLowTierRendering(low: boolean): void {
+  setRenderFlags({ blobShadows: low, showOutlines: !low });
+}
+
+/** Syncs blob-shadow and outline visibility on an object subtree for the active graphics settings. */
+export function applyTierToObject(
+  root: THREE.Object3D,
+  opts: { blobShadows?: boolean; showOutlines?: boolean } = {},
+): void {
+  const blobShadows = opts.blobShadows ?? currentBlobShadows;
+  const showOutlines = opts.showOutlines ?? currentShowOutlines;
   root.traverse((obj) => {
     if (obj.userData.isBlobShadow) {
-      obj.visible = low;
+      obj.visible = blobShadows;
     } else if (obj.userData.isOutline) {
-      obj.visible = !low;
+      obj.visible = showOutlines;
     }
   });
 }

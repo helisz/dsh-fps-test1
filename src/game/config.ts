@@ -5,8 +5,12 @@ import type {
   GameSettings,
   MapId,
   MatchConfig,
+  ResolvedGraphicsOptions,
+  ResolvedGraphicsQuality,
+  ShadowQuality,
   Team,
   TdmClassId,
+  TriToggle,
   WeaponDef,
   WeaponId,
 } from './types';
@@ -84,6 +88,12 @@ export const DEFAULT_SETTINGS: GameSettings = {
   gore: true,
   graphics: 'auto',
   autoFire: false,
+  antiAlias: true,
+  shadows: 'auto',
+  resolutionScale: 0,
+  outlines: 'auto',
+  postProcessing: 'auto',
+  showFps: false,
 };
 
 export const DEFAULT_MATCH_CONFIG: MatchConfig = {
@@ -427,9 +437,42 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+export function resolveGraphicsOptions(
+  settings: GameSettings,
+  touchMode: boolean,
+): ResolvedGraphicsOptions {
+  const tier: ResolvedGraphicsQuality =
+    settings.graphics === 'auto' ? (touchMode ? 'low' : 'balanced') : settings.graphics;
+
+  const defaultShadows = tier === 'high' ? 'high' : tier === 'balanced' ? 'low' : 'off';
+  const defaultScale = tier === 'high' ? 1.25 : tier === 'balanced' ? 1.0 : 0.85;
+  const defaultOutlines = tier !== 'low';
+  const defaultPostProcessing = tier === 'high';
+
+  return {
+    tier,
+    antiAlias: settings.antiAlias,
+    shadows: settings.shadows === 'auto' ? defaultShadows : settings.shadows,
+    resolutionScale: settings.resolutionScale > 0 ? clamp(settings.resolutionScale, 0.6, 1.5) : defaultScale,
+    outlines: settings.outlines === 'auto' ? defaultOutlines : settings.outlines === 'on',
+    postProcessing:
+      settings.postProcessing === 'auto' ? defaultPostProcessing : settings.postProcessing === 'on',
+    showFps: settings.showFps,
+  };
+}
+
 export function sanitizeSettings(input: Partial<GameSettings> | null | undefined): GameSettings {
   const raw = input ?? {};
   const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+  const shadows: ShadowQuality =
+    raw.shadows === 'off' || raw.shadows === 'low' || raw.shadows === 'high' || raw.shadows === 'auto'
+      ? raw.shadows
+      : DEFAULT_SETTINGS.shadows;
+  const tri = (v: unknown, fallback: TriToggle): TriToggle =>
+    v === 'on' || v === 'off' || v === 'auto' ? v : fallback;
+  const rawScale = num(raw.resolutionScale, DEFAULT_SETTINGS.resolutionScale);
+  const resolutionScale =
+    rawScale <= 0 ? 0 : Math.round(clamp(rawScale, 0.6, 1.5) * 20) / 20;
   return {
     sensitivity: clamp(num(raw.sensitivity, DEFAULT_SETTINGS.sensitivity), 0.2, 3),
     fov: clamp(Math.round(num(raw.fov, DEFAULT_SETTINGS.fov) / 5) * 5, 60, 120),
@@ -440,6 +483,12 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
         ? raw.graphics
         : DEFAULT_SETTINGS.graphics,
     autoFire: typeof raw.autoFire === 'boolean' ? raw.autoFire : DEFAULT_SETTINGS.autoFire,
+    antiAlias: typeof raw.antiAlias === 'boolean' ? raw.antiAlias : DEFAULT_SETTINGS.antiAlias,
+    shadows,
+    resolutionScale,
+    outlines: tri(raw.outlines, DEFAULT_SETTINGS.outlines),
+    postProcessing: tri(raw.postProcessing, DEFAULT_SETTINGS.postProcessing),
+    showFps: typeof raw.showFps === 'boolean' ? raw.showFps : DEFAULT_SETTINGS.showFps,
   };
 }
 

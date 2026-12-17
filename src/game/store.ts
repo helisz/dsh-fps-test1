@@ -81,6 +81,7 @@ export function createInitialSnapshot(): GameSnapshot {
     scoreRows: [],
     result: null,
     debugColliders: false,
+    fps: 0,
   };
 }
 

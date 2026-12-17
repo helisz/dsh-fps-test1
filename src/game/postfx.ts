@@ -3,6 +3,7 @@ import { N8AOPass } from 'n8ao';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Pass } from 'three/addons/postprocessing/Pass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
@@ -31,12 +32,12 @@ class ViewModelPass extends Pass {
 }
 
 /**
- * High-quality pipeline only: half-resolution N8AO, a small bloom pass for HDR accents,
- * SMAA, and OutputPass for the final ACES tone mapping. Lower graphics tiers render
- * directly through WebGLRenderer.
+ * Post-processing pipeline supporting half-resolution N8AO + UnrealBloom (Post-processing toggle)
+ * and live SMAA (Anti-aliasing toggle), finished with OutputPass ACES tone mapping.
  */
 export class PostFX {
   private readonly composer: EffectComposer;
+  private readonly renderPass: RenderPass;
   private readonly aoPass: N8AOPass;
   private readonly viewModelPass: ViewModelPass;
   private readonly bloomPass: UnrealBloomPass;
@@ -51,6 +52,8 @@ export class PostFX {
     viewModelCamera: THREE.Camera,
   ) {
     this.composer = new EffectComposer(renderer);
+    this.renderPass = new RenderPass(worldScene, camera);
+    this.renderPass.enabled = false;
     this.aoPass = new N8AOPass(worldScene, camera, 1, 1);
     this.aoPass.setQualityMode('Low');
     this.aoPass.configuration.gammaCorrection = false;
@@ -66,6 +69,7 @@ export class PostFX {
     this.outputPass = new OutputPass();
     this.smaaPass = new SMAAPass();
 
+    this.composer.addPass(this.renderPass);
     this.composer.addPass(this.aoPass);
     this.composer.addPass(this.viewModelPass);
     this.composer.addPass(this.bloomPass);
@@ -74,7 +78,15 @@ export class PostFX {
   }
 
   setWorld(scene: THREE.Scene): void {
+    this.renderPass.scene = scene;
     this.aoPass.scene = scene;
+  }
+
+  setOptions(opts: { postProcessing: boolean; antiAlias: boolean }): void {
+    this.renderPass.enabled = !opts.postProcessing;
+    this.aoPass.enabled = opts.postProcessing;
+    this.bloomPass.enabled = opts.postProcessing;
+    this.smaaPass.enabled = opts.antiAlias;
   }
 
   setSize(width: number, height: number, pixelRatio: number): void {

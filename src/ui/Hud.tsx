@@ -21,6 +21,7 @@ interface HudProps {
   store: GameStore;
   snapshot: GameSnapshot;
   gore: boolean;
+  showFps?: boolean;
   touchMode?: boolean;
 }
 
@@ -187,7 +188,7 @@ function BloodSplatter() {
   );
 }
 
-export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
+export function Hud({ store, snapshot, gore, showFps = false, touchMode = false }: HudProps) {
   const { player, blueScore, redScore, timeLeft, scoreLimit, feed, weapons, scoreRows, zombie } = snapshot;
   const zombieRun = !!zombie;
   const [hitmarker, setHitmarker] = useState<HitmarkerState | null>(null);
@@ -340,6 +341,12 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
       {gore && hitFlash && (
         <div key={`splat-${hitFlash.id}`} className={`blood-splatter-wrap${hitFlash.lethal ? ' is-lethal' : ''}`}>
           <BloodSplatter />
+        </div>
+      )}
+
+      {showFps && snapshot.fps > 0 && (
+        <div className="hud-fps-badge" aria-label={`Framerate ${snapshot.fps} FPS`}>
+          {snapshot.fps} FPS
         </div>
       )}
 

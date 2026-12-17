@@ -13,6 +13,19 @@ export type MatchOutcome = 'victory' | 'defeat' | 'draw';
 export type MapId = 'ice-arena' | 'italian-town' | 'spooky-house';
 export type GraphicsQuality = 'auto' | 'high' | 'balanced' | 'low';
 export type ResolvedGraphicsQuality = Exclude<GraphicsQuality, 'auto'>;
+export type ShadowQuality = 'auto' | 'off' | 'low' | 'high';
+export type ResolvedShadowQuality = Exclude<ShadowQuality, 'auto'>;
+export type TriToggle = 'auto' | 'on' | 'off';
+
+export interface ResolvedGraphicsOptions {
+  tier: ResolvedGraphicsQuality;
+  antiAlias: boolean;
+  shadows: ResolvedShadowQuality;
+  resolutionScale: number;
+  outlines: boolean;
+  postProcessing: boolean;
+  showFps: boolean;
+}
 
 export interface GameSettings {
   sensitivity: number;
@@ -21,6 +34,13 @@ export interface GameSettings {
   gore: boolean;
   graphics: GraphicsQuality;
   autoFire: boolean;
+  antiAlias: boolean;
+  shadows: ShadowQuality;
+  /** 0 = auto (preset default), otherwise 0.6..1.5 explicit pixelRatio multiplier. */
+  resolutionScale: number;
+  outlines: TriToggle;
+  postProcessing: TriToggle;
+  showFps: boolean;
 }
 
 export interface MatchConfig {
@@ -255,6 +275,8 @@ export interface GameSnapshot {
   scoreRows: ScoreRow[];
   result: MatchResult | null;
   debugColliders: boolean;
+  /** Smoothed frames-per-second counter for the optional FPS HUD badge. */
+  fps: number;
   /** Present only while a Zombie Survival run is active. */
   zombie?: ZombieStateHud;
   /** Present after a Zombie Survival run ends. */

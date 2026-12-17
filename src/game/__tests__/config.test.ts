@@ -7,6 +7,7 @@ import {
   WEAPONS,
   accuracyPercent,
   reserveAmmoFor,
+  resolveGraphicsOptions,
   sanitizeConfig,
   sanitizePreferences,
   sanitizeSettings,
@@ -121,6 +122,59 @@ describe('game configuration', () => {
     expect(sanitizeSettings({ graphics: 'balanced' }).graphics).toBe('balanced');
     expect(sanitizeSettings({ graphics: 'low' }).graphics).toBe('low');
     expect(sanitizeSettings({ graphics: 'auto' }).graphics).toBe('auto');
+  });
+
+  it('sanitizes and resolves advanced graphics options with anti-aliasing enabled by default', () => {
+    const def = sanitizeSettings(null);
+    expect(def.antiAlias).toBe(true);
+    expect(def.shadows).toBe('auto');
+    expect(def.resolutionScale).toBe(0);
+    expect(def.outlines).toBe('auto');
+    expect(def.postProcessing).toBe('auto');
+    expect(def.showFps).toBe(false);
+
+    const desktopAuto = resolveGraphicsOptions(def, false);
+    expect(desktopAuto).toEqual({
+      tier: 'balanced',
+      antiAlias: true,
+      shadows: 'low',
+      resolutionScale: 1.0,
+      outlines: true,
+      postProcessing: false,
+      showFps: false,
+    });
+
+    const mobileAuto = resolveGraphicsOptions(def, true);
+    expect(mobileAuto).toEqual({
+      tier: 'low',
+      antiAlias: true,
+      shadows: 'off',
+      resolutionScale: 0.85,
+      outlines: false,
+      postProcessing: false,
+      showFps: false,
+    });
+
+    const custom = sanitizeSettings({
+      graphics: 'low',
+      antiAlias: false,
+      shadows: 'high',
+      resolutionScale: 2.5,
+      outlines: 'on',
+      postProcessing: 'on',
+      showFps: true,
+    });
+    expect(custom.resolutionScale).toBe(1.5);
+    const resolvedCustom = resolveGraphicsOptions(custom, true);
+    expect(resolvedCustom).toEqual({
+      tier: 'low',
+      antiAlias: false,
+      shadows: 'high',
+      resolutionScale: 1.5,
+      outlines: true,
+      postProcessing: true,
+      showFps: true,
+    });
   });
 
   it('formats accuracy safely', () => {

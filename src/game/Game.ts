@@ -24,6 +24,7 @@ import {
   reserveAmmoFor,
   accuracyPercent,
   clamp,
+  resolveGraphicsOptions,
   sanitizeConfig,
   sanitizeSettings,
 } from './config';
@@ -55,7 +56,7 @@ import {
   spreadDirection,
   type CharacterBox,
 } from './physics';
-import { applyTierToObject, setLowTierRendering } from './meshBatch';
+import { applyTierToObject, setRenderFlags } from './meshBatch';
 import { PostFX } from './postfx';
 import { buildWeaponSlots, GameStore } from './store';
 import {
@@ -75,6 +76,7 @@ import {
   type MatchOutcome,
   type MatchResult,
   type PlayerSummary,
+  type ResolvedGraphicsOptions,
   type ResolvedGraphicsQuality,
   type ScoreRow,
   type Team,
@@ -287,16 +289,24 @@ export class Game implements ZombieHost {
   private playerKillStreak = 0;
   private playerLastKillAt = -10;
   private debugColliders = false;
+  private readonly rendererAntialias: boolean;
+  private gfx: ResolvedGraphicsOptions;
+  private usePostFX = false;
+  private fpsAccum = 0;
+  private fpsFrames = 0;
+  private fpsValue = 0;
 
   constructor(canvas: HTMLCanvasElement, store: GameStore, initialSettings: GameSettings, initialTouchMode = false) {
     this.canvas = canvas;
     this.store = store;
     this.settings = sanitizeSettings(initialSettings);
     this.touchMode = initialTouchMode;
+    this.gfx = resolveGraphicsOptions(this.settings, this.touchMode);
+    this.rendererAntialias = this.gfx.antiAlias;
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: this.rendererAntialias,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -934,8 +944,8 @@ export class Game implements ZombieHost {
   resize(): void {
     const width = Math.max(1, this.canvas.clientWidth || window.innerWidth);
     const height = Math.max(1, this.canvas.clientHeight || window.innerHeight);
-    const ratioCap = this.graphics === 'high' ? 1.5 : this.graphics === 'balanced' ? 1 : 0.85;
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, ratioCap);
+    const scale = this.gfx.resolutionScale;
+    const pixelRatio = scale > 1 ? Math.min(2, scale) : Math.min(window.devicePixelRatio || 1, scale);
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
@@ -944,17 +954,24 @@ export class Game implements ZombieHost {
     this.postFX?.setSize(width, height, pixelRatio);
   }
 
-  private resolveGraphicsQuality(): ResolvedGraphicsQuality {
-    const requested = this.settings.graphics;
-    if (requested !== 'auto') return requested;
-    return this.touchMode ? 'low' : 'balanced';
-  }
-
   private refreshGraphics(force = false): void {
-    const next = this.resolveGraphicsQuality();
-    if (!force && next === this.graphics) return;
-    this.graphics = next;
-    if (next === 'high' && !this.postFX) {
+    const prev = this.gfx;
+    const next = resolveGraphicsOptions(this.settings, this.touchMode);
+    const changed =
+      force ||
+      next.tier !== prev.tier ||
+      next.antiAlias !== prev.antiAlias ||
+      next.shadows !== prev.shadows ||
+      next.resolutionScale !== prev.resolutionScale ||
+      next.outlines !== prev.outlines ||
+      next.postProcessing !== prev.postProcessing;
+    if (!changed) return;
+
+    this.gfx = next;
+    this.graphics = next.tier;
+    this.usePostFX = next.postProcessing || next.antiAlias !== this.rendererAntialias;
+
+    if (this.usePostFX && !this.postFX) {
       this.postFX = new PostFX(
         this.renderer,
         this.world.scene,
@@ -964,22 +981,27 @@ export class Game implements ZombieHost {
       );
     }
     this.postFX?.setWorld(this.world.scene);
+    this.postFX?.setOptions({
+      postProcessing: next.postProcessing,
+      antiAlias: next.antiAlias,
+    });
     this.applyShadowQuality();
-    this.syncEnvironment();
+    if (force || next.tier !== prev.tier) {
+      this.syncEnvironment();
+    }
     this.resize();
   }
 
   private applyShadowQuality(): void {
-    const isLow = this.graphics === 'low';
-    const wantEnabled = !isLow;
-    const wantType = this.graphics === 'high' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
+    const wantEnabled = this.gfx.shadows !== 'off';
+    const wantType = this.gfx.shadows === 'high' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
     const shadowChanged =
       this.renderer.shadowMap.enabled !== wantEnabled || this.renderer.shadowMap.type !== wantType;
 
     this.renderer.shadowMap.enabled = wantEnabled;
     this.renderer.shadowMap.type = wantType;
     if (wantEnabled) {
-      this.world.setShadowMapSize(this.graphics === 'high' ? 2048 : 1024);
+      this.world.setShadowMapSize(this.gfx.shadows === 'high' ? 2048 : 1024);
     }
     if (shadowChanged) {
       this.renderer.shadowMap.needsUpdate = true;
@@ -991,8 +1013,10 @@ export class Game implements ZombieHost {
       });
     }
 
-    setLowTierRendering(isLow);
-    applyTierToObject(this.world.scene, isLow);
+    const blobShadows = !wantEnabled;
+    const showOutlines = this.gfx.outlines;
+    setRenderFlags({ blobShadows, showOutlines });
+    applyTierToObject(this.world.scene, { blobShadows, showOutlines });
   }
 
   private syncEnvironment(): void {
@@ -1226,8 +1250,19 @@ export class Game implements ZombieHost {
   private loop = (timestamp: number): void => {
     if (this.destroyed) return;
     this.raf = requestAnimationFrame(this.loop);
-    const dt = Math.max(0, Math.min(0.05, (timestamp - this.lastFrame) / 1000));
+    const rawDt = Math.max(0, (timestamp - this.lastFrame) / 1000);
+    const dt = Math.min(0.05, rawDt);
     this.lastFrame = timestamp;
+
+    if (rawDt > 0 && rawDt < 1) {
+      this.fpsAccum += rawDt;
+      this.fpsFrames += 1;
+      if (this.fpsAccum >= 0.35) {
+        this.fpsValue = Math.round(this.fpsFrames / this.fpsAccum);
+        this.fpsAccum = 0;
+        this.fpsFrames = 0;
+      }
+    }
 
     if (this.phase === 'playing') {
       this.tick(dt);
@@ -1431,7 +1466,7 @@ export class Game implements ZombieHost {
     const sniperScoped = this.scoped && this.activeWeapon === 'sniper';
     const inZombieShop = !!this.zombie && this.zombie.stage === 'intermission';
     const showViewModel = this.phase === 'playing' && this.player.alive && !sniperScoped && !inZombieShop;
-    if (this.graphics === 'high' && this.postFX) {
+    if (this.usePostFX && this.postFX) {
       this.postFX.render(showViewModel);
       return;
     }
@@ -2887,6 +2922,7 @@ export class Game implements ZombieHost {
       scoreRows: this.zombie ? [] : this.buildScoreRows(),
       result: this.matchResult,
       debugColliders: this.debugColliders,
+      fps: this.fpsValue,
       zombie: this.zombie
         ? {
             stage: this.zombie.stage,

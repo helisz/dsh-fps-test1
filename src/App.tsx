@@ -415,7 +415,13 @@ export default function App() {
       {gameVisible && countdownIntro && <DeployIntro snapshot={snapshot} />}
 
       {gameVisible && phase !== 'menu' && !countdownIntro && !(isZombie && phase === 'ended') && (
-        <Hud store={store} snapshot={snapshot} gore={preferences.settings.gore} touchMode={touchMode} />
+        <Hud
+          store={store}
+          snapshot={snapshot}
+          gore={preferences.settings.gore}
+          showFps={preferences.settings.showFps}
+          touchMode={touchMode}
+        />
       )}
 
       {gameVisible && zombieShopOpen && (
