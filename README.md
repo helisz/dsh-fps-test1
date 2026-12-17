@@ -6,9 +6,13 @@ A single-player browser FPS built with React, TypeScript, three.js, and Vite. Tw
 
 **Live demo:** https://helisz.github.io/dsh-fps-test1/
 
+**Android APK:** https://helisz.github.io/dsh-fps-test1/capacitor/frostbite-android.apk
+
 ## Play
 
 Desktop needs Chrome or Edge with WebGL 2 and a mouse and keyboard. Touch play is supported on landscape Chromium-based tablets and phones. Node.js 22.12+ is only required for local development.
+
+The signed Android APK is a Capacitor shell around the live demo. It needs Android 7.0+ and an internet connection, and opens in immersive landscape fullscreen. Build and signing notes are in [capacitor/README.md](./capacitor/README.md).
 
 ```bash
 npm install
@@ -238,6 +242,7 @@ src/
                              WaveTransition
   styles/                    base, HUD, overlays, touch, zombie, legacy menu, minimal UI
 docs/                        older design notes and earlier screenshots
+capacitor/                   Capacitor Android shell, brand assets, build script and signed APK
 .github/workflows/deploy.yml GitHub Pages deployment
 ```
 
@@ -258,6 +263,7 @@ docs/                        older design notes and earlier screenshots
 - The desktop TDM kill feed and minimap are not shown on touch. The kill feed is also hidden in Zombie Survival. Mobile has no minimap; Recon red dots still render.
 - Desktop has no on-screen pause or class button: pause with `Esc`, open the class picker with `B`, or use **CHANGE CLASS** in the pause panel.
 - Zombie runs are not saved between page loads; there is no co-op, barricade repair, or revive system.
+- The Android APK is an online shell around the GitHub Pages build: there is no offline mode, and it is distributed by direct download rather than Google Play.
 - The screenshots in `docs/screenshots` are from earlier UI builds and may not match the current interface.
 
 ## Credits

@@ -33,6 +33,14 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Verify Android APK checksum
+        run: (cd capacitor && sha256sum -c frostbite-android.apk.sha256)
+
+      - name: Stage Android APK for Pages
+        run: |
+          mkdir -p dist/capacitor
+          cp capacitor/frostbite-android.apk dist/capacitor/frostbite-android.apk
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 

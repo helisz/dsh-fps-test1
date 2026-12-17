@@ -1,0 +1,12 @@
+# Keep the Gradle wrapper usable on both Windows and Unix checkouts.
+android/gradlew text eol=lf
+android/gradlew.bat text eol=crlf
+
+# Never text-normalize binaries or signing material.
+*.apk binary
+*.jar binary
+*.png binary
+*.jpg binary
+*.woff2 binary
+*.jks binary
+*.keystore binary
