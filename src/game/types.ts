@@ -41,6 +41,8 @@ export interface GameSettings {
   outlines: TriToggle;
   postProcessing: TriToggle;
   showFps: boolean;
+  /** Mobile haptic vibration intensity (0 = off, 0..1). */
+  vibration: number;
 }
 
 export interface MatchConfig {

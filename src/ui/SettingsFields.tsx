@@ -1,5 +1,6 @@
 import { useId, useState, type CSSProperties } from 'react';
 import { resolveGraphicsOptions } from '../game/config';
+import { pulseHapticPreview } from '../game/haptics';
 import type { GameSettings, GraphicsQuality, ResolvedShadowQuality } from '../game/types';
 import { DropIcon, TargetIcon } from './icons';
 
@@ -105,6 +106,54 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
                 onClick={() => set('fov', fov)}
               >
                 {fov}°
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="setting-row">
+        <label className="setting-label" htmlFor={prefix + '-vib'}>
+          Vibration
+        </label>
+        <div className="setting-control">
+          <div className="setting-inline">
+            <input
+              id={prefix + '-vib'}
+              className="range-input"
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={settings.vibration}
+              style={fill(settings.vibration, 0, 1)}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                set('vibration', next);
+                if (next > 0) pulseHapticPreview(next);
+              }}
+            />
+            <output htmlFor={prefix + '-vib'}>
+              {settings.vibration <= 0 ? 'Off' : `${Math.round(settings.vibration * 100)}%`}
+            </output>
+          </div>
+          <div className="fov-presets" role="group" aria-label="Vibration presets">
+            {[
+              { value: 0, label: 'Off' },
+              { value: 0.5, label: '50%' },
+              { value: 1, label: '100%' },
+            ].map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                aria-pressed={Math.abs(settings.vibration - preset.value) < 0.01}
+                className={Math.abs(settings.vibration - preset.value) < 0.01 ? 'is-active' : ''}
+                onClick={() => {
+                  set('vibration', preset.value);
+                  if (preset.value > 0) pulseHapticPreview(preset.value);
+                }}
+              >
+                {preset.label}
               </button>
             ))}
           </div>

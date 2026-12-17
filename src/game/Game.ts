@@ -51,6 +51,7 @@ import {
 import { ADS_RAISE_SPREAD_WEAPONS, adsRaiseSpread, advanceAdsProgress } from './ads';
 import { Effects } from './effects';
 import { EnvironmentLibrary, ENVIRONMENT_INTENSITY } from './environment';
+import { HapticsManager } from './haptics';
 import { InputManager } from './input';
 import {
   damp,
@@ -184,6 +185,7 @@ export class Game implements ZombieHost {
   readonly viewModel: ViewModel;
   readonly input: InputManager;
   readonly audio: AudioManager;
+  readonly haptics: HapticsManager;
 
   settings: GameSettings;
   matchConfig: MatchConfig = sanitizeConfig(DEFAULT_MATCH_CONFIG);
@@ -339,6 +341,8 @@ export class Game implements ZombieHost {
     this.input.setLockChangeHandler(() => this.handlePauseKey());
     this.audio = new AudioManager();
     this.audio.setVolume(this.settings.volume);
+    this.haptics = new HapticsManager();
+    this.haptics.setIntensity(this.settings.vibration);
 
     this.player = {
       id: PLAYER_ID,
@@ -382,6 +386,7 @@ export class Game implements ZombieHost {
     this.zombie = null;
     this.input.dispose();
     this.audio.dispose();
+    this.haptics.dispose();
     this.postFX?.dispose();
     this.postFX = null;
     this.environments.dispose();
@@ -393,6 +398,7 @@ export class Game implements ZombieHost {
   setSettings(settings: GameSettings): void {
     this.settings = sanitizeSettings(settings);
     this.audio.setVolume(this.settings.volume);
+    this.haptics.setIntensity(this.settings.vibration);
     this.effects.setGore(this.settings.gore);
     this.refreshGraphics();
     if (this.phase !== 'playing') {
@@ -639,6 +645,7 @@ export class Game implements ZombieHost {
     this.player.health = Math.max(0, this.player.health - damage);
     const lethal = this.player.health <= 0;
     this.audio.playerHit(lethal);
+    this.haptics.damage(lethal);
     this.store.emit({ type: 'player-hit', damage, health: this.player.health, lethal });
     this.recoilPitch += Math.min(0.035, 0.012 + damage * 0.0007);
     this.recoilYaw += (Math.random() - 0.5) * 0.025;
@@ -2131,6 +2138,7 @@ export class Game implements ZombieHost {
     if (target.isPlayer) {
       const lethal = target.health <= 0;
       this.audio.playerHit(lethal);
+      this.haptics.damage(lethal);
       this.store.emit({ type: 'player-hit', damage, health: target.health, lethal });
       this.recoilPitch += Math.min(0.08, 0.02 + damage * 0.0008);
       if (lethal) {
@@ -2504,6 +2512,7 @@ export class Game implements ZombieHost {
     const isADS = isSniper ? this.scoped : this.scoped || this.adsProgress > 0.35;
     this.viewModel.fire(this.activeWeapon, 1, isADS);
     this.audio.shot(this.activeWeapon);
+    this.haptics.shot(this.activeWeapon);
     if (this.mags[this.activeWeapon] <= 0) {
       this.handleEmptyMagazine();
     }
@@ -2703,6 +2712,7 @@ export class Game implements ZombieHost {
         actor.health = 0;
         if (actor.isPlayer) {
           this.audio.playerHit(true);
+          this.haptics.damage(true);
           this.store.emit({ type: 'player-hit', damage, health: 0, lethal: true });
         }
         this.registerKill(shooter, actor, weaponId, headshot, dir, hit.point);
@@ -2712,6 +2722,7 @@ export class Game implements ZombieHost {
       actor.health = Math.max(0, actor.health - damage);
       if (actor.isPlayer) {
         this.audio.playerHit(false);
+        this.haptics.damage(false);
         this.store.emit({ type: 'player-hit', damage, health: actor.health, lethal: false });
         this.recoilPitch += Math.min(0.035, 0.012 + damage * 0.0007);
         this.recoilYaw += (Math.random() - 0.5) * 0.025;

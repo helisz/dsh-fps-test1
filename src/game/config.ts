@@ -94,6 +94,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   outlines: 'auto',
   postProcessing: 'auto',
   showFps: false,
+  vibration: 0.7,
 };
 
 export const DEFAULT_MATCH_CONFIG: MatchConfig = {
@@ -489,6 +490,7 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     outlines: tri(raw.outlines, DEFAULT_SETTINGS.outlines),
     postProcessing: tri(raw.postProcessing, DEFAULT_SETTINGS.postProcessing),
     showFps: typeof raw.showFps === 'boolean' ? raw.showFps : DEFAULT_SETTINGS.showFps,
+    vibration: Math.round(clamp(num(raw.vibration, DEFAULT_SETTINGS.vibration), 0, 1) * 20) / 20,
   };
 }
 
