@@ -42,6 +42,7 @@ import {
   resolveGraphicsOptions,
   sanitizeConfig,
   sanitizeSettings,
+  tdmTeamBotCounts,
 } from './config';
 import {
   ADRENALINE_ALLY_HEAL,
@@ -306,6 +307,14 @@ export class Game implements ZombieHost, DestinyHost {
 
   // Pointer lock / pause state.
   private touchMode = false;
+  private get tdmPlayerTeam(): Team {
+    return this.matchConfig.playerTeam === 'red' ? 'red' : 'blue';
+  }
+
+  /** PvE modes keep the player on blue internally; TDM uses the selected faction. */
+  private get activePlayerTeam(): Team {
+    return this.zombie || this.destiny ? 'blue' : this.tdmPlayerTeam;
+  }
   private pointerLocked = false;
   private hadPointerLock = false;
   private resumeRequested = false;
@@ -575,7 +584,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.zombie?.dispose();
     this.zombie = null;
     this.zombieResult = null;
-    this.viewModel.setTeam('blue');
+    this.viewModel.setTeam(cfg.playerTeam);
     this.classId = cfg.playerClass;
     this.pendingClassId = cfg.playerClass;
     this.ownedWeapons = getClassGuns(cfg.playerClass);
@@ -611,22 +620,25 @@ export class Game implements ZombieHost, DestinyHost {
 
     this.player.alive = true;
     this.playerVitals.configure(VITALS_CONFIG.tdm, VITALS_CONFIG.regen);
-    this.player.team = 'blue';
+    this.player.team = cfg.playerTeam;
     this.player.isPlayer = true;
     this.stats = new Map();
     this.stats.set(this.player.id, { kills: 0, deaths: 0 });
 
     // Place the player first, then build squads from the remaining spawn pads.
-    const playerSpawn = this.pickFreeSpawn('blue', this.player.id);
+    const playerSpawn = this.pickFreeSpawn(cfg.playerTeam, this.player.id);
     this.resetPlayerAt(playerSpawn);
     this.playerProtectionUntil = this.time + SPAWN_PROTECTION_TIME;
 
     const names = shuffle(BOT_NAME_POOL);
     let nameCursor = 0;
-    const blueCount = cfg.blueSize - 1;
+    const { blue: blueCount, red: redCount } = tdmTeamBotCounts(
+      cfg.blueSize,
+      cfg.redSize,
+      cfg.playerTeam,
+    );
     const blueClasses = pickBotClasses(blueCount);
     const blueLanes = pickLanes(blueCount);
-    const redCount = cfg.redSize;
     const redClasses = pickBotClasses(redCount);
     const redLanes = pickLanes(redCount);
 
@@ -1685,7 +1697,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.player.alive = true;
     this.playerVitals.resetFull();
     this.player.weaponId = this.zombie ? ZOMBIE_START_WEAPON : getClassPrimary(this.classId);
-    this.yaw = this.world.spawnFacingYaw('blue', spawn);
+    this.yaw = this.world.spawnFacingYaw(this.player.team, spawn);
     this.pitch = 0;
     this.velX = 0;
     this.velY = 0;
@@ -1748,7 +1760,7 @@ export class Game implements ZombieHost, DestinyHost {
 
   private respawnPlayer(): void {
     if (!this.zombie) this.classId = this.pendingClassId;
-    const spawn = this.pickFreeSpawn('blue', this.player.id);
+    const spawn = this.pickFreeSpawn(this.player.team, this.player.id);
     this.resetPlayerAt(spawn);
     this.resetWeaponState();
     this.playerProtectionUntil = this.time + SPAWN_PROTECTION_TIME;
@@ -1776,7 +1788,7 @@ export class Game implements ZombieHost, DestinyHost {
     rows.push({
       id: this.player.id,
       name: this.player.name,
-      team: 'blue',
+      team: this.player.team,
       isPlayer: true,
       kills: playerStat?.kills ?? 0,
       deaths: playerStat?.deaths ?? 0,
@@ -1814,8 +1826,10 @@ export class Game implements ZombieHost, DestinyHost {
       kd: st.deaths > 0 ? Math.round((st.kills / st.deaths) * 100) / 100 : st.kills,
     };
     let outcome: MatchOutcome = 'draw';
-    if (this.score.blue > this.score.red) outcome = 'victory';
-    else if (this.score.blue < this.score.red) outcome = 'defeat';
+    const playerScore = this.tdmPlayerTeam === 'blue' ? this.score.blue : this.score.red;
+    const enemyScore = this.tdmPlayerTeam === 'blue' ? this.score.red : this.score.blue;
+    if (playerScore > enemyScore) outcome = 'victory';
+    else if (playerScore < enemyScore) outcome = 'defeat';
     const mvp = rows.find((r) => r.kills > 0) ?? null;
     return {
       outcome,
@@ -2338,7 +2352,7 @@ export class Game implements ZombieHost, DestinyHost {
     }
 
     this.player.weaponId = this.activeWeapon;
-    this.player.team = 'blue';
+    this.player.team = this.activePlayerTeam;
     this.player.isPlayer = true;
     this.scoped = this.isScopeRequested();
   }
@@ -2639,11 +2653,11 @@ export class Game implements ZombieHost, DestinyHost {
     bot.reloadUntil = 0;
   }
 
-  /** Only blue-team marks are kept: they are the marks the player can see. */
+  /** Only the player's team keeps Recon marks: they reveal the opposing bots. */
   private castMark(caster: Combatant): void {
-    if (caster.team !== 'blue') return;
+    if (caster.team !== this.player.team) return;
     for (const c of this.getCombatants()) {
-      if (!c.alive || c.team !== 'red' || c.isPlayer) continue;
+      if (!c.alive || c.team === caster.team || c.isPlayer) continue;
       this.addMark(c as Bot);
     }
   }
@@ -4158,7 +4172,7 @@ export class Game implements ZombieHost, DestinyHost {
     if (this.player.alive) {
       radar.push({
         id: this.player.id,
-        team: 'blue' as const,
+        team: this.player.team,
         isPlayer: true,
         x: this.player.x,
         z: this.player.z,
@@ -4167,8 +4181,8 @@ export class Game implements ZombieHost, DestinyHost {
     }
     for (const bot of this.bots) {
       if (!bot.alive) continue;
-      // Enemy radar blips appear only while a blue-team Recon mark is active.
-      if (bot.team === 'red' && !this.marks.has(bot.id)) continue;
+      // Enemy radar blips appear only while a Recon mark is active; teammates always show.
+      if (bot.team !== this.player.team && !this.marks.has(bot.id)) continue;
       radar.push({
         id: bot.id,
         team: bot.team,

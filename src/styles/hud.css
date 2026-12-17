@@ -249,6 +249,24 @@
   stroke-width: 0.35;
 }
 
+.minimap-player--blue .minimap-fov {
+  fill: rgba(84, 167, 255, 0.16);
+}
+
+.minimap-player--blue .minimap-player-arrow {
+  fill: #54a7ff;
+  stroke: #071930;
+}
+
+.minimap-player--red .minimap-fov {
+  fill: rgba(255, 90, 60, 0.16);
+}
+
+.minimap-player--red .minimap-player-arrow {
+  fill: #ff5a3c;
+  stroke: #240604;
+}
+
 .minimap-blip--blue polygon {
   fill: #54a7ff;
   stroke: #071930;

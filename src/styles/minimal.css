@@ -2345,6 +2345,88 @@
   color: var(--red);
 }
 
+.ui-team-select {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+  padding: 3px;
+  border: 1px solid rgba(163, 215, 255, 0.18);
+  border-radius: 14px;
+  background: rgba(4, 14, 28, 0.52);
+}
+
+.ui-team-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--muted);
+  font-family: var(--body);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  transition:
+    color 0.12s ease,
+    background 0.12s ease,
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.ui-team-btn--blue {
+  --team-color: #5aaeff;
+  --team-soft: rgba(90, 174, 255, 0.2);
+  --team-line: rgba(140, 210, 255, 0.65);
+}
+
+.ui-team-btn--red {
+  --team-color: #ff7058;
+  --team-soft: rgba(255, 112, 88, 0.2);
+  --team-line: rgba(255, 168, 148, 0.65);
+}
+
+.ui-team-btn .ui-team-flag {
+  flex: none;
+  color: var(--team-color);
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--team-color) 45%, transparent));
+}
+
+.ui-team-btn:hover {
+  color: #fff;
+}
+
+.ui-team-btn.is-active {
+  color: #fff;
+  border-color: var(--team-line);
+  background: linear-gradient(180deg, var(--team-soft), rgba(7, 24, 46, 0.32));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--team-color) 36%, transparent),
+    0 0 14px color-mix(in srgb, var(--team-color) 22%, transparent);
+}
+
+.ui-form-row.is-player-team .ui-form-label {
+  text-shadow: 0 0 10px currentColor;
+}
+
+.ui-team-you {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 7px;
+  letter-spacing: 0.06em;
+  line-height: 1.25;
+  vertical-align: middle;
+}
+
 .ui-form-row > .ui-step {
   margin-left: auto;
 }

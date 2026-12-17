@@ -197,18 +197,20 @@ export class Bot implements Combatant {
     this.reloading = false;
   }
 
-  /** Enemy (red) bots scale with the selected match difficulty; friendly (blue) bots stay balanced at Normal. */
+  /** Enemy bots scale with the selected match difficulty; allied bots stay balanced at Normal. */
   get difficultyDef(): DifficultyDef {
-    return this.team === 'red' ? this.game.difficultyDef : DIFFICULTIES.normal;
+    return this.team !== this.game.player.team ? this.game.difficultyDef : DIFFICULTIES.normal;
   }
 
   get isSniper(): boolean {
     return this.weaponId === 'sniper';
   }
 
-  /** Movement aggression uses the match difficulty for both teams. */
+  /** Movement aggression uses the selected match difficulty for the opposing team. */
   private get aggression(): number {
-    return this.game.difficultyDef.erraticStrength;
+    return this.team !== this.game.player.team
+      ? this.game.difficultyDef.erraticStrength
+      : DIFFICULTIES.normal.erraticStrength;
   }
 
   dispose(): void {

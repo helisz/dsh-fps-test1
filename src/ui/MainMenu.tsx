@@ -14,7 +14,7 @@ import { HowToPlay } from './HowToPlay';
 import { SettingsFields } from './SettingsFields';
 import { useFullscreen } from './fullscreen';
 import { CrownIcon, FullscreenIcon, SkullIcon, SnowflakeIcon } from './icons';
-import { BackIcon, CloseIcon, QuestionIcon, SettingsIcon } from './uiIcons';
+import { BackIcon, CloseIcon, FlagIcon, QuestionIcon, SettingsIcon } from './uiIcons';
 
 interface MainMenuProps {
   config: MatchConfig;
@@ -77,6 +77,7 @@ export function MainMenu({
   const resetTdmOptions = () => {
     setConfig({
       difficulty: DEFAULT_MATCH_CONFIG.difficulty,
+      playerTeam: DEFAULT_MATCH_CONFIG.playerTeam,
       blueSize: DEFAULT_MATCH_CONFIG.blueSize,
       redSize: DEFAULT_MATCH_CONFIG.redSize,
       scoreLimit: DEFAULT_MATCH_CONFIG.scoreLimit,
@@ -283,6 +284,25 @@ export function MainMenu({
           <div className="ui-options-column">
             <span className="ui-column-title">GAME OPTIONS</span>
             <div className="ui-options">
+            {!isZombie && !isDestiny && (
+              <div className="ui-form-row ui-form-row--team" role="group" aria-label="Player team">
+                <span className="ui-form-label">TEAM</span>
+                <div className="ui-team-select">
+                  {(['blue', 'red'] as const).map((team) => (
+                    <button
+                      key={team}
+                      type="button"
+                      aria-pressed={config.playerTeam === team}
+                      className={`ui-team-btn ui-team-btn--${team}${config.playerTeam === team ? ' is-active' : ''}`}
+                      onClick={() => setConfig({ playerTeam: team })}
+                    >
+                      <FlagIcon size={17} className="ui-team-flag" />
+                      <span>{team === 'blue' ? 'BLUE' : 'RED'}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="ui-form-row ui-form-row--difficulty" role="group" aria-label="Difficulty">
               <span className="ui-form-label">DIFFICULTY</span>
               <div className="ui-seg">
@@ -302,8 +322,11 @@ export function MainMenu({
 
             {!isZombie && !isDestiny && (
               <div className="ui-config" role="group" aria-label="Match configuration">
-                <div className="ui-form-row">
-                  <span className="ui-form-label ui-form-label--blue">BLUE TEAM</span>
+                <div className={'ui-form-row' + (config.playerTeam === 'blue' ? ' is-player-team' : '')}>
+                  <span className="ui-form-label ui-form-label--blue">
+                    BLUE TEAM
+                    {config.playerTeam === 'blue' && <span className="ui-team-you">YOU</span>}
+                  </span>
                   <div className="ui-step">
                     <button
                       type="button"
@@ -324,8 +347,11 @@ export function MainMenu({
                     </button>
                   </div>
                 </div>
-                <div className="ui-form-row">
-                  <span className="ui-form-label ui-form-label--red">RED TEAM</span>
+                <div className={'ui-form-row' + (config.playerTeam === 'red' ? ' is-player-team' : '')}>
+                  <span className="ui-form-label ui-form-label--red">
+                    RED TEAM
+                    {config.playerTeam === 'red' && <span className="ui-team-you">YOU</span>}
+                  </span>
                   <div className="ui-step">
                     <button
                       type="button"

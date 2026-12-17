@@ -14,6 +14,7 @@ import {
   sanitizeConfig,
   sanitizePreferences,
   sanitizeSettings,
+  tdmTeamBotCounts,
 } from '../config';
 import { DEFAULT_TDM_CLASS, TDM_CLASSES, TDM_CLASS_ORDER, getClassGuns, getClassPrimary } from '../classes';
 
@@ -59,6 +60,7 @@ describe('game configuration', () => {
     expect(PLAYER_JUMP_HEIGHT).toBeCloseTo(1.1, 6);
     expect((PLAYER_JUMP_VELOCITY * PLAYER_JUMP_VELOCITY) / (2 * PLAYER_GRAVITY)).toBeCloseTo(1.1, 6);
     expect(DEFAULT_MATCH_CONFIG.difficulty).toBe('normal');
+    expect(DEFAULT_MATCH_CONFIG.playerTeam).toBe('blue');
     expect(DEFAULT_MATCH_CONFIG.blueSize).toBe(5);
     expect(DEFAULT_MATCH_CONFIG.redSize).toBe(5);
     expect(DEFAULT_MATCH_CONFIG.scoreLimit).toBe(60);
@@ -126,6 +128,13 @@ describe('game configuration', () => {
     expect(c.difficulty).toBe('normal');
     expect(c.scoreLimit).toBe(120);
     expect(c.timeLimit).toBe(60);
+    expect(c.playerTeam).toBe('blue');
+    expect(sanitizeConfig({ playerTeam: 'red' }).playerTeam).toBe('red');
+    expect(sanitizeConfig({ playerTeam: 'green' as never }).playerTeam).toBe('blue');
+    expect(tdmTeamBotCounts(5, 5, 'blue')).toEqual({ blue: 4, red: 5 });
+    expect(tdmTeamBotCounts(5, 5, 'red')).toEqual({ blue: 5, red: 4 });
+    expect(tdmTeamBotCounts(1, 3, 'blue')).toEqual({ blue: 0, red: 3 });
+    expect(tdmTeamBotCounts(3, 1, 'red')).toEqual({ blue: 3, red: 0 });
     expect(sanitizeConfig({ scoreLimit: 90 }).scoreLimit).toBe(90);
     expect(sanitizeConfig({ scoreLimit: 120 }).scoreLimit).toBe(120);
 

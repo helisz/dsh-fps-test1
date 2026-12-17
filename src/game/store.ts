@@ -148,7 +148,7 @@ export function snapshotSummary(snapshot: GameSnapshot): {
   return {
     blue: snapshot.teamBlueSize,
     red: snapshot.teamRedSize,
-    bots: snapshot.teamBlueSize - 1 + snapshot.teamRedSize,
+    bots: Math.max(0, snapshot.teamBlueSize + snapshot.teamRedSize - 1),
   };
 }
 

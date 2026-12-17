@@ -78,6 +78,8 @@ export interface GameSettings {
 export interface MatchConfig {
   mapId: MapId;
   playerClass: TdmClassId;
+  /** TDM: which side the player fights for. Ignored by PvE modes. */
+  playerTeam: Team;
   blueSize: number;
   redSize: number;
   difficulty: Difficulty;

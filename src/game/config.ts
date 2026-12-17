@@ -142,6 +142,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   mapId: 'ice-arena',
   playerClass: DEFAULT_TDM_CLASS,
+  playerTeam: 'blue',
   blueSize: 5,
   redSize: 5,
   difficulty: 'normal',
@@ -589,6 +590,7 @@ export function sanitizeConfig(input: Partial<MatchConfig> | null | undefined): 
     raw.playerClass === 'assault' || raw.playerClass === 'support' || raw.playerClass === 'recon'
       ? raw.playerClass
       : DEFAULT_MATCH_CONFIG.playerClass;
+  const playerTeam: Team = raw.playerTeam === 'red' ? 'red' : DEFAULT_MATCH_CONFIG.playerTeam;
   const scoreLimit =
     typeof raw.scoreLimit === 'number' && Number.isFinite(raw.scoreLimit)
       ? Math.round(clamp(raw.scoreLimit, 10, 120))
@@ -600,11 +602,24 @@ export function sanitizeConfig(input: Partial<MatchConfig> | null | undefined): 
   return {
     mapId,
     playerClass,
+    playerTeam,
     blueSize: clampTeam(raw.blueSize, DEFAULT_MATCH_CONFIG.blueSize),
     redSize: clampTeam(raw.redSize, DEFAULT_MATCH_CONFIG.redSize),
     difficulty,
     scoreLimit,
     timeLimit,
+  };
+}
+
+/** Converts total team sizes (player included) into bot counts for the selected side. */
+export function tdmTeamBotCounts(
+  blueSize: number,
+  redSize: number,
+  playerTeam: Team,
+): { blue: number; red: number } {
+  return {
+    blue: Math.max(0, Math.round(blueSize) - (playerTeam === 'blue' ? 1 : 0)),
+    red: Math.max(0, Math.round(redSize) - (playerTeam === 'red' ? 1 : 0)),
   };
 }
 

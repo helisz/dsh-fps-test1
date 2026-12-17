@@ -166,7 +166,10 @@ export function Minimap({ mapId, blips }: MinimapProps) {
 
           {/* Player FOV cone & directional arrow at center */}
           {player && (
-            <g transform={`rotate(${-player.yaw * RAD2DEG})`} className="minimap-player">
+            <g
+              transform={`rotate(${-player.yaw * RAD2DEG})`}
+              className={`minimap-player minimap-player--${player.team}`}
+            >
               <path d="M 0 0 L -5.5 -9.5 A 11 11 0 0 1 5.5 -9.5 Z" className="minimap-fov" />
               <polygon points="0,-2.3 1.65,1.8 0,0.85 -1.65,1.8" className="minimap-player-arrow" />
             </g>

@@ -79,6 +79,15 @@ export function CloseIcon({ size, ...props }: IconProps) {
   );
 }
 
+export function FlagIcon({ size, ...props }: IconProps) {
+  return (
+    <svg {...base(size, '0 0 24 24', props)} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 21V3.5" />
+      <path d="M7 4.5h11.5l-2.8 4.2 2.8 4.2H7V4.5Z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 export function ChevronIcon({ size, ...props }: IconProps) {
   return (
     <svg {...base(size, '0 0 24 24', props)} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
