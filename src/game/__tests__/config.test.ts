@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_WEAPON_ORDER, DIFFICULTIES, WEAPONS, accuracyPercent, reserveAmmoFor, sanitizeConfig, sanitizePreferences, sanitizeSettings } from '../config';
+import {
+  ALL_WEAPON_ORDER,
+  DEFAULT_MATCH_CONFIG,
+  DIFFICULTIES,
+  SCORE_LIMIT_OPTIONS,
+  WEAPONS,
+  accuracyPercent,
+  reserveAmmoFor,
+  sanitizeConfig,
+  sanitizePreferences,
+  sanitizeSettings,
+} from '../config';
 import { DEFAULT_TDM_CLASS, TDM_CLASSES, TDM_CLASS_ORDER, getClassGuns, getClassPrimary } from '../classes';
 
 describe('game configuration', () => {
@@ -39,6 +50,15 @@ describe('game configuration', () => {
     expect(reserveAmmoFor('sniper')).toBe(10);
   });
 
+  it('defaults TDM options to Normal 5v5, 60 kills and 5 minutes, with 90/120 kill limits', () => {
+    expect(DEFAULT_MATCH_CONFIG.difficulty).toBe('normal');
+    expect(DEFAULT_MATCH_CONFIG.blueSize).toBe(5);
+    expect(DEFAULT_MATCH_CONFIG.redSize).toBe(5);
+    expect(DEFAULT_MATCH_CONFIG.scoreLimit).toBe(60);
+    expect(DEFAULT_MATCH_CONFIG.timeLimit).toBe(300);
+    expect(SCORE_LIMIT_OPTIONS).toEqual([15, 30, 45, 60, 90, 120]);
+  });
+
   it('keeps difficulty changes strictly in the AI domain', () => {
     for (const id of ['easy', 'normal', 'hard'] as const) {
       const d = DIFFICULTIES[id];
@@ -72,8 +92,10 @@ describe('game configuration', () => {
     expect(sanitizeConfig({ playerClass: 'medic' as never }).playerClass).toBe('assault');
     expect(c.redSize).toBe(1);
     expect(c.difficulty).toBe('normal');
-    expect(c.scoreLimit).toBe(100);
+    expect(c.scoreLimit).toBe(120);
     expect(c.timeLimit).toBe(60);
+    expect(sanitizeConfig({ scoreLimit: 90 }).scoreLimit).toBe(90);
+    expect(sanitizeConfig({ scoreLimit: 120 }).scoreLimit).toBe(120);
 
     const p = sanitizePreferences(null);
     expect(p.config.playerClass).toBe('assault');

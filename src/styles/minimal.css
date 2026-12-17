@@ -2436,6 +2436,26 @@
   -webkit-backdrop-filter: blur(14px) saturate(1.05);
 }
 
+.ui-options-reset {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid rgba(163, 215, 255, 0.14);
+}
+
+.ui-options-reset-btn {
+  width: auto;
+  min-width: 148px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 14px;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: var(--ice-200);
+  background: rgba(8, 26, 48, 0.42);
+}
+
 @media (max-width: 380px) {
   .ui-options-column > .ui-options {
     gap: 4px;

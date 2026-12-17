@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  DEFAULT_MATCH_CONFIG,
   DIFFICULTIES,
   GAME_TITLE,
   MAPS,
@@ -59,6 +60,15 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
     const clamped = Math.max(TEAM_SIZE_MIN, Math.min(TEAM_SIZE_MAX, value));
     if (team === 'blue') setConfig({ blueSize: clamped });
     else setConfig({ redSize: clamped });
+  };
+  const resetTdmOptions = () => {
+    setConfig({
+      difficulty: DEFAULT_MATCH_CONFIG.difficulty,
+      blueSize: DEFAULT_MATCH_CONFIG.blueSize,
+      redSize: DEFAULT_MATCH_CONFIG.redSize,
+      scoreLimit: DEFAULT_MATCH_CONFIG.scoreLimit,
+      timeLimit: DEFAULT_MATCH_CONFIG.timeLimit,
+    });
   };
   const chooseMode = (mode: 'tdm' | 'zombie') => {
     setConfig({ mapId: mode === 'zombie' ? ZOMBIE_MAPS[0].id : lastTdmMapRef.current });
@@ -339,6 +349,18 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
                     ))}
                   </div>
                 </div>
+              </div>
+            )}
+            {!isZombie && (
+              <div className="ui-options-reset">
+                <button
+                  type="button"
+                  className="ui-btn ui-options-reset-btn"
+                  onClick={resetTdmOptions}
+                  title="Normal · 5v5 · 60 kills · 5 min"
+                >
+                  RESET DEFAULTS
+                </button>
               </div>
             )}
           </div>

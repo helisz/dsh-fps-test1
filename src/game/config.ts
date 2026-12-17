@@ -56,10 +56,10 @@ export const RESPAWN_TIME = 3;
 export const MATCH_COUNTDOWN = 3;
 export const TEAM_SIZE_MIN = 1;
 export const TEAM_SIZE_MAX = 10;
-export const DEFAULT_SCORE_LIMIT = 30;
+export const DEFAULT_SCORE_LIMIT = 60;
 export const DEFAULT_TIME_LIMIT = 300;
 
-export const SCORE_LIMIT_OPTIONS = [15, 30, 45, 60];
+export const SCORE_LIMIT_OPTIONS = [15, 30, 45, 60, 90, 120];
 export const TIME_LIMIT_OPTIONS = [180, 300, 480, 600];
 
 export const PLAYER_RADIUS = 0.38;
@@ -459,7 +459,7 @@ export function sanitizeConfig(input: Partial<MatchConfig> | null | undefined): 
       : DEFAULT_MATCH_CONFIG.playerClass;
   const scoreLimit =
     typeof raw.scoreLimit === 'number' && Number.isFinite(raw.scoreLimit)
-      ? Math.round(clamp(raw.scoreLimit, 10, 100))
+      ? Math.round(clamp(raw.scoreLimit, 10, 120))
       : DEFAULT_MATCH_CONFIG.scoreLimit;
   const timeLimit =
     typeof raw.timeLimit === 'number' && Number.isFinite(raw.timeLimit)

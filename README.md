@@ -32,7 +32,7 @@ The production site is deployed by `.github/workflows/deploy.yml` on pushes to `
 
 - **Title:** logo, "Winter does not forgive.", a centered **PLAY** button, and top-right fullscreen, settings, and help icons.
 - **Mode selection:** choose **TDM** or **ZOMBIE** from two mode cards.
-- **Map selection:** the left column is headed **MAP LIST** and contains only maps for the selected mode; the right column is headed **GAME OPTIONS** and holds one dark-blue frosted panel. TDM shows Difficulty, team-size rows, squad presets, and kill/time limits; Zombie shows Difficulty. All options are visible at once.
+- **Map selection:** the left column is headed **MAP LIST** and contains only maps for the selected mode; the right column is headed **GAME OPTIONS** and holds one dark-blue frosted panel. TDM shows Difficulty, team-size rows, squad presets, and kill/time limits; Zombie shows Difficulty. TDM defaults to Normal, 5v5, 60 kills, and 5 minutes; its kill limits are 15/30/45/60/90/120, and **RESET DEFAULTS** at the bottom restores Normal, 5v5, 60 kills, and 5 minutes without changing the selected map. All options are visible at once.
 - **TDM class selection:** **DEPLOY**, **RESTART**, and **PLAY AGAIN** open the class picker before the countdown. It lists Assault, Support, and Recon with their guns, throwable, skill, cooldown, and a short description. Confirm to start the match; Back returns to the screen underneath. The chosen class is remembered.
 - **Deploy:** confirming a TDM class, or pressing **DEPLOY** in Zombie, starts a three-second deep-blue fade showing the mode and map. Movement, weapons, bots, throwables, and objective clocks stay frozen; the normal HUD and touch controls appear when the fade ends.
 - **In-game class change:** TDM has a class button just left of the pause button on touch, a `B` shortcut on desktop, and **CHANGE CLASS** in the pause menu. Opening the picker pauses the match. The selection is pending and only takes effect on the next respawn; the current life keeps its guns, throwable, and skill. The HUD shows **NEXT LIFE: CLASS** while a change is pending.
@@ -109,7 +109,7 @@ When the active magazine is empty, the weapon reloads automatically if reserve a
 
 Reloading loads only the rounds needed to fill the current magazine and subtracts exactly that number from reserve. Rounds left in the magazine are never discarded. The reload choreography is CS2-inspired: magazine release, fresh magazine, slide or bolt rack, and settle.
 
-The P-9 and Rattler use iron sights; the Longshot uses a full scope. Aiming tightens spread and slows movement. Gore effects are enabled by default and can be turned off in Settings.
+All non-sniper weapons use iron sights and pull the gun in toward the body while aiming; the Longshot uses a full scope overlay. Aiming tightens spread and slows movement. Gore effects are enabled by default and can be turned off in Settings.
 
 ## Minimap
 
@@ -212,7 +212,7 @@ docs/                        older design notes and earlier screenshots
 ## Verification
 
 - `npm run typecheck` passes.
-- `npm test` runs 36 logic tests across navigation, physics, configuration, TDM class/ability helpers, Zombie data, and Ice Arena collision geometry.
+- `npm test` runs 37 logic tests across navigation, physics, configuration, TDM class/ability helpers, Zombie data, and Ice Arena collision geometry.
 - `npm run build` succeeds with the relative Vite base.
 - Headless Chromium checks cover the pre-countdown and in-game class menus, Desktop/Mobile HUDs, 320×568, 568×320, 844×390, and 1280×800 layouts, desktop keys 3/4, mobile SWAP/skill/throw buttons, minimap enemy hiding/reveal, through-wall red dots, flash whiteout, grenade falloff/self-kill/cover blocking, flash cover/facing/self-half, all three skills, per-respawn bot class rerolls and delayed bot class actions, and Zombie regression.
 

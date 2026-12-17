@@ -78,12 +78,16 @@ const BASE_POSE: Record<WeaponId, { pos: [number, number, number]; rot: [number,
   lmg: { pos: [0.28, -0.31, -0.64], rot: [0.015, 0.07, 0.025] },
 };
 
-/** Iron-sight poses for the two weapons that use ADS rather than a full scope. */
+/**
+ * Iron-sight poses for the weapons that use ADS rather than a full scope.
+ * Z is deliberately less negative than the hip pose: aiming pulls the gun in
+ * toward the body, while the sniper keeps its own scope overlay.
+ */
 const ADS_POSE: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
-  pistol: { pos: [0.0, -0.085, -0.74], rot: [0.012, 0.0, 0.0] },
-  smg: { pos: [0.025, -0.165, -0.92], rot: [0.02, 0.035, 0.01] },
-  shotgun: { pos: [0.012, -0.12, -0.84], rot: [0.02, 0.015, 0.005] },
-  lmg: { pos: [0.02, -0.18, -0.92], rot: [0.02, 0.02, 0.008] },
+  pistol: { pos: [0.0, -0.085, -0.56], rot: [0.012, 0.0, 0.0] },
+  smg: { pos: [0.025, -0.165, -0.54], rot: [0.02, 0.035, 0.01] },
+  shotgun: { pos: [0.012, -0.12, -0.54], rot: [0.02, 0.015, 0.005] },
+  lmg: { pos: [0.02, -0.18, -0.56], rot: [0.02, 0.02, 0.008] },
 };
 
 /** ADS support-hand offsets from the hip pose: pistol wraps the magazine, SMG stays on the foregrip. */
