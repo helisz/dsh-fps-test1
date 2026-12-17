@@ -23,6 +23,7 @@ import {
 import {
   ARENA_HALF_X,
   ARENA_HALF_Z,
+  JUMPABLE_COVER_STEP_TOLERANCE,
   OBSTACLES,
   PLATFORM_HALF,
   PLATFORM_HEIGHT,
@@ -39,7 +40,7 @@ import {
 } from './mapData';
 import type { ObstacleKind } from './mapData';
 import { BOT_LANE_X } from '../config';
-import type { BotLane, MapId, Team } from '../types';
+import type { BotLane, MapId, SoundSurface, Team } from '../types';
 import {
   CASTLE_MAX_Z,
   CASTLE_MIN_X,
@@ -136,12 +137,15 @@ const SKY_FRAG = /* glsl */ `
 
 export class World {
   readonly mapId: MapId;
+  /** Ice Arena and Spooky House expose low cover tops as jumpable/standable surfaces. */
+  private readonly jumpableCover: boolean;
   readonly scene = new THREE.Scene();
   readonly interiorBoxes: THREE.Box3[] = [];
   readonly boundaryBoxes: THREE.Box3[] = [];
   readonly nav: NavGrid;
   readonly raySolids: RaySolid[] = [];
   readonly materials: THREE.Material[] = [];
+  private readonly surfaceBoxes: Array<{ box: THREE.Box3; surface: SoundSurface }> = [];
   readonly spawns: Record<Team, SpawnDef[]>;
   private snowPoints: THREE.Points | null = null;
   private snowFlakes: SnowFlake[] = [];
@@ -155,6 +159,7 @@ export class World {
 
   constructor(mapId: MapId = 'ice-arena') {
     this.mapId = mapId;
+    this.jumpableCover = mapId !== 'italian-town';
     if (mapId === 'italian-town') {
       this.spawns = ITALIAN_TEAM_SPAWNS;
       const built = buildItalianTown(
@@ -661,6 +666,8 @@ export class World {
 
     for (const def of OBSTACLES) {
       this.buildObstacle(def, { crateMat, snowMat, snowDim, iceMat, crystalMat });
+      const surface: SoundSurface =
+        def.kind === 'snow' ? 'snow' : def.kind === 'crate' ? 'wood' : 'ice';
       for (const layer of iceObstacleLayers(def)) {
         const box = makeBox(
           def.x - layer.w / 2,
@@ -671,6 +678,7 @@ export class World {
           def.z + layer.d / 2,
         );
         this.interiorBoxes.push(box);
+        this.surfaceBoxes.push({ box, surface });
         this.raySolids.push({ box, kind: def.kind });
       }
     }
@@ -1088,18 +1096,85 @@ export class World {
     return { minX, maxX, minZ: z1, maxZ: z2 };
   }
 
-  groundHeight(x: number, z: number): number {
-    if (this.mapId === 'italian-town') return italianGroundHeightAt(x, z);
-    if (this.mapId === 'spooky-house') return spookyGroundHeightAt(x, z);
-    return groundHeightAt(x, z);
+  /**
+   * Walkable surface height. When `feetY` is supplied on a map with jumpable cover,
+   * low obstacle tops within vaulting reach are also valid surfaces.
+   */
+  groundHeight(x: number, z: number, feetY?: number): number {
+    let best =
+      this.mapId === 'italian-town'
+        ? italianGroundHeightAt(x, z)
+        : this.mapId === 'spooky-house'
+          ? spookyGroundHeightAt(x, z)
+          : groundHeightAt(x, z);
+    if (!this.jumpableCover || feetY === undefined) return best;
+    const limit = feetY + JUMPABLE_COVER_STEP_TOLERANCE + 0.001;
+    const eps = 0.001;
+    for (const box of this.interiorBoxes) {
+      if (
+        x < box.min.x - eps ||
+        x > box.max.x + eps ||
+        z < box.min.z - eps ||
+        z > box.max.z + eps
+      ) {
+        continue;
+      }
+      const top = box.max.y;
+      if (top > best && top <= limit) best = top;
+    }
+    return best;
   }
 
   /** Resolve a walking body against cover and arena bounds. */
-  collideMove(x: number, z: number, radius: number): { x: number; z: number; moved: boolean } {
-    const resolved = resolveCircleXZ({ x, z }, radius, this.interiorBoxes);
+  collideMove(
+    x: number,
+    z: number,
+    radius: number,
+    feetY?: number,
+  ): { x: number; z: number; moved: boolean } {
+    const collisionY =
+      this.jumpableCover && feetY !== undefined
+        ? feetY + JUMPABLE_COVER_STEP_TOLERANCE + 0.001
+        : undefined;
+    const resolved = resolveCircleXZ({ x, z }, radius, this.interiorBoxes, collisionY);
     const clamped = clampToArena(resolved.x, resolved.z, radius);
     const moved = Math.hypot(clamped.x - x, clamped.z - z) > 1e-5;
     return { x: clamped.x, z: clamped.z, moved: moved || resolved.collided };
+  }
+
+  /**
+   * Highest obstacle top at (x,z) that is above `feetY` but low enough for a jump
+   * (`maxRise`). Used by bot AI to decide when to hop onto/over low cover.
+   */
+  coverTopAt(x: number, z: number, feetY: number, maxRise: number): number | null {
+    if (!this.jumpableCover) return null;
+    let best: number | null = null;
+    for (const box of this.interiorBoxes) {
+      if (x < box.min.x || x > box.max.x || z < box.min.z || z > box.max.z) continue;
+      const rise = box.max.y - feetY;
+      if (rise > 0.05 && rise <= maxRise && (best === null || box.max.y > best)) {
+        best = box.max.y;
+      }
+    }
+    return best;
+  }
+
+  /** Footstep/impact material under a point (uses the highest reachable cover top). */
+  surfaceAt(x: number, z: number, feetY?: number): SoundSurface {
+    let surface: SoundSurface =
+      this.mapId === 'spooky-house' ? 'wood' : this.mapId === 'italian-town' ? 'stone' : 'ice';
+    if (feetY === undefined || this.surfaceBoxes.length === 0) return surface;
+    const limit = feetY + JUMPABLE_COVER_STEP_TOLERANCE + 0.001;
+    let best = -Infinity;
+    for (const entry of this.surfaceBoxes) {
+      const box = entry.box;
+      if (x < box.min.x || x > box.max.x || z < box.min.z || z > box.max.z) continue;
+      if (box.max.y <= limit && box.max.y > best) {
+        best = box.max.y;
+        surface = entry.surface;
+      }
+    }
+    return surface;
   }
 
   isPointClear(x: number, z: number, clearance = 0.46): boolean {

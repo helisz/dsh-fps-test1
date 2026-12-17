@@ -29,6 +29,8 @@ export const RAMP_RUN = RAMP_OUTER - PLATFORM_HALF;
 
 /** Half cover stays in the 0.9–1.05 m band so a standing player can see and shoot over it. */
 export const HALF_COVER_HEIGHT = 1.0;
+/** How far below a low cover's top the feet may be to step/vault onto it while airborne. */
+export const JUMPABLE_COVER_STEP_TOLERANCE = 0.2;
 
 export const NAV_CELL = 0.8;
 export const NAV_X_MIN = -29.6;
@@ -75,10 +77,10 @@ function makeObstacles(): ObstacleDef[] {
     add(x, 0, 1.0, 5.2, 2.2, 'ice');
   }
 
-  // Big crate stacks in the side lanes: deliberate full cover above eye height.
+  // Tall ice pillars in the side lanes (former big crate stacks, now ten times taller).
   for (const x of [-13.2, 13.2]) {
     for (const z of [5.8, -5.8]) {
-      add(x, z, 2.4, 2.4, 1.8, 'crate');
+      add(x, z, 2.4, 2.4, 18.0, 'pillar');
     }
   }
 

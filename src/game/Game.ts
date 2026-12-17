@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AudioManager } from './audio';
+import { AudioManager, audioEngine } from './audio';
 import { Bot } from './bot';
 import {
   BOT_BODY_LOWER,
@@ -91,6 +91,7 @@ import {
   type ResolvedGraphicsOptions,
   type ResolvedGraphicsQuality,
   type ScoreRow,
+  type SoundSurface,
   type Team,
   type TdmClassId,
   type ThrowableId,
@@ -319,6 +320,7 @@ export class Game implements ZombieHost {
   private moveBob = 0;
   private sprintAmount = 0;
   private landKick = 0;
+  private footstepDistance = 0;
   private lookDeltaX = 0;
   private lookDeltaY = 0;
   private playerRespawnAt = 0;
@@ -378,8 +380,9 @@ export class Game implements ZombieHost {
     });
     this.input = new InputManager(canvas);
     this.input.setLockChangeHandler(() => this.handlePauseKey());
-    this.audio = new AudioManager();
-    this.audio.setVolume(this.settings.volume);
+    this.audio = audioEngine;
+    this.audio.attachGame(this.world.scene, this.camera);
+    this.audio.applySettings(this.settings);
     this.haptics = new HapticsManager();
     this.haptics.setIntensity(this.settings.vibration);
     this.haptics.setGamepadEnabled(this.settings.gamepadEnabled);
@@ -449,7 +452,7 @@ export class Game implements ZombieHost {
     this.zombie?.dispose();
     this.zombie = null;
     this.input.dispose();
-    this.audio.dispose();
+    this.audio.detachGame();
     this.haptics.dispose();
     this.aimAssist.dispose();
     this.postFX?.dispose();
@@ -462,7 +465,7 @@ export class Game implements ZombieHost {
 
   setSettings(settings: GameSettings): void {
     this.settings = sanitizeSettings(settings);
-    this.audio.setVolume(this.settings.volume);
+    this.audio.applySettings(this.settings);
     this.haptics.setIntensity(this.settings.vibration);
     this.haptics.setGamepadEnabled(this.settings.gamepadEnabled);
     this.aimAssist.setConfig(aimAssistConfigForPreset(this.settings.aimAssistPreset));
@@ -487,6 +490,7 @@ export class Game implements ZombieHost {
     this.effects.clear();
     this.world.dispose();
     this.world = new World(mapId);
+    this.audio.attachScene(this.world.scene);
     this.aimAssist.setDebugScene(this.world.scene);
     this.aimAssist.reset();
     if (this.debugColliders) this.world.setDebugWireframes(true);
@@ -591,7 +595,7 @@ export class Game implements ZombieHost {
 
     this.resetWeaponState();
     this.audio.unlock();
-    this.audio.setVolume(this.settings.volume);
+    this.audio.applySettings(this.settings);
     this.audio.matchStart();
     this.camera.fov = this.settings.fov;
     this.camera.updateProjectionMatrix();
@@ -658,7 +662,7 @@ export class Game implements ZombieHost {
     this.stats = new Map();
     this.stats.set(this.player.id, { kills: 0, deaths: 0 });
     this.audio.unlock();
-    this.audio.setVolume(this.settings.volume);
+    this.audio.applySettings(this.settings);
     this.zombie = new ZombieMode(this, cfg.difficulty);
     this.phase = 'playing';
     this.pauseReason = '';
@@ -721,6 +725,7 @@ export class Game implements ZombieHost {
   /** Host callback: zombie melee and ranged damage both funnel through here. */
   public zombieDamagePlayer(amount: number, source: string): void {
     if (!this.zombie || this.phase !== 'playing' || !this.player.alive) return;
+    if (this.settings.godMode) return;
     const damage = Math.max(0, Math.round(amount));
     if (damage <= 0) return;
     const result = this.playerVitals.applyDamage(damage);
@@ -925,7 +930,6 @@ export class Game implements ZombieHost {
     this.releasePointerLock();
     this.camera.fov = 62;
     this.camera.updateProjectionMatrix();
-    this.audio.setListener(0, 1.6, 18, 0);
     this.updateMenuCamera(0);
     this.publishNow();
   }
@@ -1199,6 +1203,7 @@ export class Game implements ZombieHost {
     this.moveBob = 0;
     this.sprintAmount = 0;
     this.landKick = 0;
+    this.footstepDistance = 0;
     this.recoilPitch = 0;
     this.recoilYaw = 0;
     this.deathT = 0;
@@ -1365,6 +1370,7 @@ export class Game implements ZombieHost {
       this.settings.gamepadMoveDeadzone,
       this.settings.gamepadLookDeadzone,
     );
+    this.audio.update(dt);
 
     if (rawDt > 0 && rawDt < 1) {
       this.fpsAccum += rawDt;
@@ -1694,6 +1700,8 @@ export class Game implements ZombieHost {
       this.stance = 'stand';
       this.velY = PLAYER_JUMP_VELOCITY;
       this.onGround = false;
+      this.footstepDistance = 0;
+      this.audio.jump();
     }
 
     if (!this.onGround) {
@@ -1702,7 +1710,7 @@ export class Game implements ZombieHost {
 
     this.movePlayerHorizontal(this.velX * dt, this.velZ * dt);
 
-    const ground = this.world.groundHeight(this.player.x, this.player.z);
+    const ground = this.world.groundHeight(this.player.x, this.player.z, this.player.y);
     if (this.onGround) {
       if (ground >= this.player.y - 0.36) {
         this.player.y = ground;
@@ -1718,6 +1726,13 @@ export class Game implements ZombieHost {
         this.player.y = ground;
         this.velY = 0;
         this.onGround = true;
+        if (impact < -1.5) {
+          this.audio.land(Math.min(1, -impact / 8));
+          this.footstepDistance = 0;
+        } else if (ground > 0.5) {
+          this.audio.land(0.35);
+          this.footstepDistance = 0;
+        }
         if (impact < -3.5) this.landKick = Math.min(0.16, -impact * 0.018);
       }
     }
@@ -1730,13 +1745,19 @@ export class Game implements ZombieHost {
     this.landKick *= Math.exp(-12 * dt);
     if (moving) {
       this.bobPhase += dt * (wantsSprint ? 12.8 : 9.6) * (0.55 + 0.45 * Math.min(1, horizSpeed / PLAYER_WALK_SPEED));
+      this.footstepDistance += horizSpeed * dt;
+      const stride = wantsSprint ? 2.45 : 1.9;
+      if (this.footstepDistance >= stride) {
+        this.footstepDistance = 0;
+        this.audio.footstep(true, this.world.surfaceAt(this.player.x, this.player.z, this.player.y));
+      }
     }
 
     if (this.playerVitals.health < this.playerVitals.maxHealth) {
       const healed = this.world.tryCollectHealth(this.player.x, this.player.z, this.time);
       if (healed > 0) {
         this.playerVitals.healHealth(healed);
-        this.audio.weaponReady();
+        this.audio.heal();
         this.emitBanner(`+${healed} HP`, 'MEDKIT COLLECTED', 'info', 1200);
       }
     }
@@ -1800,8 +1821,8 @@ export class Game implements ZombieHost {
     if (Math.abs(dx) + Math.abs(dz) < 1e-7) return;
     const world = this.world;
     const tryMove = (nx: number, nz: number) => {
-      const resolved = world.collideMove(nx, nz, PLAYER_RADIUS);
-      const g = world.groundHeight(resolved.x, resolved.z);
+      const resolved = world.collideMove(nx, nz, PLAYER_RADIUS, this.player.y);
+      const g = world.groundHeight(resolved.x, resolved.z, this.player.y);
       return { x: resolved.x, z: resolved.z, blocked: g - this.player.y > STEP_UP + 0.001 };
     };
     let result = tryMove(this.player.x + dx, this.player.z + dz);
@@ -1927,6 +1948,11 @@ export class Game implements ZombieHost {
   }
 
   private applyClassSkill(caster: Combatant, classId: TdmClassId): void {
+    const skillId = TDM_CLASSES[classId].skillId;
+    this.audio.skill(
+      skillId,
+      caster.isPlayer ? undefined : { x: caster.x, y: caster.y + 1.1, z: caster.z },
+    );
     if (classId === 'assault') {
       this.healCombatant(caster, ADRENALINE_SELF_HEAL);
       for (const ally of this.alliesNear(caster)) this.healCombatant(ally, ADRENALINE_ALLY_HEAL);
@@ -2262,7 +2288,7 @@ export class Game implements ZombieHost {
     const owner = p.owner;
     if (p.kind === 'grenade') {
       this.effects.spawnGrenadeExplosion(center, GRENADE_KILL_RADIUS, GRENADE_MAX_RADIUS);
-      this.audio.bossSlam();
+      this.audio.explosion(center);
       const playerDist = Math.hypot(
         this.player.x - p.x,
         this.player.y + this.eyeHeight - p.y,
@@ -2293,7 +2319,7 @@ export class Game implements ZombieHost {
 
     // Flashbang: 3D cyan-white flash burst + facing/LOS/distance blind check.
     this.effects.spawnFlashbangBurst(center);
-    this.audio.bossSlam();
+    this.audio.flashbang(center);
     for (const target of this.getCombatants()) {
       if (this.phase !== 'playing') break;
       if (!target.alive) continue;
@@ -2362,6 +2388,7 @@ export class Game implements ZombieHost {
 
   private applyPlayerFlash(white: number, fade: number): void {
     if (white <= 0 && fade <= 0) return;
+    this.audio.flashTinnitus(Math.max(0.4, white + fade));
     const now = this.time;
     const newWhiteEnd = now + white;
     const newFadeEnd = newWhiteEnd + fade;
@@ -2432,6 +2459,7 @@ export class Game implements ZombieHost {
       if (loaded > 0) {
         this.mags[this.activeWeapon] += loaded;
         this.reserveAmmo[this.activeWeapon] -= loaded;
+        this.audio.reloadDone();
       }
       this.reloading = false;
     }
@@ -2471,7 +2499,7 @@ export class Game implements ZombieHost {
     this.reloadEnd = this.time + duration;
     this.scoped = false;
     this.adsProgress = 0;
-    this.audio.reload(def.id);
+    this.audio.reload(def.id, this.reloadShells);
     this.haptics.reload();
   }
 
@@ -2560,6 +2588,7 @@ export class Game implements ZombieHost {
     if (this.weaponSwitch || this.reloading) return;
     if (this.time < this.nextPlayerFireAt) return;
     if (this.mags[this.activeWeapon] <= 0) {
+      this.audio.empty();
       this.handleEmptyMagazine();
       return;
     }
@@ -2858,6 +2887,35 @@ export class Game implements ZombieHost {
     const dir = spreadDirection(baseDir, Math.max(0.002, spread));
     const muzzle = bot.getMuzzlePosition();
     const result = this.resolveBallistic(bot, eye, dir, bot.def.range, bot.def.damage, bot.def.headMult, bot.weaponId);
+    const hitPlayer =
+      result.hitCharacter &&
+      Math.hypot(
+        result.endPoint.x - this.player.x,
+        result.endPoint.y - (this.player.y + 1.1),
+        result.endPoint.z - this.player.z,
+      ) < 1.0;
+    if (this.player.alive && !hitPlayer) {
+      const px = this.player.x - eye.x;
+      const py = this.player.y + this.eyeHeight - eye.y;
+      const pz = this.player.z - eye.z;
+      const along = px * dir.x + py * dir.y + pz * dir.z;
+      const endDist = Math.hypot(
+        result.endPoint.x - eye.x,
+        result.endPoint.y - eye.y,
+        result.endPoint.z - eye.z,
+      );
+      if (along > 1 && along < endDist) {
+        const cx = eye.x + dir.x * along;
+        const cy = eye.y + dir.y * along;
+        const cz = eye.z + dir.z * along;
+        const miss = Math.hypot(
+          this.player.x - cx,
+          this.player.y + this.eyeHeight - cy,
+          this.player.z - cz,
+        );
+        if (miss > 0.35 && miss < 2.8) this.audio.whiz({ x: cx, y: cy, z: cz });
+      }
+    }
     this.effects.spawnTracer(
       muzzle,
       result.endPoint,
@@ -2886,9 +2944,16 @@ export class Game implements ZombieHost {
 
   /** TDM spawn protection (player + bots): hits are absorbed but deal no damage. */
   private isProtected(actor: Combatant): boolean {
-    if (actor.isPlayer) return this.time < this.playerProtectionUntil;
+    if (actor.isPlayer) return this.settings.godMode || this.time < this.playerProtectionUntil;
     if (actor instanceof Bot) return this.time < actor.protectedUntil;
     return false;
+  }
+
+  private impactSurface(kind: string, x: number, z: number): SoundSurface {
+    if (kind === 'ice' || kind === 'pillar') return 'ice';
+    if (kind === 'crate') return 'wood';
+    if (kind === 'snow') return 'snow';
+    return this.world.surfaceAt(x, z);
   }
 
   private getVitals(actor: Combatant): VitalsSystem {
@@ -2931,7 +2996,10 @@ export class Game implements ZombieHost {
       if (this.isProtected(actor)) {
         // Spawn protection absorbs the shot without damage or blood effects.
         if (actor instanceof Bot) actor.flashProtected();
-        if (shooter.isPlayer) this.store.emit({ type: 'immune' });
+        if (shooter.isPlayer) {
+          this.audio.immune();
+          this.store.emit({ type: 'immune' });
+        }
         return { hitCharacter: true, kill: false, headshot, endPoint: hit.point, immune: true };
       }
       const damage = baseDamage * (headshot ? headMult : 1);
@@ -2985,6 +3053,7 @@ export class Game implements ZombieHost {
         (actor as Bot).flinch(headshot);
       }
       if (shooter.isPlayer) {
+        if (result.healthDamage === 0 && result.shieldDamage > 0) this.audio.shieldHit();
         this.audio.hitmarker(headshot ? 'headshot' : 'hit');
         this.haptics.hit(headshot, false);
         this.store.emit({ type: 'hitmarker', kill: false, headshot });
@@ -2994,6 +3063,10 @@ export class Game implements ZombieHost {
 
     if (worldHit) {
       this.effects.spawnWorldImpact(worldHit.kind, worldHit.point, worldHit.normal, this.effects.gore);
+      this.audio.worldImpact(
+        this.impactSurface(worldHit.kind, worldHit.point.x, worldHit.point.z),
+        worldHit.point,
+      );
       return { hitCharacter: false, kill: false, headshot: false, endPoint: worldHit.point };
     }
 
@@ -3143,6 +3216,7 @@ export class Game implements ZombieHost {
       for (let j = i + 1; j < aliveBots.length; j++) {
         const a = aliveBots[i];
         const b = aliveBots[j];
+        if (Math.abs(a.y - b.y) >= 1.0) continue;
         let dx = b.x - a.x;
         let dz = b.z - a.z;
         let dist = Math.hypot(dx, dz);
@@ -3155,14 +3229,14 @@ export class Game implements ZombieHost {
         const push = (0.72 - dist) * 0.5;
         const nx = (dx / dist) * push;
         const nz = (dz / dist) * push;
-        const ra = world.collideMove(a.x - nx, a.z - nz, 0.38);
-        const rb = world.collideMove(b.x + nx, b.z + nz, 0.38);
-        if (Math.abs(world.groundHeight(ra.x, ra.z) - a.y) < 0.34) {
+        const ra = world.collideMove(a.x - nx, a.z - nz, 0.38, a.y);
+        const rb = world.collideMove(b.x + nx, b.z + nz, 0.38, b.y);
+        if (Math.abs(world.groundHeight(ra.x, ra.z, a.y) - a.y) < 0.34) {
           a.x = ra.x;
           a.z = ra.z;
           a.rig.root.position.set(a.x, a.y, a.z);
         }
-        if (Math.abs(world.groundHeight(rb.x, rb.z) - b.y) < 0.34) {
+        if (Math.abs(world.groundHeight(rb.x, rb.z, b.y) - b.y) < 0.34) {
           b.x = rb.x;
           b.z = rb.z;
           b.rig.root.position.set(b.x, b.y, b.z);
@@ -3172,6 +3246,7 @@ export class Game implements ZombieHost {
     // Don't let bodies stand inside the player.
     if (this.player.alive) {
       for (const bot of aliveBots) {
+        if (Math.abs(bot.y - this.player.y) >= 1.0) continue;
         let dx = bot.x - this.player.x;
         let dz = bot.z - this.player.z;
         let dist = Math.hypot(dx, dz);
@@ -3184,8 +3259,8 @@ export class Game implements ZombieHost {
         const push = 0.7 - dist;
         const nx = bot.x + (dx / dist) * push;
         const nz = bot.z + (dz / dist) * push;
-        const r = world.collideMove(nx, nz, 0.38);
-        if (Math.abs(world.groundHeight(r.x, r.z) - bot.y) < 0.34) {
+        const r = world.collideMove(nx, nz, 0.38, bot.y);
+        if (Math.abs(world.groundHeight(r.x, r.z, bot.y) - bot.y) < 0.34) {
           bot.x = r.x;
           bot.z = r.z;
           bot.rig.root.position.set(bot.x, bot.y, bot.z);

@@ -18,6 +18,8 @@ export type ResolvedGraphicsQuality = Exclude<GraphicsQuality, 'auto'>;
 export type ShadowQuality = 'auto' | 'off' | 'low' | 'high';
 export type ResolvedShadowQuality = Exclude<ShadowQuality, 'auto'>;
 export type TriToggle = 'auto' | 'on' | 'off';
+export type AudioSpatialMode = 'hrtf' | 'equalpower';
+export type SoundSurface = 'ice' | 'snow' | 'wood' | 'stone';
 
 export interface ResolvedGraphicsOptions {
   tier: ResolvedGraphicsQuality;
@@ -45,6 +47,16 @@ export interface GameSettings {
   showFps: boolean;
   /** Mobile haptic vibration intensity (0 = off, 0..1). */
   vibration: number;
+  /** Player invulnerability toggle (TDM and Zombie). */
+  godMode: boolean;
+  /** Sound effect bus volume (0..1). */
+  sfxVolume: number;
+  /** UI interaction sound bus volume (0..1). */
+  uiVolume: number;
+  /** Ambient (wind) bus volume (0..1). */
+  ambientVolume: number;
+  /** Web Audio panner algorithm used for positional sounds. */
+  audioSpatial: AudioSpatialMode;
   /** Enables browser Gamepad API input and unlocks the Controller options tab. */
   gamepadEnabled: boolean;
   /** Right-stick base look speed multiplier (0.2..3). */

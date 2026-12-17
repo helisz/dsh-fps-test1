@@ -336,6 +336,12 @@ export function Hud({
   const throwableDef = !zombieRun && player.throwableId ? THROWABLES[player.throwableId] : null;
   const skillCooling = !zombieRun && player.skillCooldown > 0;
   const healthLabel = zombieRun ? 'SURVIVOR' : tdmClass.name.toUpperCase();
+  const activeWeaponIndex = Math.max(
+    0,
+    weapons.findIndex((w) => w.active),
+  );
+  const switchWeapon =
+    weapons.length > 0 ? weapons[(activeWeaponIndex + 1) % weapons.length] : null;
   const dangerThreshold = player.maxHealth * 0.25;
   const lowHealth =
     player.alive && player.danger
@@ -594,18 +600,35 @@ export function Hud({
         </div>
 
         <div className={`weapon-slots${zombieRun ? '' : ' weapon-slots--tdm'}`} aria-label="Weapon loadout">
-          {weapons.map((w, i) => (
-            <div
-              key={w.id}
-              className={`weapon-slot weapon-slot--weapon${w.active ? ' is-active' : ''}`}
-              title={w.name}
-            >
-              <span className={'slot-key' + (gamepadMode ? ' slot-key--pad' : '')}>
-                {gamepadMode ? 'Y' : i + 1}
-              </span>
-              <WeaponIcon weapon={w.id} size={30} className="slot-icon slot-weapon-icon" />
-            </div>
-          ))}
+          {gamepadMode
+            ? switchWeapon && (
+                <div
+                  key={switchWeapon.id}
+                  className="weapon-slot weapon-slot--weapon weapon-slot--swap"
+                  title={`Switch to ${switchWeapon.name}`}
+                >
+                  <span className="slot-key slot-key--pad">Y</span>
+                  <WeaponIcon
+                    weapon={switchWeapon.id}
+                    size={60}
+                    className="slot-icon slot-weapon-icon"
+                  />
+                </div>
+              )
+            : weapons.map((w, i) => (
+                <div
+                  key={w.id}
+                  className={`weapon-slot weapon-slot--weapon${w.active ? ' is-active' : ''}`}
+                  title={w.name}
+                >
+                  <span className="slot-key">{i + 1}</span>
+                  <WeaponIcon
+                    weapon={w.id}
+                    size={60}
+                    className="slot-icon slot-weapon-icon"
+                  />
+                </div>
+              ))}
           {!zombieRun && (
             <>
               <div

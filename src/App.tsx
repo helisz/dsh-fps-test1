@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { DEFAULT_PREFERENCES, GAME_TITLE, MAPS, sanitizeConfig, sanitizePreferences, sanitizeSettings } from './game/config';
 import { DEFAULT_TDM_CLASS } from './game/classes';
 import { Game } from './game/Game';
+import { audioEngine } from './game/audio';
 import { GameStore } from './game/store';
 import type { AppPreferences, GameSettings, MatchConfig, TdmClassId, WeaponId, ZombieStage } from './game/types';
 import { autoFireModeForMap, readAutoFireByMode, writeAutoFireByMode } from './game/autoFirePrefs';
@@ -151,6 +152,64 @@ export default function App() {
   useEffect(() => {
     gameRef.current?.setSettings(preferences.settings);
   }, [preferences.settings]);
+
+  useEffect(() => {
+    audioEngine.applySettings(preferences.settings);
+  }, [preferences.settings]);
+
+  // Unlock Web Audio on the first user gesture and play synthesized UI sounds.
+  useEffect(() => {
+    const playButtonSound = (button: HTMLButtonElement) => {
+      if (button.disabled) return;
+      const aria = (button.getAttribute('aria-label') ?? '').toLowerCase();
+      if (button.classList.contains('ui-buy')) return; // explicit success/error sound in handlers
+      if (button.classList.contains('toggle')) audioEngine.uiToggle();
+      else if (button.classList.contains('settings-tab')) audioEngine.uiTab();
+      else if (button.classList.contains('ui-class-card')) audioEngine.uiSelect();
+      else if (button.classList.contains('ui-cta') || button.classList.contains('ui-play')) {
+        audioEngine.uiStart();
+      } else if (button.classList.contains('ui-btn--primary')) audioEngine.uiConfirm();
+      else if (aria.includes('close') || aria.includes('back')) audioEngine.uiBack();
+      else audioEngine.uiClick();
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      audioEngine.unlock();
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest('.touch-controls, .tdm-touch-layer, canvas')) return;
+      const button = target.closest('button');
+      if (button) playButtonSound(button);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      audioEngine.unlock();
+      if (event.repeat) return;
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest('.touch-controls, .tdm-touch-layer, canvas')) return;
+      const button = target.closest('button');
+      if (button) playButtonSound(button);
+    };
+    let lastSliderAt = 0;
+    const onInput = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement) || target.type !== 'range') return;
+      const now = performance.now();
+      if (now - lastSliderAt < 45) return;
+      lastSliderAt = now;
+      audioEngine.unlock();
+      audioEngine.uiSlider();
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('input', onInput, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('input', onInput, true);
+    };
+  }, []);
 
   useEffect(() => {
     if (snapshot.phase === 'menu') {
@@ -347,11 +406,13 @@ export default function App() {
   }, []);
 
   const handleZombieBuyWeapon = useCallback((id: WeaponId) => {
-    gameRef.current?.buyZombieWeapon(id);
+    if (gameRef.current?.buyZombieWeapon(id)) audioEngine.uiBuy();
+    else audioEngine.uiError();
   }, []);
 
   const handleZombieBuyAmmo = useCallback((id: WeaponId) => {
-    gameRef.current?.buyZombieAmmo(id);
+    if (gameRef.current?.buyZombieAmmo(id)) audioEngine.uiBuy();
+    else audioEngine.uiError();
   }, []);
 
   const handleNextZombieWave = useCallback(() => {
@@ -375,6 +436,7 @@ export default function App() {
   }, []);
 
   const handleTouchPause = useCallback(() => {
+    audioEngine.uiPause();
     gameRef.current?.pause('Paused. Tap RESUME to jump back in.');
   }, []);
 

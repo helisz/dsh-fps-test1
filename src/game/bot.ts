@@ -6,6 +6,8 @@ import {
   BOT_WALK_SPEED,
   DIFFICULTIES,
   PLAYER_GRAVITY,
+  PLAYER_JUMP_HEIGHT,
+  PLAYER_JUMP_VELOCITY,
   RESPAWN_TIME,
   SPAWN_PROTECTION_TIME,
   VITALS_CONFIG,
@@ -127,6 +129,7 @@ export class Bot implements Combatant {
   private velY = 0;
   private airborne = false;
   private nextJumpAt = 0;
+  private nextObstacleJumpAt = 0;
   private stepDistance = 0;
   private stuckTime = 0;
   private scanSeed: number;
@@ -259,6 +262,8 @@ export class Bot implements Combatant {
     this.velY = 0;
     this.airborne = false;
     this.nextJumpAt = this.game.time + 2.5 + Math.random() * 3.0;
+    this.nextObstacleJumpAt = 0;
+    this.stepDistance = 0;
     this.nextPathRefreshAt = 0;
     this.rig.reset();
     this.rig.root.visible = true;
@@ -606,16 +611,16 @@ export class Bot implements Combatant {
     const nx = this.x + ux * step;
     const nz = this.z + uz * step;
     const world = this.game.world;
-    const resolved = world.collideMove(nx, nz, BOT_RADIUS);
+    const resolved = world.collideMove(nx, nz, BOT_RADIUS, this.y);
     let targetX = resolved.x;
     let targetZ = resolved.z;
-    let g = world.groundHeight(targetX, targetZ);
+    let g = world.groundHeight(targetX, targetZ, this.y);
     if (g - this.y > 0.36) {
       // Can't climb here (for example a plateau edge). Try sliding on one axis.
-      const rx = world.collideMove(this.x + ux * step, this.z, BOT_RADIUS);
-      const rz = world.collideMove(this.x, this.z + uz * step, BOT_RADIUS);
-      const gx = world.groundHeight(rx.x, this.z);
-      const gz = world.groundHeight(this.x, rz.z);
+      const rx = world.collideMove(this.x + ux * step, this.z, BOT_RADIUS, this.y);
+      const rz = world.collideMove(this.x, this.z + uz * step, BOT_RADIUS, this.y);
+      const gx = world.groundHeight(rx.x, this.z, this.y);
+      const gz = world.groundHeight(this.x, rz.z, this.y);
       if (gx - this.y <= 0.36 && Math.hypot(rx.x - this.x, 0) > 0.002) {
         targetX = rx.x;
         targetZ = this.z;
@@ -623,10 +628,14 @@ export class Bot implements Combatant {
         targetX = this.x;
         targetZ = rz.z;
       } else {
+        this.maybeJumpLowCover(ux, uz, 0, step);
         return { moved: 0, arrived: false };
       }
-      g = world.groundHeight(targetX, targetZ);
-      if (g - this.y > 0.36) return { moved: 0, arrived: false };
+      g = world.groundHeight(targetX, targetZ, this.y);
+      if (g - this.y > 0.36) {
+        this.maybeJumpLowCover(ux, uz, 0, step);
+        return { moved: 0, arrived: false };
+      }
     }
     const moved = Math.hypot(targetX - this.x, targetZ - this.z);
     this.x = targetX;
@@ -640,7 +649,27 @@ export class Bot implements Combatant {
     } else if (this.y < g) {
       this.y = g;
     }
+    this.maybeJumpLowCover(ux, uz, moved, step);
     return { moved, arrived: dist <= step + 0.001 };
+  }
+
+  /** Hop onto/over low cover when forward movement is blocked by a jumpable obstacle. */
+  private maybeJumpLowCover(ux: number, uz: number, moved: number, step: number): void {
+    if (this.airborne || this.game.time < this.nextObstacleJumpAt) return;
+    if (moved >= step * 0.5) return;
+    const probe = BOT_RADIUS + 0.22;
+    const top = this.game.world.coverTopAt(
+      this.x + ux * probe,
+      this.z + uz * probe,
+      this.y,
+      PLAYER_JUMP_HEIGHT,
+    );
+    if (top === null) return;
+    this.airborne = true;
+    this.velY = PLAYER_JUMP_VELOCITY;
+    this.game.audio.jump({ x: this.x, y: this.y + 0.1, z: this.z });
+    this.nextObstacleJumpAt = this.game.time + 0.9;
+    this.nextJumpAt = Math.max(this.nextJumpAt, this.game.time + 0.6);
   }
 
   private followPath(now: number, dt: number, speed: number): { moved: number; arrived: boolean } {
@@ -906,7 +935,8 @@ export class Bot implements Combatant {
       const baseCd = diff.erraticStrength > 0.7 ? 2.5 : diff.erraticStrength > 0.2 ? 4.8 : 9.5;
       if (Math.random() < hopChance) {
         this.airborne = true;
-        this.velY = 5.1;
+        this.velY = PLAYER_JUMP_VELOCITY;
+        this.game.audio.jump({ x: this.x, y: this.y + 0.1, z: this.z });
       }
       this.nextJumpAt = now + baseCd + Math.random() * 2.2;
     }
@@ -915,12 +945,18 @@ export class Bot implements Combatant {
     if (this.airborne) {
       this.velY -= PLAYER_GRAVITY * dt;
       this.y += this.velY * dt;
-      const groundY = this.game.world.groundHeight(this.x, this.z);
+      const groundY = this.game.world.groundHeight(this.x, this.z, this.y);
       if (this.y <= groundY) {
+        const impact = this.velY;
         this.y = groundY;
         this.velY = 0;
         this.airborne = false;
         this.rig.triggerLand();
+        this.game.audio.land(Math.min(1, Math.abs(impact) / 8), {
+          x: this.x,
+          y: this.y + 0.05,
+          z: this.z,
+        });
       }
     }
 
@@ -971,6 +1007,19 @@ export class Bot implements Combatant {
       reloadProgress,
       blinded: now < this.blindUntil,
     });
-    this.stepDistance += moved;
+    if (!this.airborne && moved > 0.002) {
+      this.stepDistance += moved;
+      if (this.stepDistance >= 2.3) {
+        this.stepDistance = 0;
+        this.game.audio.footstep(
+          false,
+          this.game.world.surfaceAt(this.x, this.z, this.y),
+          { x: this.x, y: this.y + 0.1, z: this.z },
+          0.9,
+        );
+      }
+    } else if (!this.airborne) {
+      this.stepDistance = Math.min(this.stepDistance, 1.4);
+    }
   }
 }

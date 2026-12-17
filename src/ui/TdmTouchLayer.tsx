@@ -1,5 +1,6 @@
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { TDM_CLASSES, THROWABLES } from '../game/classes';
+import { audioEngine } from '../game/audio';
 import type { GameSnapshot } from '../game/types';
 import { ClassIcon, GrenadeIcon, FlashbangIcon, SkillIcon } from './icons';
 
@@ -65,8 +66,14 @@ export function TdmTouchLayer({ snapshot, onOpenClass, onThrow, onUseSkill }: Td
         className={'tdm-class-btn' + (hasPending ? ' has-pending' : '')}
         aria-label={classAria}
         title="Change class"
-        onPointerDown={press(onOpenClass)}
-        onClick={keyActivate(onOpenClass)}
+        onPointerDown={press(() => {
+          audioEngine.uiClick();
+          onOpenClass();
+        })}
+        onClick={keyActivate(() => {
+          audioEngine.uiClick();
+          onOpenClass();
+        })}
       >
         <ClassIcon size={18} />
         <span className="tdm-class-label">CLASS</span>

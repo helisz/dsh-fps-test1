@@ -14,10 +14,16 @@ describe('Ice Arena cover and collider geometry', () => {
     expect(HALF_COVER_HEIGHT).toBeLessThanOrEqual(1.05);
   });
 
-  it('keeps exactly four deliberate full-cover crate stacks above eye height', () => {
+  it('replaces the four tall crate stacks with 18m ice pillars', () => {
     const fullCrates = OBSTACLES.filter((o) => o.kind === 'crate' && o.h >= 1.65);
-    expect(fullCrates).toHaveLength(4);
-    for (const o of fullCrates) expect(o.h).toBeGreaterThan(1.64);
+    expect(fullCrates).toHaveLength(0);
+    const tallPillars = OBSTACLES.filter((o) => o.kind === 'pillar' && o.h >= 10);
+    expect(tallPillars).toHaveLength(4);
+    for (const o of tallPillars) {
+      expect(o.h).toBe(18);
+      expect(Math.abs(o.x)).toBeCloseTo(13.2, 5);
+      expect(Math.abs(o.z)).toBeCloseTo(5.8, 5);
+    }
   });
 
   it('builds cover layers inside the visible footprint with tops at the cover height', () => {

@@ -89,8 +89,10 @@ export const PLAYER_RADIUS = 0.38;
 export const PLAYER_EYE_HEIGHT = 1.64;
 export const PLAYER_WALK_SPEED = 5.2;
 export const PLAYER_SPRINT_SPEED = 7.3;
-export const PLAYER_JUMP_VELOCITY = 6.3;
 export const PLAYER_GRAVITY = 20;
+/** Peak jump height in metres (player and bots). */
+export const PLAYER_JUMP_HEIGHT = 1.1;
+export const PLAYER_JUMP_VELOCITY = Math.sqrt(2 * PLAYER_GRAVITY * PLAYER_JUMP_HEIGHT);
 export const BOT_RADIUS = 0.38;
 export const BOT_EYE_HEIGHT = 1.56;
 export const BOT_WALK_SPEED = 4.25;
@@ -102,7 +104,7 @@ export const BOT_BODY_RADIUS = 0.34;
 
 export const DEFAULT_SETTINGS: GameSettings = {
   sensitivity: 1,
-  fov: 90,
+  fov: 75,
   volume: 0.7,
   gore: true,
   graphics: 'auto',
@@ -114,6 +116,11 @@ export const DEFAULT_SETTINGS: GameSettings = {
   postProcessing: 'auto',
   showFps: false,
   vibration: 0.7,
+  godMode: false,
+  sfxVolume: 0.9,
+  uiVolume: 0.8,
+  ambientVolume: 0.7,
+  audioSpatial: 'hrtf',
   gamepadEnabled: false,
   gamepadSensitivity: 1,
   gamepadAdsSensitivity: 1,
@@ -526,6 +533,15 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     postProcessing: tri(raw.postProcessing, DEFAULT_SETTINGS.postProcessing),
     showFps: typeof raw.showFps === 'boolean' ? raw.showFps : DEFAULT_SETTINGS.showFps,
     vibration: Math.round(clamp(num(raw.vibration, DEFAULT_SETTINGS.vibration), 0, 1) * 20) / 20,
+    godMode: typeof raw.godMode === 'boolean' ? raw.godMode : DEFAULT_SETTINGS.godMode,
+    sfxVolume: Math.round(clamp(num(raw.sfxVolume, DEFAULT_SETTINGS.sfxVolume), 0, 1) * 20) / 20,
+    uiVolume: Math.round(clamp(num(raw.uiVolume, DEFAULT_SETTINGS.uiVolume), 0, 1) * 20) / 20,
+    ambientVolume:
+      Math.round(clamp(num(raw.ambientVolume, DEFAULT_SETTINGS.ambientVolume), 0, 1) * 20) / 20,
+    audioSpatial:
+      raw.audioSpatial === 'equalpower' || raw.audioSpatial === 'hrtf'
+        ? raw.audioSpatial
+        : DEFAULT_SETTINGS.audioSpatial,
     gamepadEnabled:
       typeof raw.gamepadEnabled === 'boolean' ? raw.gamepadEnabled : DEFAULT_SETTINGS.gamepadEnabled,
     gamepadSensitivity: step05(raw.gamepadSensitivity, DEFAULT_SETTINGS.gamepadSensitivity, 0.2, 3),

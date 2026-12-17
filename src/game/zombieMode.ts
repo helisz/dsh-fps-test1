@@ -1025,6 +1025,10 @@ export class ZombieMode {
     }
     if (worldHit) {
       this.host.effects.spawnWorldImpact(worldHit.kind, worldHit.point, worldHit.normal, this.host.effects.gore);
+      this.host.audio.worldImpact(
+        this.host.world.surfaceAt(worldHit.point.x, worldHit.point.z),
+        worldHit.point,
+      );
       return { hit: false, kill: false, headshot: false, endPoint: worldHit.point };
     }
     return {

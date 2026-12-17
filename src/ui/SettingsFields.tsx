@@ -3,6 +3,7 @@ import { resolveGraphicsOptions } from '../game/config';
 import { pulseHapticPreview } from '../game/haptics';
 import type { GameSettings, GraphicsQuality, ResolvedShadowQuality } from '../game/types';
 import { DropIcon, TargetIcon } from './icons';
+import { AudioSettingsFields } from './AudioSettingsFields';
 import { ControllerSettingsFields } from './ControllerSettingsFields';
 
 interface SettingsFieldsProps {
@@ -18,7 +19,7 @@ function detectTouchDevice(): boolean {
 export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
   const prefix = useId();
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [tab, setTab] = useState<'general' | 'controller'>('general');
+  const [tab, setTab] = useState<'general' | 'controller' | 'audio'>('general');
   const fill = (value: number, min: number, max: number) =>
     ({ '--pct': `${Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100))}%` }) as CSSProperties;
   const set = <K extends keyof GameSettings>(key: K, value: GameSettings[K]) => {
@@ -42,7 +43,7 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
     settings.outlines !== 'auto' ||
     settings.postProcessing !== 'auto';
 
-  const fovPresets = [75, 90, 105, 120];
+  const fovPresets = [60, 75, 90, 105, 120];
   const qualityPresets = [
     { id: 'auto', label: 'Auto' },
     { id: 'high', label: 'High' },
@@ -69,7 +70,7 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
           onClick={() => {
             const next = !settings.gamepadEnabled;
             set('gamepadEnabled', next);
-            setTab(next ? 'controller' : 'general');
+            setTab(next ? 'controller' : tab === 'controller' ? 'general' : tab);
           }}
           aria-label="Toggle gamepad support"
         >
@@ -77,17 +78,26 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
         </button>
       </div>
 
-      {settings.gamepadEnabled && (
-        <div className="settings-tabs" role="tablist" aria-label="Options tabs">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'general'}
-            className={'settings-tab' + (tab === 'general' ? ' is-active' : '')}
-            onClick={() => setTab('general')}
-          >
-            General
-          </button>
+      <div className="settings-tabs" role="tablist" aria-label="Options tabs">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'general'}
+          className={'settings-tab' + (tab === 'general' ? ' is-active' : '')}
+          onClick={() => setTab('general')}
+        >
+          General
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'audio'}
+          className={'settings-tab' + (tab === 'audio' ? ' is-active' : '')}
+          onClick={() => setTab('audio')}
+        >
+          Audio
+        </button>
+        {settings.gamepadEnabled && (
           <button
             type="button"
             role="tab"
@@ -97,10 +107,12 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
           >
             Controller
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
-      {tab === 'general' || !settings.gamepadEnabled ? (
+      {tab === 'audio' ? (
+        <AudioSettingsFields settings={settings} onChange={onChange} />
+      ) : tab === 'general' || !settings.gamepadEnabled ? (
         <>
       <div className="setting-row">
         <label className="setting-label" htmlFor={prefix + '-sens'}>
@@ -353,26 +365,6 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
         )}
       </div>
 
-      <div className="setting-row">
-        <label className="setting-label" htmlFor={prefix + '-vol'}>
-          Volume
-        </label>
-        <div className="setting-inline">
-          <input
-            id={prefix + '-vol'}
-            className="range-input"
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={settings.volume}
-            style={fill(settings.volume, 0, 1)}
-            onChange={(e) => set('volume', Number(e.target.value))}
-          />
-          <output htmlFor={prefix + '-vol'}>{Math.round(settings.volume * 100)}%</output>
-        </div>
-      </div>
-
       <div className="setting-row setting-row--toggle">
         <span className="setting-label">
           <TargetIcon size={15} />
@@ -402,6 +394,20 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
           className={'toggle' + (settings.gore ? ' is-on' : '')}
           onClick={() => set('gore', !settings.gore)}
           aria-label="Toggle gore and blood effects"
+        >
+          <span className="toggle-knob" />
+        </button>
+      </div>
+
+      <div className="setting-row setting-row--toggle">
+        <span className="setting-label">God mode</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.godMode}
+          className={'toggle' + (settings.godMode ? ' is-on' : '')}
+          onClick={() => set('godMode', !settings.godMode)}
+          aria-label="Toggle god mode (player invulnerability)"
         >
           <span className="toggle-knob" />
         </button>

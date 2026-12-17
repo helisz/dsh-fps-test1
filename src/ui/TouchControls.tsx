@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import nipplejs from 'nipplejs';
+import { audioEngine } from '../game/audio';
 import type { GameSnapshot } from '../game/types';
 import { useFullscreen } from './fullscreen';
 import { FullscreenIcon, JumpIcon, ReloadIcon, TargetIcon, WeaponIcon } from './icons';
@@ -189,6 +190,7 @@ export function TouchControls({
           aria-label="Enter fullscreen"
           onClick={(event) => {
             event.stopPropagation();
+            audioEngine.uiClick();
             void toggleFullscreen();
           }}
         >

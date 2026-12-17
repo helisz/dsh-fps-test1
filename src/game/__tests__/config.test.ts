@@ -3,6 +3,9 @@ import {
   ALL_WEAPON_ORDER,
   DEFAULT_MATCH_CONFIG,
   DIFFICULTIES,
+  PLAYER_GRAVITY,
+  PLAYER_JUMP_HEIGHT,
+  PLAYER_JUMP_VELOCITY,
   SCORE_LIMIT_OPTIONS,
   WEAPONS,
   accuracyPercent,
@@ -52,6 +55,9 @@ describe('game configuration', () => {
   });
 
   it('defaults TDM options to Normal 5v5, 60 kills and 5 minutes, with 90/120 kill limits', () => {
+    expect(sanitizeSettings(null).fov).toBe(75);
+    expect(PLAYER_JUMP_HEIGHT).toBeCloseTo(1.1, 6);
+    expect((PLAYER_JUMP_VELOCITY * PLAYER_JUMP_VELOCITY) / (2 * PLAYER_GRAVITY)).toBeCloseTo(1.1, 6);
     expect(DEFAULT_MATCH_CONFIG.difficulty).toBe('normal');
     expect(DEFAULT_MATCH_CONFIG.blueSize).toBe(5);
     expect(DEFAULT_MATCH_CONFIG.redSize).toBe(5);
@@ -82,6 +88,23 @@ describe('game configuration', () => {
     expect(s.volume).toBe(1);
     expect(s.gore).toBe(false);
     expect(s.graphics).toBe('auto');
+    expect(s.godMode).toBe(false);
+    expect(sanitizeSettings({ godMode: true }).godMode).toBe(true);
+    expect(s.sfxVolume).toBe(0.9);
+    expect(s.uiVolume).toBe(0.8);
+    expect(s.ambientVolume).toBe(0.7);
+    expect(s.audioSpatial).toBe('hrtf');
+    const audio = sanitizeSettings({
+      sfxVolume: 9,
+      uiVolume: -2,
+      ambientVolume: 0.42,
+      audioSpatial: 'equalpower',
+    });
+    expect(audio.sfxVolume).toBe(1);
+    expect(audio.uiVolume).toBe(0);
+    expect(audio.ambientVolume).toBe(0.4);
+    expect(audio.audioSpatial).toBe('equalpower');
+    expect(sanitizeSettings({ audioSpatial: 'bogus' as never }).audioSpatial).toBe('hrtf');
     expect(s.autoFire).toBe(false);
     expect(sanitizeSettings({ autoFire: true }).autoFire).toBe(true);
     expect(sanitizeSettings({ autoFire: 'yes' as never }).autoFire).toBe(false);
