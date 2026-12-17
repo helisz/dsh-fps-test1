@@ -273,6 +273,8 @@ export class Game implements ZombieHost {
   private playerKillerName = '';
   private playerKillerWeapon: KillCause | null = null;
   private playerKillerHeadshot = false;
+  /** Bot that killed the player, used for the third-person death camera. */
+  private playerKiller: Bot | null = null;
   private deathT = 0;
   private shotsFired = 0;
   private shotsHit = 0;
@@ -616,6 +618,7 @@ export class Game implements ZombieHost {
     this.playerKillerName = source;
     this.playerKillerWeapon = null;
     this.playerKillerHeadshot = false;
+    this.playerKiller = null;
     this.player.alive = false;
     this.deathT = 0;
     this.reloading = false;
@@ -1038,6 +1041,7 @@ export class Game implements ZombieHost {
     this.playerKillerName = '';
     this.playerKillerWeapon = null;
     this.playerKillerHeadshot = false;
+    this.playerKiller = null;
     this.playerRespawnAt = 0;
   }
 
@@ -2334,6 +2338,61 @@ export class Game implements ZombieHost {
 
   private updateDeathCamera(dt: number): void {
     this.deathT = Math.min(1, this.deathT + dt * 2.4);
+    const killer = !this.zombie ? this.playerKiller : null;
+    if (killer) {
+      const fwdX = -Math.sin(killer.yaw);
+      const fwdZ = -Math.cos(killer.yaw);
+      const rightX = Math.cos(killer.yaw);
+      const rightZ = -Math.sin(killer.yaw);
+      const desired = new THREE.Vector3(
+        killer.x - fwdX * 3.8 + rightX * 0.9,
+        killer.y + 2.15,
+        killer.z - fwdZ * 3.8 + rightZ * 0.9,
+      );
+
+      // Keep the third-person camera out of cover behind the killer.
+      const rayOrigin = new THREE.Vector3(killer.x, killer.y + 1.45, killer.z);
+      const toCamera = desired.clone().sub(rayOrigin);
+      const distance = toCamera.length();
+      if (distance > 0.001) {
+        toCamera.multiplyScalar(1 / distance);
+        const hit = this.world.raycast(rayOrigin, toCamera, distance);
+        if (hit) {
+          // Never place the camera beyond a wall even when the killer is backed right against it.
+          const safe = Math.min(distance, Math.max(0.12, hit.distance - 0.2));
+          desired.copy(rayOrigin).addScaledVector(toCamera, safe);
+        }
+      }
+      desired.y = Math.max(desired.y, this.world.groundHeight(desired.x, desired.z) + 0.4);
+
+      // Ease toward the killer, but cut straight there if a wall blocks the path.
+      const gap = desired.clone().sub(this.camera.position);
+      const gapDistance = gap.length();
+      if (gapDistance > 0.25) {
+        gap.multiplyScalar(1 / gapDistance);
+        const blocked = this.world.raycast(this.camera.position, gap, gapDistance - 0.2);
+        if (blocked) this.camera.position.copy(desired);
+        else this.camera.position.lerp(desired, 1 - Math.exp(-9 * dt));
+      } else {
+        this.camera.position.copy(desired);
+      }
+
+      // Look past the killer in the direction they are aiming, so they sit in the third-person frame.
+      const lookTarget = new THREE.Vector3(
+        killer.x + fwdX * 2.4,
+        killer.y + 1.35,
+        killer.z + fwdZ * 2.4,
+      );
+      const targetQuat = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().lookAt(this.camera.position, lookTarget, new THREE.Vector3(0, 1, 0)),
+      );
+      this.camera.quaternion.slerp(targetQuat, 1 - Math.exp(-12 * dt));
+      this.camera.fov = damp(this.camera.fov, this.settings.fov, 8, dt);
+      this.camera.updateProjectionMatrix();
+      return;
+    }
+
+    // Self-kill, Zombie, or an unresolved killer: fall back to the body camera.
     const e = 1 - Math.pow(1 - this.deathT, 3);
     this.camera.position.set(this.player.x, this.player.y + PLAYER_EYE_HEIGHT - 0.85 * e, this.player.z);
     this.camera.rotation.set(this.pitch * (1 - 0.4 * e) + 0.06 * e, this.yaw, 0.3 * e, 'YXZ');
@@ -2556,6 +2615,7 @@ export class Game implements ZombieHost {
       this.playerKillerName = selfKill ? 'YOURSELF' : killer.name;
       this.playerKillerWeapon = weaponId;
       this.playerKillerHeadshot = headshot;
+      this.playerKiller = selfKill || !(killer instanceof Bot) ? null : killer;
       this.flashWhiteUntil = 0;
       this.flashFadeEnd = 0;
       this.flashFadeDuration = 0;

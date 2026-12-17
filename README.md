@@ -36,6 +36,7 @@ The production site is deployed by `.github/workflows/deploy.yml` on pushes to `
 - **TDM class selection:** **DEPLOY**, **RESTART**, and **PLAY AGAIN** open the class picker before the countdown. It lists Assault, Support, and Recon with their guns, throwable, skill, cooldown, and a short description. Confirm to start the match; Back returns to the screen underneath. The chosen class is remembered.
 - **Deploy:** confirming a TDM class, or pressing **DEPLOY** in Zombie, starts a three-second deep-blue fade showing the mode and map. Movement, weapons, bots, throwables, and objective clocks stay frozen; the normal HUD and touch controls appear when the fade ends.
 - **In-game class change:** TDM has a class button just left of the pause button on touch, a `B` shortcut on desktop, and **CHANGE CLASS** in the pause menu. Opening the picker pauses the match. The selection is pending and only takes effect on the next respawn; the current life keeps its guns, throwable, and skill. The HUD shows **NEXT LIFE: CLASS** while a change is pending.
+- **TDM death camera:** while down, the camera moves to a collision-safe third-person view behind the bot that scored the kill and follows that bot as it moves. Self-kills and Zombie deaths keep the body-fall camera. Respawning restores the first-person view.
 - **Pause:** **RESUME** sits in the same action row as **RESTART** and **QUIT**, right-aligned. The pause panel also shows the current class and a **CHANGE CLASS** button. Settings are always visible.
 - **Results:** TDM always shows the full scoreboard; Zombie runs show their run summary. **PLAY AGAIN** for TDM and **RETRY** for Zombie stay fixed at the bottom-right; **MENU** returns to the title screen.
 
@@ -214,7 +215,7 @@ docs/                        older design notes and earlier screenshots
 - `npm run typecheck` passes.
 - `npm test` runs 37 logic tests across navigation, physics, configuration, TDM class/ability helpers, Zombie data, and Ice Arena collision geometry.
 - `npm run build` succeeds with the relative Vite base.
-- Headless Chromium checks cover the pre-countdown and in-game class menus, Desktop/Mobile HUDs, 320×568, 568×320, 844×390, and 1280×800 layouts, desktop keys 3/4, mobile SWAP/skill/throw buttons, minimap enemy hiding/reveal, through-wall red dots, flash whiteout, grenade falloff/self-kill/cover blocking, flash cover/facing/self-half, all three skills, per-respawn bot class rerolls and delayed bot class actions, and Zombie regression.
+- Headless Chromium checks cover the pre-countdown and in-game class menus, Desktop/Mobile HUDs, 320×568, 568×320, 844×390, and 1280×800 layouts, desktop keys 3/4, mobile SWAP/skill/throw buttons, minimap enemy hiding/reveal, through-wall red dots, flash whiteout, grenade falloff/self-kill/cover blocking, flash cover/facing/self-half, all three skills, the killer-tracking TDM death camera and first-person respawn, per-respawn bot class rerolls and delayed bot class actions, and Zombie regression.
 
 ## Known limits
 
