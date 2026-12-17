@@ -528,7 +528,7 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
   return {
     sensitivity: clamp(num(raw.sensitivity, DEFAULT_SETTINGS.sensitivity), 0.2, 3),
     fov: clamp(Math.round(num(raw.fov, DEFAULT_SETTINGS.fov) / 5) * 5, 60, 120),
-    uiScale: Math.round(clamp(num(raw.uiScale, DEFAULT_SETTINGS.uiScale), 0.75, 1.25) * 20) / 20,
+    uiScale: Math.round(clamp(num(raw.uiScale, DEFAULT_SETTINGS.uiScale), 0.5, 2) * 20) / 20,
     volume: clamp(num(raw.volume, DEFAULT_SETTINGS.volume), 0, 1),
     gore: typeof raw.gore === 'boolean' ? raw.gore : DEFAULT_SETTINGS.gore,
     graphics:

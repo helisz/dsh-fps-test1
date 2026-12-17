@@ -227,11 +227,11 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
               id={prefix + '-ui-scale'}
               className="range-input"
               type="range"
-              min={0.75}
-              max={1.25}
+              min={0.5}
+              max={2}
               step={0.05}
               value={settings.uiScale}
-              style={fill(settings.uiScale, 0.75, 1.25)}
+              style={fill(settings.uiScale, 0.5, 2)}
               onChange={(e) => set('uiScale', Number(e.target.value))}
             />
             <output htmlFor={prefix + '-ui-scale'}>{Math.round(settings.uiScale * 100)}%</output>
@@ -240,7 +240,8 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
             {[
               { value: 0.8, label: '80%' },
               { value: 1, label: '100%' },
-              { value: 1.2, label: '120%' },
+              { value: 1.5, label: '150%' },
+              { value: 2, label: '200%' },
             ].map((preset) => (
               <button
                 key={preset.label}

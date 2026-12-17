@@ -65,6 +65,8 @@ body,
 
 html {
   background: var(--ink-950);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -145,12 +147,15 @@ kbd {
 }
 
 /* Global UI scale layer: fixed UI children stay pinned to the viewport edges and
-   center while their sizes scale with --ui-scale; the WebGL canvas is untouched. */
+   center while their sizes scale with --ui-scale; the WebGL canvas is untouched.
+   Uses transform (not CSS zoom) for consistent iOS Safari / WebKit behavior. */
 .ui-layer {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
   z-index: 10;
-  zoom: var(--ui-scale, 1);
+  transform: scale(var(--ui-scale, 1));
+  transform-origin: top left;
   pointer-events: none;
 }
 

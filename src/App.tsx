@@ -63,9 +63,47 @@ function detectTouchMode(): boolean {
     if (forced === '0') return false;
     const coarse = window.matchMedia('(pointer: coarse)').matches;
     const noHover = window.matchMedia('(hover: none)').matches;
-    return coarse || (noHover && navigator.maxTouchPoints > 0);
+    const iosTouch = isIosTouchDevice() && navigator.maxTouchPoints > 0;
+    return coarse || (noHover && navigator.maxTouchPoints > 0) || iosTouch;
   } catch {
     return false;
+  }
+}
+
+function isIosTouchDevice(): boolean {
+  try {
+    const ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/i.test(ua)) return true;
+    // iPadOS 13+ reports a desktop Mac platform with touch points.
+    return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  } catch {
+    return false;
+  }
+}
+
+/** iOS Safari can auto-zoom/shrink the viewport; compensate the UI while it is scaled out. */
+function readIosViewportCompensation(): number {
+  if (!isIosTouchDevice()) return 1;
+  try {
+    let compensation = 1;
+    const scale = window.visualViewport?.scale;
+    if (typeof scale === 'number' && Number.isFinite(scale) && scale > 0 && scale < 0.98) {
+      compensation = Math.max(compensation, 1 / scale);
+    }
+    // Safari page zoom / auto-fit can inflate the layout viewport relative to the device screen.
+    const screenLong = Math.max(window.screen.width, window.screen.height);
+    const screenShort = Math.min(window.screen.width, window.screen.height);
+    const viewLong = Math.max(window.innerWidth, window.innerHeight);
+    const viewShort = Math.min(window.innerWidth, window.innerHeight);
+    if (screenLong > 0 && screenShort > 0) {
+      const layoutRatio = Math.max(viewLong / screenLong, viewShort / screenShort);
+      if (Number.isFinite(layoutRatio) && layoutRatio > 1.15) {
+        compensation = Math.max(compensation, layoutRatio);
+      }
+    }
+    return Math.min(2.5, compensation);
+  } catch {
+    return 1;
   }
 }
 
@@ -95,6 +133,20 @@ export default function App() {
   const fullscreen = useFullscreen();
 
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences());
+  const [iosViewportComp, setIosViewportComp] = useState(() => readIosViewportCompensation());
+  useEffect(() => {
+    const update = () => setIosViewportComp(readIosViewportCompensation());
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    window.visualViewport?.addEventListener('resize', update);
+    update();
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+      window.visualViewport?.removeEventListener('resize', update);
+    };
+  }, []);
+  const effectiveUiScale = Math.min(4, Math.max(0.4, preferences.settings.uiScale * iosViewportComp));
   // Enabling Gamepad support is the single source of truth for the gamepad UI:
   // touch devices switch to the desktop HUD layout + Xbox prompts immediately,
   // without waiting for the browser to expose a connected pad.
@@ -480,7 +532,11 @@ export default function App() {
 
       <div
         className="ui-layer"
-        style={{ '--ui-scale': preferences.settings.uiScale } as CSSProperties}
+        style={{
+          '--ui-scale': effectiveUiScale,
+          width: `${100 / effectiveUiScale}%`,
+          height: `${100 / effectiveUiScale}%`,
+        } as CSSProperties}
       >
       {!fatal && (
         <div className={`boot-curtain${ready ? ' is-hidden' : ''}`} aria-hidden={ready}>
