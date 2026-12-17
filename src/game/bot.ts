@@ -14,6 +14,7 @@ import {
   WEAPONS,
 } from './config';
 import { angleDelta } from './physics';
+import { DESTINY_ENEMY_AGGRESSION } from './destiny/destinyData';
 import { VitalsSystem } from '../systems/VitalsSystem';
 import { TDM_CLASSES, getClassPrimary } from './classes';
 import type {
@@ -445,7 +446,8 @@ export class Bot implements Combatant {
 
   private randomReaction(): number {
     const diff = this.difficultyDef;
-    return diff.reactionMin + Math.random() * (diff.reactionMax - diff.reactionMin);
+    const base = diff.reactionMin + Math.random() * (diff.reactionMax - diff.reactionMin);
+    return base * (this.destinyEnemy ? DESTINY_ENEMY_AGGRESSION.reactionMult : 1);
   }
 
   private nextAdvanceHold(now: number): number {
@@ -755,7 +757,8 @@ export class Bot implements Combatant {
         if (now < this.burstPauseUntil) return;
         const diff = this.difficultyDef;
         const len = this.def.botBurstMin + Math.random() * (this.def.botBurstMax - this.def.botBurstMin);
-        this.burstRemaining = Math.max(1, Math.round(len * diff.burstLenMult));
+        const lenMult = diff.burstLenMult * (this.destinyEnemy ? DESTINY_ENEMY_AGGRESSION.burstLengthMult : 1);
+        this.burstRemaining = Math.max(1, Math.round(len * lenMult));
       }
       if (now < this.nextShotAt) return;
       this.fireOne(now, target);
@@ -764,14 +767,16 @@ export class Bot implements Combatant {
       this.nextShotAt = now + interval;
       if (this.burstRemaining <= 0) {
         const diff = this.difficultyDef;
+        const pauseMult = diff.burstPauseMult * (this.destinyEnemy ? DESTINY_ENEMY_AGGRESSION.burstPauseMult : 1);
         this.burstPauseUntil =
-          now + (this.def.botPauseMin + Math.random() * (this.def.botPauseMax - this.def.botPauseMin)) * diff.burstPauseMult;
+          now + (this.def.botPauseMin + Math.random() * (this.def.botPauseMax - this.def.botPauseMin)) * pauseMult;
       }
     } else {
       if (now < this.nextShotAt) return;
       this.fireOne(now, target);
       const diff = this.difficultyDef;
-      const pause = (this.def.botPauseMin + Math.random() * (this.def.botPauseMax - this.def.botPauseMin)) * diff.burstPauseMult;
+      const pauseMult = diff.burstPauseMult * (this.destinyEnemy ? DESTINY_ENEMY_AGGRESSION.burstPauseMult : 1);
+      const pause = (this.def.botPauseMin + Math.random() * (this.def.botPauseMax - this.def.botPauseMin)) * pauseMult;
       this.nextShotAt = now + Math.max(pause, this.def.fireInterval * this.def.botFireIntervalMult);
     }
   }

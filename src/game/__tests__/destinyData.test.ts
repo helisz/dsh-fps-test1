@@ -7,8 +7,13 @@ import {
   DESTINY_CARDS,
   DESTINY_DIFFICULTY,
   DESTINY_ENEMY_BULLET_SPEED,
+  DESTINY_ENEMY_DAMAGE_SCALE,
+  DESTINY_ENEMY_AGGRESSION,
   DESTINY_WEAPON_CHOICES,
   DESTINY_WAVES_PER_LEVEL,
+  DESTINY_ZOMBIE_SHARE,
+  DESTINY_ZOMBIE_ATTACK_INTERVAL_MULT,
+  destinyBasicEnemyComposition,
   destinyBigBossHealth,
   destinyEnemyDamage,
   destinyEnemyBulletSpeed,
@@ -72,9 +77,19 @@ describe('Destiny mode data', () => {
     expect(destinyBigBossHealth(1, 'normal')).toBe(DESTINY_BIG_BOSS_BASE_HP);
     expect(destinyBigBossHealth(4, 'normal')).toBeGreaterThan(destinyBigBossHealth(1, 'normal'));
     expect(destinyEnemyDamage(1, 'hard', 10)).toBeCloseTo(
-      10 * DESTINY_DIFFICULTY.hard.enemyDamageMult,
+      10 * DESTINY_DIFFICULTY.hard.enemyDamageMult * DESTINY_ENEMY_DAMAGE_SCALE,
       5,
     );
+    expect(DESTINY_ENEMY_DAMAGE_SCALE).toBe(0.5);
+    expect(DESTINY_ENEMY_AGGRESSION.reactionMult).toBeGreaterThan(1);
+    expect(DESTINY_ENEMY_AGGRESSION.burstPauseMult).toBeGreaterThan(1);
+    expect(DESTINY_ENEMY_AGGRESSION.burstLengthMult).toBeLessThan(1);
+    expect(DESTINY_ENEMY_AGGRESSION.bossAttackIntervalMult).toBeGreaterThan(1);
+    expect(DESTINY_ZOMBIE_SHARE).toBe(0.6);
+    expect(DESTINY_ZOMBIE_ATTACK_INTERVAL_MULT).toBeGreaterThan(1);
+    expect(destinyBasicEnemyComposition(3)).toEqual({ zombies: 2, bots: 1 });
+    expect(destinyBasicEnemyComposition(4)).toEqual({ zombies: 2, bots: 2 });
+    expect(destinyBasicEnemyComposition(5)).toEqual({ zombies: 3, bots: 2 });
     expect(DESTINY_ENEMY_BULLET_SPEED).toBe(20);
     expect(destinyEnemyBulletSpeed('easy')).toBeCloseTo(18, 5);
     expect(destinyEnemyBulletSpeed('normal')).toBe(20);

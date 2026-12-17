@@ -544,7 +544,6 @@ export class Game implements ZombieHost, DestinyHost {
     this.effects = new Effects(this.world.scene);
     this.effects.setGore(this.settings.gore);
     this.renderer.setClearColor(mapId === 'italian-town' ? '#9cd3f8' : mapId === 'spooky-house' ? '#0b1018' : '#bfe8ff', 1);
-    if (mapId === 'destiny-arena') this.renderer.setClearColor('#120b2c', 1);
     this.postFX?.setWorld(this.world.scene);
     this.applyShadowQuality();
     this.syncEnvironment();
@@ -3104,6 +3103,8 @@ export class Game implements ZombieHost, DestinyHost {
     if (this.destiny) {
       const bossHit = this.destiny.raycastBoss(origin, this.autoFireDir, maxDistance);
       if (bossHit && bossHit.distance < nearestDist) nearestDist = bossHit.distance;
+      const zombieHit = this.destiny.raycastZombie(origin, this.autoFireDir, maxDistance);
+      if (zombieHit && zombieHit.distance < nearestDist) nearestDist = zombieHit.distance;
     }
     if (!Number.isFinite(nearestDist)) {
       this.autoFireCached = false;
@@ -3596,7 +3597,7 @@ export class Game implements ZombieHost, DestinyHost {
     return this.getVitals(actor).applyDamage(amount);
   }
 
-  /** Destiny player shot: bosses use their own scaled hitboxes; red bots reuse TDM ballistics. */
+  /** Destiny player shot: bosses/zombies use scaled hitboxes; red bots reuse TDM ballistics. */
   private resolveDestinyShot(
     origin: THREE.Vector3,
     dir: THREE.Vector3,
@@ -3609,41 +3610,30 @@ export class Game implements ZombieHost, DestinyHost {
     const mode = this.destiny;
     if (mode) {
       const bossHit = mode.raycastBoss(origin, dir, maxDistance);
-      if (bossHit) {
-        let nearestOther = Infinity;
-        for (const bot of this.bots) {
-          if (!bot.alive || bot.team === this.player.team) continue;
-          const hit = rayCharacter(origin, dir, this.buildCharacterBox(bot), maxDistance);
-          if (hit && hit.distance < nearestOther) nearestOther = hit.distance;
+      const zombieHit = mode.raycastZombie(origin, dir, maxDistance);
+      let botNearest = Infinity;
+      for (const bot of this.bots) {
+        if (!bot.alive || bot.team === this.player.team) continue;
+        const hit = rayCharacter(origin, dir, this.buildCharacterBox(bot), maxDistance);
+        if (hit && hit.distance < botNearest) botNearest = hit.distance;
+      }
+      const worldHit = this.world.raycast(origin, dir, maxDistance);
+      const worldDist = worldHit ? worldHit.distance : Infinity;
+      const bossDist = bossHit ? bossHit.distance : Infinity;
+      const zombieDist = zombieHit ? zombieHit.distance : Infinity;
+
+      if (bossHit && bossDist <= Math.min(zombieDist, botNearest, worldDist) - 0.01) {
+        const applied = mode.applyBossHit(bossHit, baseDamage, dir, weaponId, headMult);
+        if (applied) {
+          this.finishDestinySpecialHit(applied, baseDamage, headMult, countHitStat);
+          return { hitCharacter: true, kill: applied.kill, headshot: applied.headshot, endPoint: bossHit.point };
         }
-        const worldHit = this.world.raycast(origin, dir, maxDistance);
-        if (worldHit && worldHit.distance < nearestOther) nearestOther = worldHit.distance;
-        if (bossHit.distance <= nearestOther - 0.01) {
-          const applied = mode.applyBossHit(bossHit, baseDamage, dir, weaponId, headMult);
-          if (applied) {
-            const headshot = applied.headshot;
-            if (countHitStat) this.shotsHit++;
-            this.playerDamage += baseDamage * (headshot ? headMult : 1);
-            if (applied.kill) {
-              this.bumpStat(this.player.id, 'kills');
-              if (headshot) this.playerHeadshotKills++;
-              this.audio.hitmarker('kill');
-              this.haptics.hit(headshot, true);
-              this.store.emit({ type: 'hitmarker', kill: true, headshot });
-              this.store.emit({
-                type: 'kill-popup',
-                text: `${headshot ? 'HEADSHOT' : 'KILL'} +${headshot ? 150 : 100}`,
-                headshot,
-                kill: true,
-                streak: 1,
-              });
-            } else {
-              this.audio.hitmarker(headshot ? 'headshot' : 'hit');
-              this.haptics.hit(headshot, false);
-              this.store.emit({ type: 'hitmarker', kill: false, headshot });
-            }
-            return { hitCharacter: true, kill: applied.kill, headshot, endPoint: bossHit.point };
-          }
+      }
+      if (zombieHit && zombieDist <= Math.min(bossDist, botNearest, worldDist) - 0.01) {
+        const applied = mode.applyZombieHit(zombieHit, baseDamage, dir, weaponId, headMult);
+        if (applied) {
+          this.finishDestinySpecialHit(applied, baseDamage, headMult, countHitStat);
+          return { hitCharacter: true, kill: applied.kill, headshot: applied.headshot, endPoint: zombieHit.point };
         }
       }
     }
@@ -3657,6 +3647,35 @@ export class Game implements ZombieHost, DestinyHost {
       weaponId,
       countHitStat,
     );
+  }
+
+  private finishDestinySpecialHit(
+    applied: { kill: boolean; headshot: boolean },
+    baseDamage: number,
+    headMult: number,
+    countHitStat: boolean,
+  ): void {
+    const headshot = applied.headshot;
+    if (countHitStat) this.shotsHit++;
+    this.playerDamage += baseDamage * (headshot ? headMult : 1);
+    if (applied.kill) {
+      this.bumpStat(this.player.id, 'kills');
+      if (headshot) this.playerHeadshotKills++;
+      this.audio.hitmarker('kill');
+      this.haptics.hit(headshot, true);
+      this.store.emit({ type: 'hitmarker', kill: true, headshot });
+      this.store.emit({
+        type: 'kill-popup',
+        text: `${headshot ? 'HEADSHOT' : 'KILL'} +${headshot ? 150 : 100}`,
+        headshot,
+        kill: true,
+        streak: 1,
+      });
+    } else {
+      this.audio.hitmarker(headshot ? 'headshot' : 'hit');
+      this.haptics.hit(headshot, false);
+      this.store.emit({ type: 'hitmarker', kill: false, headshot });
+    }
   }
 
   private resolveBallistic(

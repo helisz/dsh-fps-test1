@@ -41,6 +41,19 @@ export const DESTINY_BIG_BOSS_DAMAGE = 35;
 export const DESTINY_ENEMY_BULLET_SPEED = 20;
 export const DESTINY_ENEMY_BULLET_MAX_RANGE = 60;
 export const DESTINY_ENEMY_BULLET_MAX_ACTIVE = 96;
+/** Share of each wave's basic enemies replaced by melee-only walker zombies. */
+export const DESTINY_ZOMBIE_SHARE = 0.6;
+export const DESTINY_ZOMBIE_SPEED_MULT = 0.95;
+export const DESTINY_ZOMBIE_ATTACK_INTERVAL_MULT = 1.25;
+/** Global multiplier applied to all Destiny enemy damage (grunts, bosses, projectiles). */
+export const DESTINY_ENEMY_DAMAGE_SCALE = 0.5;
+/** Destiny-only enemy aggression tuning: slower reactions, shorter bursts, longer pauses. */
+export const DESTINY_ENEMY_AGGRESSION = {
+  reactionMult: 1.35,
+  burstLengthMult: 0.8,
+  burstPauseMult: 1.4,
+  bossAttackIntervalMult: 1.25,
+} as const;
 
 export function destinyEnemyBulletSpeed(difficulty: Difficulty): number {
   return DESTINY_ENEMY_BULLET_SPEED * DESTINY_DIFFICULTY[difficulty].bulletSpeedMult;
@@ -63,7 +76,7 @@ export function destinyBigBossHealth(level: number, difficulty: Difficulty): num
 
 export function destinyEnemyDamage(level: number, difficulty: Difficulty, base: number): number {
   const mods = DESTINY_DIFFICULTY[difficulty];
-  return base * (1 + 0.1 * (level - 1)) * mods.enemyDamageMult;
+  return base * (1 + 0.1 * (level - 1)) * mods.enemyDamageMult * DESTINY_ENEMY_DAMAGE_SCALE;
 }
 
 export type DestinyCardId =
@@ -247,6 +260,12 @@ export function destinyCardHud(id: DestinyCardId, stacks: DestinyCardStacks): De
 
 export function rollDestinyGruntCount(rng: () => number = Math.random): number {
   return 3 + Math.floor(rng() * 3);
+}
+
+export function destinyBasicEnemyComposition(count: number): { zombies: number; bots: number } {
+  const total = Math.max(0, Math.round(count));
+  const zombies = Math.min(total, Math.max(0, Math.round(total * DESTINY_ZOMBIE_SHARE)));
+  return { zombies, bots: total - zombies };
 }
 
 export function destinyLevelScale(level: number): number {

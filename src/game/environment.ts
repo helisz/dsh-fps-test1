@@ -13,7 +13,7 @@ export const ENVIRONMENT_INTENSITY: Record<MapId, number> = {
   'ice-arena': 0.7,
   'italian-town': 0.85,
   'spooky-house': 0.45,
-  'destiny-arena': 0.35,
+  'destiny-arena': 0.85,
 };
 
 export class EnvironmentLibrary {

@@ -20,7 +20,7 @@ import { rayCharacter, type CharacterBox } from '../physics';
 import type { World } from '../world/World';
 import { TDM_CLASS_ORDER } from '../classes';
 import { createZombieRig, type ZombieAnim, type ZombieRig } from '../zombieModels';
-import { ZOMBIE_KINDS } from '../zombieData';
+import { ZOMBIE_KINDS, type ZombieKindDef } from '../zombieData';
 import {
   DESTINY_BOSS_SPAWN,
   DESTINY_GATE,
@@ -35,14 +35,18 @@ import {
   DESTINY_DIFFICULTY,
   DESTINY_ENEMY_BULLET_MAX_ACTIVE,
   DESTINY_ENEMY_BULLET_MAX_RANGE,
+  DESTINY_ZOMBIE_ATTACK_INTERVAL_MULT,
+  DESTINY_ZOMBIE_SPEED_MULT,
   DESTINY_MINI_BOSS_DAMAGE,
   DESTINY_MINI_BOSS_SCALE,
   DESTINY_WAVES_PER_LEVEL,
   DESTINY_BIG_BOSS_EVERY,
   DESTINY_WEAPON_CHOICES,
   destinyBigBossHealth,
+  destinyBasicEnemyComposition,
   destinyCardHud,
   destinyEnemyDamage,
+  DESTINY_ENEMY_AGGRESSION,
   destinyMiniBossHealth,
   destinyModifiersFor,
   destinyEnemyBulletSpeed,
@@ -123,6 +127,44 @@ interface DestinyBossActor {
   growlAt: number;
 }
 
+type DestinyQueueEntry =
+  | { kind: 'bot'; classId: TdmClassId }
+  | { kind: 'zombie' };
+
+interface DestinyZombieActor {
+  id: number;
+  def: ZombieKindDef;
+  rig: ZombieRig;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  damage: number;
+  attackRange: number;
+  attackInterval: number;
+  attackWindup: number;
+  attackDuration: number;
+  alive: boolean;
+  deathAt: number;
+  removeFlag: boolean;
+  attack: { t: number; hitDone: boolean } | null;
+  nextAttackAt: number;
+  path: NavPoint[] | null;
+  pathIndex: number;
+  nextPathAt: number;
+  growlAt: number;
+}
+
+export interface DestinyZombieRayHit {
+  zombieId: number;
+  distance: number;
+  point: THREE.Vector3;
+  headshot: boolean;
+}
+
 export interface DestinyBossRayHit {
   bossId: number;
   distance: number;
@@ -187,7 +229,7 @@ export class DestinyMode {
   private cardsValue: DestinyCardId[] | null = null;
   private readonly weaponChoicesValue: WeaponId[] = [...DESTINY_WEAPON_CHOICES];
 
-  private queue: TdmClassId[] = [];
+  private queue: DestinyQueueEntry[] = [];
   private nextSpawnAt = 0;
   private miniBossPending = false;
   private miniBossSpawnAt = Infinity;
@@ -195,6 +237,8 @@ export class DestinyMode {
   private waveClearAt: number | null = null;
   private nextBossId = 1;
   private bosses: DestinyBossActor[] = [];
+  private nextZombieId = 1;
+  private zombies: DestinyZombieActor[] = [];
   private readonly aimAssistPool = new Map<number, AimAssistTarget>();
   private readonly aimAssistBuffer: AimAssistTarget[] = [];
 
@@ -261,17 +305,24 @@ export class DestinyMode {
     return count;
   }
 
+  private get aliveZombieCount(): number {
+    let count = 0;
+    for (const zombie of this.zombies) if (zombie.alive) count++;
+    return count;
+  }
+
   private get remainingEnemies(): number {
     return (
       this.queue.length +
       (this.miniBossPending ? 1 : 0) +
       this.host.destinyAliveBots() +
-      this.aliveBossCount
+      this.aliveBossCount +
+      this.aliveZombieCount
     );
   }
 
   private get aliveEnemies(): number {
-    return this.host.destinyAliveBots() + this.aliveBossCount;
+    return this.host.destinyAliveBots() + this.aliveBossCount + this.aliveZombieCount;
   }
 
   get bossHud(): DestinyBossHud | null {
@@ -429,12 +480,7 @@ export class DestinyMode {
 
     if (this.stageValue === 'portal') {
       const player = this.host.player;
-      if (
-        !player.alive ||
-        this.queue.length > 0 ||
-        this.host.destinyAliveBots() > 0 ||
-        this.aliveBossCount > 0
-      ) {
+      if (!player.alive || this.remainingEnemies > 0) {
         return;
       }
       const dist = Math.hypot(player.x - DESTINY_PORTAL.x, player.z - DESTINY_PORTAL.z);
@@ -447,6 +493,7 @@ export class DestinyMode {
     if (this.stageValue === 'combat') {
       this.updateSpawning();
       this.updateBosses(dt);
+      this.updateZombies(dt);
       this.updateEnemyProjectiles(dt);
       this.checkWaveProgress();
     }
@@ -454,10 +501,22 @@ export class DestinyMode {
 
   private beginWave(wave: number): void {
     const count = rollDestinyGruntCount();
-    this.queue = [];
-    for (let i = 0; i < count; i++) {
-      this.queue.push(TDM_CLASS_ORDER[Math.floor(Math.random() * TDM_CLASS_ORDER.length)]);
+    const { zombies, bots } = destinyBasicEnemyComposition(count);
+    const entries: DestinyQueueEntry[] = [];
+    for (let i = 0; i < bots; i++) {
+      entries.push({
+        kind: 'bot',
+        classId: TDM_CLASS_ORDER[Math.floor(Math.random() * TDM_CLASS_ORDER.length)],
+      });
     }
+    for (let i = 0; i < zombies; i++) {
+      entries.push({ kind: 'zombie' });
+    }
+    for (let i = entries.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [entries[i], entries[j]] = [entries[j], entries[i]];
+    }
+    this.queue = entries;
     this.waveValue = wave;
     this.waveClearAt = null;
     this.miniBossPending = wave === DESTINY_WAVES_PER_LEVEL;
@@ -478,12 +537,13 @@ export class DestinyMode {
     let guard = 0;
     while (this.queue.length > 0 && this.clock >= this.nextSpawnAt && guard < 4) {
       guard++;
-      const classId = this.queue.shift()!;
+      const entry = this.queue.shift()!;
       const spawn = this.pickSpawnPoint();
       const hp = Math.round(
         100 * (1 + 0.2 * (this.levelValue - 1)) * DESTINY_DIFFICULTY[this.difficulty].enemyHpMult,
       );
-      this.host.destinySpawnGrunt(spawn, classId, hp);
+      if (entry.kind === 'zombie') this.spawnBasicZombie(spawn, hp);
+      else this.host.destinySpawnGrunt(spawn, entry.classId, hp);
       this.nextSpawnAt = this.clock + 0.55 + Math.random() * 0.45;
     }
     if (this.miniBossPending && this.clock >= this.miniBossSpawnAt) {
@@ -501,6 +561,200 @@ export class DestinyMode {
     const pool = points.length > 0 ? points : DESTINY_SPAWN_POINTS;
     const chosen = pool[Math.floor(Math.random() * pool.length)];
     return { x: chosen.x, z: chosen.z };
+  }
+
+  // -------------------------------------------------------------------------
+  // Basic melee zombies (walker): 60% of each wave's basic enemies
+  // -------------------------------------------------------------------------
+
+  private spawnBasicZombie(spawn: { x: number; z: number }, hp: number): void {
+    const def = ZOMBIE_KINDS.walker;
+    const rig = createZombieRig('walker');
+    const y = this.host.world.groundHeight(spawn.x, spawn.z);
+    const yaw = Math.atan2(-(this.host.player.x - spawn.x), -(this.host.player.z - spawn.z));
+    rig.root.position.set(spawn.x, y, spawn.z);
+    rig.root.rotation.y = yaw;
+    this.host.world.scene.add(rig.root);
+    this.zombies.push({
+      id: this.nextZombieId++,
+      def,
+      rig,
+      x: spawn.x,
+      y,
+      z: spawn.z,
+      yaw,
+      hp,
+      maxHp: hp,
+      speed: def.speed * DESTINY_ZOMBIE_SPEED_MULT,
+      damage: destinyEnemyDamage(this.levelValue, this.difficulty, def.damage),
+      attackRange: def.attackRange,
+      attackInterval: def.attackInterval * DESTINY_ZOMBIE_ATTACK_INTERVAL_MULT,
+      attackWindup: def.windup,
+      attackDuration: 0.66,
+      alive: true,
+      deathAt: 0,
+      removeFlag: false,
+      attack: null,
+      nextAttackAt: this.clock + 1.0 + Math.random() * 0.7,
+      path: null,
+      pathIndex: 0,
+      nextPathAt: 0,
+      growlAt: this.clock + 1.2 + Math.random() * 1.6,
+    });
+  }
+
+  private updateZombies(dt: number): void {
+    const player = this.host.player;
+    for (const zombie of this.zombies) {
+      if (!zombie.alive) {
+        zombie.rig.updateDeath(dt);
+        if (this.clock - zombie.deathAt > 2.4) zombie.removeFlag = true;
+        continue;
+      }
+      if (this.clock >= zombie.growlAt) {
+        zombie.growlAt = this.clock + 3.6 + Math.random() * 2.8;
+        this.host.audio.zombieGrowl('walker', { x: zombie.x, y: zombie.y + 1.1, z: zombie.z });
+      }
+
+      const dx = player.x - zombie.x;
+      const dz = player.z - zombie.z;
+      const dist = Math.hypot(dx, dz);
+      const vertical = Math.abs(player.y - zombie.y);
+      zombie.yaw = Math.atan2(-dx, -dz);
+
+      if (zombie.attack) {
+        const attack = zombie.attack;
+        attack.t += dt;
+        const progress = Math.min(1, attack.t / zombie.attackDuration);
+        if (!attack.hitDone && attack.t >= zombie.attackWindup) {
+          attack.hitDone = true;
+          if (player.alive && dist <= zombie.attackRange + 0.18 && vertical < 1.25) {
+            this.host.destinyDamagePlayer(zombie.damage, zombie.def.name, {
+              x: zombie.x,
+              z: zombie.z,
+              id: `destiny-zombie-${zombie.id}`,
+              cause: 'melee',
+            });
+          }
+          this.host.audio.zombieAttack({ x: zombie.x, y: zombie.y + 1.1, z: zombie.z });
+        }
+        if (attack.t >= zombie.attackDuration) {
+          zombie.attack = null;
+          zombie.nextAttackAt = this.clock + zombie.attackInterval;
+        }
+        this.presentZombie(zombie, dt, 0, 'attack', progress);
+        continue;
+      }
+
+      if (
+        player.alive &&
+        dist <= zombie.attackRange + 0.1 &&
+        vertical < 1.25 &&
+        this.clock >= zombie.nextAttackAt
+      ) {
+        zombie.attack = { t: 0, hitDone: false };
+        this.presentZombie(zombie, dt, 0, 'attack', 0);
+        continue;
+      }
+
+      const speedRatio = this.moveZombie(zombie, dt);
+      this.presentZombie(zombie, dt, speedRatio, 'walk', 0);
+      if (!player.alive) break;
+    }
+
+    this.separateZombies();
+    for (let i = this.zombies.length - 1; i >= 0; i--) {
+      const zombie = this.zombies[i];
+      if (!zombie.removeFlag) continue;
+      zombie.rig.dispose();
+      zombie.rig.root.parent?.remove(zombie.rig.root);
+      this.aimAssistPool.delete(-zombie.id);
+      this.zombies.splice(i, 1);
+    }
+  }
+
+  private separateZombies(): void {
+    for (let i = 0; i < this.zombies.length; i++) {
+      const a = this.zombies[i];
+      if (!a.alive) continue;
+      for (let j = i + 1; j < this.zombies.length; j++) {
+        const b = this.zombies[j];
+        if (!b.alive) continue;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const min = (a.def.radius + b.def.radius) * 0.92;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= 0.001 || dist >= min) continue;
+        const push = (min - dist) * 0.5;
+        const nx = dx / dist;
+        const nz = dz / dist;
+        const ar = this.host.world.collideMove(a.x - nx * push, a.z - nz * push, a.def.radius, a.y);
+        const br = this.host.world.collideMove(b.x + nx * push, b.z + nz * push, b.def.radius, b.y);
+        a.x = ar.x;
+        a.z = ar.z;
+        a.y = this.host.world.groundHeight(a.x, a.z, a.y);
+        b.x = br.x;
+        b.z = br.z;
+        b.y = this.host.world.groundHeight(b.x, b.z, b.y);
+      }
+    }
+  }
+
+  private moveZombie(zombie: DestinyZombieActor, dt: number): number {
+    const player = this.host.player;
+    const directDist = Math.hypot(player.x - zombie.x, player.z - zombie.z);
+    if (!zombie.path || this.clock >= zombie.nextPathAt) {
+      zombie.path = this.host.world.nav.findPath(zombie.x, zombie.z, player.x, player.z);
+      zombie.pathIndex = 0;
+      zombie.nextPathAt = this.clock + 0.55 + Math.random() * 0.2;
+    }
+    let targetX = player.x;
+    let targetZ = player.z;
+    if (zombie.path && zombie.pathIndex < zombie.path.length) {
+      let next = zombie.path[zombie.pathIndex];
+      while (next && Math.hypot(next.x - zombie.x, next.z - zombie.z) < 0.35) {
+        zombie.pathIndex++;
+        next = zombie.path[zombie.pathIndex];
+      }
+      if (next) {
+        targetX = next.x;
+        targetZ = next.z;
+      }
+    }
+    const dx = targetX - zombie.x;
+    const dz = targetZ - zombie.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.01 || directDist < zombie.attackRange * 0.72) return 0;
+    const step = Math.min(len, zombie.speed * dt);
+    const ux = dx / len;
+    const uz = dz / len;
+    const res = this.host.world.collideMove(
+      zombie.x + ux * step,
+      zombie.z + uz * step,
+      zombie.def.radius,
+      zombie.y,
+    );
+    const ground = this.host.world.groundHeight(res.x, res.z, zombie.y);
+    let moved = 0;
+    if (ground - zombie.y <= 0.42) {
+      moved = Math.hypot(res.x - zombie.x, res.z - zombie.z);
+      zombie.x = res.x;
+      zombie.z = res.z;
+      zombie.y = ground;
+    }
+    return moved / Math.max(dt * zombie.speed, 0.001);
+  }
+
+  private presentZombie(
+    zombie: DestinyZombieActor,
+    dt: number,
+    speedRatio: number,
+    anim: ZombieAnim,
+    progress: number,
+  ): void {
+    zombie.rig.root.position.set(zombie.x, zombie.y, zombie.z);
+    zombie.rig.root.rotation.y = zombie.yaw;
+    zombie.rig.update(dt, speedRatio, anim, progress);
   }
 
   private spawnBoss(kind: 'mini' | 'big'): void {
@@ -547,7 +801,7 @@ export class DestinyMode {
       deathAt: 0,
       removeFlag: false,
       attack: null,
-      nextAttackAt: this.clock + 1.0,
+      nextAttackAt: this.clock + 1.0 * DESTINY_ENEMY_AGGRESSION.bossAttackIntervalMult,
       path: null,
       pathIndex: 0,
       nextPathAt: 0,
@@ -609,7 +863,7 @@ export class DestinyMode {
         }
         if (attack.t >= boss.attackDuration) {
           boss.attack = null;
-          boss.nextAttackAt = this.clock + boss.attackInterval;
+          boss.nextAttackAt = this.clock + boss.attackInterval * DESTINY_ENEMY_AGGRESSION.bossAttackIntervalMult;
         }
         this.presentBoss(boss, dt, 0, boss.attackAnim, progress);
         continue;
@@ -699,11 +953,7 @@ export class DestinyMode {
   }
 
   private checkWaveProgress(): void {
-    const allClear =
-      this.queue.length === 0 &&
-      !this.miniBossPending &&
-      this.host.destinyAliveBots() === 0 &&
-      this.aliveBossCount === 0;
+    const allClear = this.remainingEnemies === 0;
     if (!allClear) {
       this.waveClearAt = null;
       return;
@@ -889,6 +1139,7 @@ export class DestinyMode {
     this.queue = [];
     this.clearProjectiles();
     this.host.destinyClearGruntBots();
+    this.clearZombies();
     this.clearBosses();
     this.host.world.setDestinyGateLocked(false);
     this.host.world.setDestinyConduitCleared(true);
@@ -996,6 +1247,82 @@ export class DestinyMode {
     return worldHit === null || hit.distance < worldHit.distance - 0.01;
   }
 
+  // -------------------------------------------------------------------------
+  // Basic zombie hit detection
+  // -------------------------------------------------------------------------
+
+  private buildZombieBox(zombie: DestinyZombieActor): CharacterBox {
+    return {
+      id: `destiny-zombie-${zombie.id}`,
+      feetX: zombie.x,
+      feetY: zombie.y,
+      feetZ: zombie.z,
+      headshotHeight: 0,
+      bodyHalfWidth: zombie.def.radius,
+      bodyTop: zombie.def.bodyUpper,
+      bodyBottom: zombie.def.bodyLower,
+      headRadius: zombie.def.headRadius,
+      headOffsetY: zombie.def.headCenter,
+    };
+  }
+
+  raycastZombie(
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    maxDistance: number,
+  ): DestinyZombieRayHit | null {
+    let best: DestinyZombieRayHit | null = null;
+    for (const zombie of this.zombies) {
+      if (!zombie.alive) continue;
+      const hit = rayCharacter(origin, dir, this.buildZombieBox(zombie), maxDistance);
+      if (!hit) continue;
+      if (!best || hit.distance < best.distance) {
+        best = {
+          zombieId: zombie.id,
+          distance: hit.distance,
+          point: hit.point,
+          headshot: hit.headshot,
+        };
+      }
+    }
+    return best;
+  }
+
+  applyZombieHit(
+    hit: DestinyZombieRayHit,
+    damage: number,
+    dir: THREE.Vector3,
+    weaponId: WeaponId,
+    headMultiplier: number,
+  ): { kill: boolean; headshot: boolean } | null {
+    const zombie = this.zombies.find((z) => z.id === hit.zombieId && z.alive);
+    if (!zombie) return null;
+    const headshot = hit.headshot;
+    const finalDamage = damage * (headshot ? headMultiplier : 1);
+    const lethal = zombie.hp - finalDamage <= 0;
+    const gore = this.host.effects.gore;
+    this.host.effects.spawnBloodBurst(hit.point, dir, lethal, headshot, gore);
+    zombie.hp = Math.max(0, zombie.hp - finalDamage);
+    void weaponId;
+    if (lethal) {
+      zombie.alive = false;
+      zombie.deathAt = this.clock;
+      zombie.rig.die();
+      this.killsValue += 1;
+      this.host.audio.zombieDeath({
+        x: zombie.x,
+        y: zombie.y + zombie.def.bodyUpper * 0.5,
+        z: zombie.z,
+      });
+      if (gore) {
+        const groundY = this.host.world.groundHeight(zombie.x, zombie.z);
+        this.host.effects.spawnBloodPool(zombie.x, groundY, zombie.z, 0.95 + Math.random() * 0.25, true);
+      }
+      return { kill: true, headshot };
+    }
+    return { kill: false, headshot };
+  }
+
   getAimAssistTargets(): AimAssistTarget[] {
     const targets = this.aimAssistBuffer;
     targets.length = 0;
@@ -1013,6 +1340,25 @@ export class DestinyMode {
         this.aimAssistPool.set(boss.id, target);
       } else {
         target.position.set(boss.x, boss.y, boss.z);
+        target.isAlive = true;
+      }
+      targets.push(target);
+    }
+    for (const zombie of this.zombies) {
+      if (!zombie.alive) continue;
+      const key = -zombie.id;
+      let target = this.aimAssistPool.get(key);
+      if (!target) {
+        target = {
+          id: `destiny-zombie-${zombie.id}`,
+          position: new THREE.Vector3(zombie.x, zombie.y, zombie.z),
+          radius: zombie.def.radius,
+          height: zombie.def.bodyHeight,
+          isAlive: true,
+        };
+        this.aimAssistPool.set(key, target);
+      } else {
+        target.position.set(zombie.x, zombie.y, zombie.z);
         target.isAlive = true;
       }
       targets.push(target);
@@ -1095,9 +1441,19 @@ export class DestinyMode {
     this.aimAssistBuffer.length = 0;
   }
 
+  private clearZombies(): void {
+    for (const zombie of this.zombies) {
+      zombie.rig.dispose();
+      zombie.rig.root.parent?.remove(zombie.rig.root);
+      this.aimAssistPool.delete(-zombie.id);
+    }
+    this.zombies = [];
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.clearZombies();
     this.clearBosses();
     this.clearProjectiles();
     for (const kind of Object.keys(this.projectilePool) as ProjectileVisualKind[]) {
