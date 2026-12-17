@@ -62,6 +62,12 @@ Each TDM life uses one class. Slots 1 and 2 are the class's actual guns, slot 2 
 
 Difficulty changes bot behaviour, not player health or damage. Bots are assigned a random class at spawn and again on respawn; a bot fields its class's slot-2 gun and uses that class's throwable and skill.
 
+### Characters
+
+- **Blue team — spec ops:** dark charcoal tactical suit and plated armor, full helmet with side antenna and headset, covered face mask with a narrow glowing blue visor, bright blue harness straps, thigh straps, knee pads and boots. No exposed skin.
+- **Red team — desert ranger:** tan rolled-sleeve shirt and trousers, dark four-pouch chest rig, spiky black hair with a red headband and tails, exposed face with earpiece, sand poncho with red geometric trim, red belt pouches and wrist wraps, light brown boots.
+- **Zombies:** **Walker** in a torn grey-brown work shirt with rope belt, mismatched hollow eyes and glowing shoulder/back pustules; **Runner** — visibly thinner, red `27` tank top, exposed ribs, glowing orange veins, bandages and sneakers; **Spitter** — bloated glowing green acid throat/chest sac over a stained yellow apron, dripping acid pustules; **Butcher / Brute** — a huge 2.9m boss with red eyes, blood-stained apron, chains, cleaver, spiked bracers and back pustules, who breaks in through the front door.
+
 ### Zombie Survival Night
 
 You are the only survivor in Spooky House and have one life. Eight windows and the boarded front entrance are entry points. Walkers, runners, spitters, and a brute every fifth wave attack the house, and the exterior graveyard is out of bounds.
@@ -208,14 +214,17 @@ src/
   game/
     Game.ts                  match loop, countdown, classes, throwables, flash, skills, marks, combat, ammo
     bot.ts                   bot state machine, classes, delayed class actions, blind state, navigation, firing
+    characterModel.ts        toon blue spec-ops / red desert-ranger bot rigs with held weapons, walk and death animation
+    zombieCharacterKit.ts    shared toon, outline, face-texture and decal helpers for the zombie rigs
+    zombieModels.ts          toon Walker, Runner, Spitter and Butcher/Brute rigs with attack, throw, slam, vault and death animation
     cartoonGunKit.ts         shared toon materials, canvas decals, outline/decal helpers for the cartoon weapons
     pistolModel.ts           reusable cartoon pistol: serrated slide, hazard rail, energy cell, bandage grip, extended mag
     ads.ts                   per-weapon ADS raise times plus the HMG raise-accuracy penalty helpers
     autoFirePrefs.ts         per-mode auto-fire localStorage helpers (TDM vs Zombie)
     smgModel.ts              reusable cartoon SMG: exposed rail + iron sights, orange handguard, energy cell, decals, reload parts
-    shotgunModel.ts          reusable cartoon shotgun: twin tubes, orange pump, reflex sight, shell saddle, khaki stock
+    shotgunModel.ts          reusable cartoon shotgun: twin tubes, orange pump, iron sights, shell saddle, khaki stock
     sniperModel.ts           reusable cartoon sniper: long barrel, orange handguard, khaki scope, box mag, thumbhole stock
-    hmgModel.ts              reusable cartoon HMG: perforated shroud, carry handle, ammo box/belt, 05 decals, heavy stock
+    hmgModel.ts              reusable cartoon HMG: perforated shroud, iron sights, ammo box/belt, 05 decals, heavy stock
     classes.ts               TDM classes, loadouts, throwables, skill and blast constants/helpers
     config.ts                weapons, maps, difficulty, settings, reserve helpers
     zombieData.ts            waves, enemy stats, shop prices, Zombie difficulty
@@ -237,7 +246,7 @@ docs/                        older design notes and earlier screenshots
 - `npm run typecheck` passes.
 - `npm test` runs 55 logic tests across navigation, physics, configuration, TDM class/ability helpers, per-mode auto-fire storage, ADS raise timing/spread, Zombie data, spitter goo wall/LOS collision, and Ice Arena collision geometry.
 - `npm run build` succeeds with the relative Vite base.
-- Headless Chromium checks cover the pre-countdown and in-game class menus, Desktop/Mobile HUDs, 320×568, 568×320, 844×390, and 1280×800 layouts, G throwable and 4 skill keys (old 3 no longer throws), mobile SWAP/skill/throw buttons (SWAP measured beside the ammo pill with no overlaps), minimap enemy hiding/reveal, through-wall red dots, all five cartoon weapons in first-person hip/ADS/reload views (ADS tops measured on the crosshair line except the SMG's side hold, outward reload cant, HMG 30° barrel-up / vertical box-mag reload, and hand grab points matched to the rotating magazine/pump), the HMG 0.7s raise and lower with ~3× spread while raising and wider hip spread, skill callouts (+75 HP / AMMO REFILLED / ENEMIES MARKED with smaller skill names), per-mode auto-fire memory across mode switches and reloads, the 2s last-kill delay then 1.5s WAVE COMPLETE/WAVE START curtains and delayed shop, the new shop order/prices, the results MAP SELECT flow and right-aligned action row, per-respawn bot class rerolls and delayed bot class actions, and Zombie regression.
+- Headless Chromium checks cover the pre-countdown and in-game class menus, Desktop/Mobile HUDs, 320×568, 568×320, 844×390, and 1280×800 layouts, G throwable and 4 skill keys (old 3 no longer throws), mobile SWAP/skill/throw buttons (SWAP measured beside the ammo pill with no overlaps), minimap enemy hiding/reveal, through-wall red dots, all five cartoon weapons in first-person hip/ADS/reload views (ADS tops measured on the crosshair line except the SMG's side hold, outward reload cant, HMG 30° barrel-up / vertical box-mag reload, and hand grab points matched to the rotating magazine/pump), the HMG 0.7s raise and lower with ~3× spread while raising and wider hip spread, skill callouts (+75 HP / AMMO REFILLED / ENEMIES MARKED with smaller skill names), per-mode auto-fire memory across mode switches and reloads, the 2s last-kill delay then 1.5s WAVE COMPLETE/WAVE START curtains and delayed shop, the new shop order/prices, the results MAP SELECT flow and right-aligned action row, the redesigned blue spec-ops and red desert-ranger bots plus all four new zombie rigs (preview height metrics: humans 1.90/1.93, Walker 1.93, Runner 1.86, Spitter 1.93, Butcher 2.93; in-game TDM and Spooky House captures), per-respawn bot class rerolls and delayed bot class actions, and Zombie regression.
 
 ## Known limits
 
