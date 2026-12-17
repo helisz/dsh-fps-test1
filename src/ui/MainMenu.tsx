@@ -361,7 +361,7 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
         {helpButton}
       </div>
       <div className="ui-brand">
-        <SnowflakeIcon className="ui-brand-icon" size={26} />
+        <SnowflakeIcon className="ui-brand-icon" size={22} />
         <h1 className="ui-logo">{GAME_TITLE}</h1>
         <p className="ui-tagline">{TITLE_LINE}</p>
         <button type="button" className="ui-play" onClick={() => setView('mode')}>

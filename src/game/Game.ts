@@ -1721,19 +1721,15 @@ export class Game implements ZombieHost {
 
   private getMarkTexture(): THREE.Texture {
     if (this.markTexture) return this.markTexture;
+    // Flat solid red dot: no glow, no gradient, and no white core.
     const canvas = document.createElement('canvas');
     canvas.width = 64;
     canvas.height = 64;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      const g = ctx.createRadialGradient(32, 32, 3, 32, 32, 29);
-      g.addColorStop(0, '#ffffff');
-      g.addColorStop(0.28, '#ff5548');
-      g.addColorStop(0.72, '#ff2018');
-      g.addColorStop(1, 'rgba(255, 32, 24, 0)');
-      ctx.fillStyle = g;
+      ctx.fillStyle = '#ff3b30';
       ctx.beginPath();
-      ctx.arc(32, 32, 30, 0, Math.PI * 2);
+      ctx.arc(32, 32, 26, 0, Math.PI * 2);
       ctx.fill();
     }
     const texture = new THREE.CanvasTexture(canvas);
@@ -1754,7 +1750,7 @@ export class Game implements ZombieHost {
         toneMapped: false,
       });
       const sprite = new THREE.Sprite(material);
-      sprite.scale.set(0.42, 0.42, 1);
+      sprite.scale.set(0.36, 0.36, 1);
       sprite.renderOrder = 999;
       sprite.position.set(bot.x, bot.y + 2.12, bot.z);
       this.world.scene.add(sprite);

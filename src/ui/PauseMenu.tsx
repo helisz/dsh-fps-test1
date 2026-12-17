@@ -32,55 +32,60 @@ export function PauseMenu({
   return (
     <div className="ui-overlay ui-overlay--pause" role="dialog" aria-modal="true" aria-label="Game paused">
       <div className="ui-panel ui-pause-panel">
-        <h2 className="ui-panel-title">PAUSED</h2>
-        <div className="ui-pause-stats">
-          {zombie ? (
-            <>
-              <span className="ui-stat-pill">W{zombie.wave}</span>
-              <span className="ui-stat-pill">
-                <SkullIcon size={14} />
-                {zombie.remaining}
-              </span>
-              <span className="ui-stat-pill">
-                <CoinIcon size={14} />
-                {zombie.points}
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="ui-score-blue">{snapshot.blueScore}</span>
-              <span className="ui-score-dash">—</span>
-              <span className="ui-score-red">{snapshot.redScore}</span>
-            </>
-          )}
-        </div>
-        {tdmClass && (
-          <div className="ui-pause-class">
-            <div className="ui-pause-class-info">
-              <span className="ui-pause-class-label">CLASS</span>
-              <strong className="ui-pause-class-name">{tdmClass.name}</strong>
-              {tdmPending && (
-                <span className="ui-pause-class-pending">NEXT LIFE: {tdmPending.shortName}</span>
-              )}
+        <div className="ui-pause-main">
+          <h2 className="ui-panel-title">PAUSED</h2>
+          <div className="ui-pause-stats">
+            {zombie ? (
+              <>
+                <span className="ui-stat-pill">W{zombie.wave}</span>
+                <span className="ui-stat-pill">
+                  <SkullIcon size={14} />
+                  {zombie.remaining}
+                </span>
+                <span className="ui-stat-pill">
+                  <CoinIcon size={14} />
+                  {zombie.points}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="ui-score-blue">{snapshot.blueScore}</span>
+                <span className="ui-score-dash">—</span>
+                <span className="ui-score-red">{snapshot.redScore}</span>
+              </>
+            )}
+          </div>
+          {tdmClass && (
+            <div className="ui-pause-class">
+              <div className="ui-pause-class-info">
+                <span className="ui-pause-class-label">CLASS</span>
+                <strong className="ui-pause-class-name">{tdmClass.name}</strong>
+                {tdmPending && (
+                  <span className="ui-pause-class-pending">NEXT LIFE: {tdmPending.shortName}</span>
+                )}
+              </div>
+              <button type="button" className="ui-btn ui-pause-class-btn" onClick={onOpenClass}>
+                CHANGE CLASS
+              </button>
             </div>
-            <button type="button" className="ui-btn ui-pause-class-btn" onClick={onOpenClass}>
-              CHANGE CLASS
+          )}
+          <div className="ui-pause-actions">
+            <button type="button" className="ui-btn" onClick={onRestart}>
+              RESTART
+            </button>
+            <button type="button" className="ui-btn" onClick={onQuit}>
+              QUIT
+            </button>
+            <button type="button" className="ui-btn ui-btn--primary ui-pause-resume" onClick={onResume}>
+              RESUME
             </button>
           </div>
-        )}
-        <div className="ui-pause-actions">
-          <button type="button" className="ui-btn" onClick={onRestart}>
-            RESTART
-          </button>
-          <button type="button" className="ui-btn" onClick={onQuit}>
-            QUIT
-          </button>
-          <button type="button" className="ui-btn ui-btn--primary ui-pause-resume" onClick={onResume}>
-            RESUME
-          </button>
         </div>
-        <div className="ui-pause-settings" role="group" aria-label="Settings">
-          <SettingsFields settings={settings} onChange={onSettingsChange} />
+        <div className="ui-pause-options">
+          <span className="ui-column-title">OPTIONS</span>
+          <div className="ui-pause-settings" role="group" aria-label="Settings">
+            <SettingsFields settings={settings} onChange={onSettingsChange} />
+          </div>
         </div>
       </div>
     </div>
