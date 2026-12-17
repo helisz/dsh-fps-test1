@@ -32,14 +32,15 @@
 }
 
 .app.is-touch .fps-counter {
-  top: calc(92px + env(safe-area-inset-top, 0px));
-  left: calc(10px + env(safe-area-inset-left, 0px));
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  left: calc(16px + env(safe-area-inset-left, 0px));
   padding: 4px 7px 3px;
   font-size: 10px;
 }
 
 .app.is-touch.has-fullscreen-btn .fps-counter {
-  top: calc(134px + env(safe-area-inset-top, 0px));
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  left: calc(62px + env(safe-area-inset-left, 0px));
 }
 
 /* --- Top scoreboard ------------------------------------------------------ */
