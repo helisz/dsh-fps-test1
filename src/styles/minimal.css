@@ -3843,6 +3843,30 @@
   user-select: none;
 }
 
+/* Sniper Scope-In transient cyan edge glow */
+.scope-edge-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 22;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 50%,
+    transparent 48%,
+    color-mix(in srgb, var(--scope-flash-color, #33f0ff) 32%, transparent) 100%
+  );
+  animation: scopeEdgeFade 120ms ease-out forwards;
+}
+
+@keyframes scopeEdgeFade {
+  0% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+
 
 
 

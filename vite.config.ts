@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -17,5 +18,11 @@ export default defineConfig({
   build: {
     // three.js + React are intentionally shipped as one self-contained game floor.
     chunkSizeWarningLimit: 1400,
+    rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        muzzleFlashPreview: resolve(__dirname, 'muzzle-flash-preview.html'),
+      },
+    },
   },
 });

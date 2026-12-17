@@ -195,6 +195,7 @@ export function Hud({ store, snapshot, gore, showFps = false, touchMode = false 
   const [banner, setBanner] = useState<BannerState | null>(null);
   const [killPopup, setKillPopup] = useState<KillPopupState | null>(null);
   const [hitFlash, setHitFlash] = useState<HitFlashState | null>(null);
+  const [scopeFlash, setScopeFlash] = useState<{ id: number; color: string } | null>(null);
   const [showScore, setShowScore] = useState(false);
   const seq = useRef(0);
   const timers = useRef<Record<string, number | null>>({});
@@ -235,6 +236,10 @@ export function Hud({ store, snapshot, gore, showFps = false, touchMode = false 
           streak: event.streak ?? 1,
         });
         schedule('killpopup', () => setKillPopup(null), 1250);
+      } else if (event.type === 'scope-flash') {
+        seq.current++;
+        setScopeFlash({ id: seq.current, color: event.color });
+        schedule('scopeflash', () => setScopeFlash(null), Math.max(90, Math.round(event.duration * 1000) + 40));
       }
     });
     return () => {
@@ -342,6 +347,15 @@ export function Hud({ store, snapshot, gore, showFps = false, touchMode = false 
         <div key={`splat-${hitFlash.id}`} className={`blood-splatter-wrap${hitFlash.lethal ? ' is-lethal' : ''}`}>
           <BloodSplatter />
         </div>
+      )}
+
+      {scopeFlash && (
+        <div
+          key={`scope-flash-${scopeFlash.id}`}
+          className="scope-edge-flash"
+          style={{ '--scope-flash-color': scopeFlash.color } as CSSProperties}
+          aria-hidden="true"
+        />
       )}
 
       {showFps && snapshot.fps > 0 && (

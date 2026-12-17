@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FROSTBITE · Muzzle Flash Preview</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0d1624;
+        color: #eef6ff;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        user-select: none;
+      }
+      #stage {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .crosshair {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        width: 6px;
+        height: 6px;
+        margin: -3px 0 0 -3px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.92);
+        box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.75);
+        pointer-events: none;
+        z-index: 10;
+      }
+      .scope-overlay {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 9;
+        display: none;
+        background: radial-gradient(circle at 50% 50%, transparent 28%, rgba(5, 10, 18, 0.96) 30%);
+      }
+      .scope-overlay.is-active {
+        display: block;
+      }
+      .scope-overlay::before,
+      .scope-overlay::after {
+        content: '';
+        position: absolute;
+        background: rgba(51, 240, 255, 0.7);
+      }
+      .scope-overlay::before {
+        top: 50%;
+        left: 20%;
+        right: 20%;
+        height: 1px;
+      }
+      .scope-overlay::after {
+        left: 50%;
+        top: 16%;
+        bottom: 16%;
+        width: 1px;
+      }
+      .scope-glow {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 11;
+        opacity: 0;
+        background: radial-gradient(circle at 50% 50%, transparent 46%, rgba(51, 240, 255, 0.36) 100%);
+        transition: opacity 90ms ease-out;
+      }
+      .scope-glow.is-flash {
+        opacity: 1;
+        transition: none;
+      }
+      .hud-bar {
+        position: fixed;
+        left: 50%;
+        bottom: 20px;
+        transform: translateX(-50%);
+        z-index: 20;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 14px;
+        border-radius: 14px;
+        background: rgba(11, 20, 34, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        backdrop-filter: blur(8px);
+        max-width: calc(100vw - 24px);
+      }
+      .btn-group {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      button {
+        padding: 7px 12px;
+        border-radius: 9px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.08);
+        color: #eaf4ff;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        cursor: pointer;
+        transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+      }
+      button:hover {
+        background: rgba(255, 255, 255, 0.16);
+      }
+      button:active {
+        transform: translateY(1px);
+      }
+      button.is-active {
+        background: #2596ff;
+        border-color: #7dd3fc;
+        color: #ffffff;
+      }
+      button.fire-btn {
+        background: #ff6a1a;
+        border-color: #ffb26b;
+        color: #ffffff;
+        padding: 7px 16px;
+      }
+      button.fire-btn:hover {
+        background: #ff7e38;
+      }
+      .meta {
+        position: fixed;
+        top: 14px;
+        left: 14px;
+        z-index: 20;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: rgba(11, 20, 34, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .meta strong {
+        color: #7dd3fc;
+      }
+      .divider {
+        width: 1px;
+        height: 24px;
+        background: rgba(255, 255, 255, 0.16);
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <div class="crosshair"></div>
+    <div id="scopeOverlay" class="scope-overlay"></div>
+    <div id="scopeGlow" class="scope-glow"></div>
+
+    <div class="meta">
+      <div><strong>MUZZLE FLASH LAB</strong> · Borderlands Cel-Shaded</div>
+      <div>Keys <strong>1–5</strong> switch weapon · <strong>Space</strong> / Click Fire · <strong>Right-Click</strong> hold ADS</div>
+      <div id="specLine"></div>
+    </div>
+
+    <div class="hud-bar">
+      <div class="btn-group" id="weaponButtons">
+        <button data-weapon="pistol" class="is-active">1. Pistol</button>
+        <button data-weapon="smg">2. SMG</button>
+        <button data-weapon="shotgun">3. Shotgun</button>
+        <button data-weapon="hmg">4. HMG</button>
+        <button data-weapon="sniper">5. Sniper</button>
+      </div>
+      <div class="divider"></div>
+      <div class="btn-group">
+        <button id="adsToggle">Stance: HIP</button>
+        <button id="scopeModeToggle" style="display: none">Scope: FULL</button>
+        <button id="fireBtn" class="fire-btn">FIRE (Space)</button>
+      </div>
+    </div>
+
+    <script type="module" src="./src/preview/muzzleFlashPreview.ts"></script>
+  </body>
+</html>

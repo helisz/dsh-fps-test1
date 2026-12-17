@@ -324,6 +324,9 @@ export class Game implements ZombieHost {
     this.effects = new Effects(this.world.scene);
     this.effects.setGore(this.settings.gore);
     this.viewModel = new ViewModel();
+    this.viewModel.setScopeFlashHandler((info) => {
+      this.store.emit({ type: 'scope-flash', color: info.color, duration: info.duration });
+    });
     this.input = new InputManager(canvas);
     this.input.setLockChangeHandler(() => this.handlePauseKey());
     this.audio = new AudioManager();
@@ -2405,7 +2408,8 @@ export class Game implements ZombieHost {
       this.effects.spawnTracer(muzzle, result.endPoint, '#d8f4ff', 0.012, 0.22);
     }
     this.effects.spawnMuzzleSparks(muzzle, dir, right, up, isSniper);
-    this.viewModel.fire(this.activeWeapon, 1);
+    const isADS = isSniper ? this.scoped : this.scoped || this.adsProgress > 0.35;
+    this.viewModel.fire(this.activeWeapon, 1, isADS);
     this.audio.shot(this.activeWeapon);
     if (this.mags[this.activeWeapon] <= 0) {
       this.handleEmptyMagazine();

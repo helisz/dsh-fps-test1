@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { makeFlareTexture } from './artKit';
 import { ALL_WEAPON_ORDER, WEAPONS } from './config';
+import { createMuzzleFlash, type MuzzleFlashInstance } from './muzzleFlash.js';
 import type { WeaponId } from './types';
 import { buildGunModel, type GunParts } from './weaponModels';
 
@@ -40,8 +40,7 @@ interface WeaponView {
   group: THREE.Group;
   basePos: THREE.Vector3;
   baseRot: THREE.Euler;
-  flash: THREE.Sprite;
-  flashTime: number;
+  muzzleFlash: MuzzleFlashInstance;
   kick: number;
   kickYaw: number;
   idleSeed: number;
@@ -201,7 +200,6 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
 };
 
 const KICK_STRENGTH: Record<WeaponId, number> = { pistol: 0.78, smg: 0.4, sniper: 1.35, shotgun: 1.5, lmg: 0.85 };
-const FLASH_SIZE: Record<WeaponId, number> = { pistol: 0.62, smg: 0.68, sniper: 0.96, shotgun: 0.9, lmg: 0.85 };
 const VM_SCALE: Record<WeaponId, number> = { pistol: 0.46, smg: 0.45, sniper: 0.48, shotgun: 0.48, lmg: 0.46 };
 
 function clamp01(value: number): number {
@@ -227,7 +225,7 @@ export class ViewModel {
   private weapons = new Map<WeaponId, WeaponView>();
   private active: WeaponId = 'pistol';
   private team: 'blue' | 'red' = 'blue';
-  private flare: THREE.Texture;
+  private onScopeFlash: ((info: { color: string; duration: number }) => void) | null = null;
   private swayX = 0;
   private swayY = 0;
   private elapsed = 0;
@@ -243,26 +241,28 @@ export class ViewModel {
     this.scene.add(rim);
     this.camera.position.set(0, 0, 0);
 
-    this.flare = makeFlareTexture();
-    this.flare.userData.keep = true;
-
     this.rebuildWeapons(initialTeam);
+  }
+
+  setScopeFlashHandler(handler: ((info: { color: string; duration: number }) => void) | null): void {
+    this.onScopeFlash = handler;
   }
 
   private clearWeapons(): void {
     for (const w of this.weapons.values()) {
+      w.muzzleFlash.dispose();
       this.scene.remove(w.group);
       w.group.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
-        if (mesh.geometry) mesh.geometry.dispose();
+        if (mesh.geometry && !mesh.geometry.userData?.shared) mesh.geometry.dispose();
       });
-      w.flash.material.dispose();
     }
     this.weapons.clear();
   }
 
   private rebuildWeapons(team: 'blue' | 'red'): void {
     this.clearWeapons();
+    const muzzleLocal = new THREE.Vector3();
     for (const id of ALL_WEAPON_ORDER) {
       const group = buildGunModel(id, { firstPerson: true, team });
       const pose = BASE_POSE[id];
@@ -272,21 +272,21 @@ export class ViewModel {
       group.visible = false;
 
       const muzzle = group.userData.muzzle as THREE.Object3D | undefined;
-      const flashMat = new THREE.SpriteMaterial({
-        map: this.flare,
-        color: new THREE.Color('#fff2c2').multiplyScalar(2.0),
-        blending: THREE.AdditiveBlending,
-        depthTest: false,
-        depthWrite: false,
-        transparent: true,
-        toneMapped: false,
+      if (muzzle) {
+        group.updateMatrixWorld(true);
+        muzzle.getWorldPosition(muzzleLocal);
+        group.worldToLocal(muzzleLocal);
+      } else {
+        muzzleLocal.set(0, 0.06, -0.4);
+      }
+
+      const muzzleFlash = createMuzzleFlash(id, {
+        withLight: true,
+        renderOrder: 20,
+        onScopeFlash: (info) => this.onScopeFlash?.(info),
       });
-      const flash = new THREE.Sprite(flashMat);
-      flash.scale.setScalar(FLASH_SIZE[id]);
-      flash.position.copy(muzzle ? muzzle.position : new THREE.Vector3(0, 0.06, -0.4));
-      flash.visible = false;
-      flash.renderOrder = 20;
-      group.add(flash);
+      muzzleFlash.group.position.copy(muzzleLocal);
+      group.add(muzzleFlash.group);
 
       const parts = (group.userData.parts ?? {}) as GunParts;
       const rest: PartRest = {
@@ -302,8 +302,7 @@ export class ViewModel {
         group,
         basePos: new THREE.Vector3(...pose.pos),
         baseRot: new THREE.Euler(...pose.rot),
-        flash,
-        flashTime: 0,
+        muzzleFlash,
         kick: 0,
         kickYaw: 0,
         idleSeed: Math.random() * 10,
@@ -332,22 +331,19 @@ export class ViewModel {
     this.active = id;
   }
 
-  fire(id: WeaponId, strength = 1): void {
+  fire(id: WeaponId, strength = 1, isADS = false): void {
     const w = this.weapons.get(id);
     if (!w) return;
     w.kick = Math.min(1.35, w.kick + KICK_STRENGTH[id] * strength);
     w.kickYaw = (Math.random() - 0.5) * 0.5;
-    w.flashTime = WEAPONS[id].mode === 'bolt' ? 0.075 : 0.045;
-    w.flash.material.rotation = Math.random() * Math.PI * 2;
-    w.flash.scale.setScalar(FLASH_SIZE[id] * (0.8 + Math.random() * 0.45));
+    w.muzzleFlash.trigger(isADS);
   }
 
   reset(): void {
     for (const w of this.weapons.values()) {
       w.kick = 0;
       w.kickYaw = 0;
-      w.flashTime = 0;
-      w.flash.visible = false;
+      w.muzzleFlash.update(10);
     }
     this.swayX = 0;
     this.swayY = 0;
@@ -513,15 +509,7 @@ export class ViewModel {
       const isActive = state.visible && id === state.weaponId && !sniperScoped;
       w.group.visible = isActive;
 
-      if (w.flashTime > 0) {
-        w.flashTime -= dt;
-        w.flash.visible = isActive && w.flashTime > 0;
-      } else {
-        w.flash.visible = false;
-      }
-      if (w.flash.visible) {
-        w.flash.material.rotation += dt * 9;
-      }
+      w.muzzleFlash.update(dt);
 
       w.kick *= Math.exp(-WEAPONS[id].recoilRecovery * 1.25 * dt);
       w.kickYaw *= Math.exp(-14 * dt);

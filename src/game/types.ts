@@ -320,6 +320,7 @@ export type GameEvent =
   | { type: 'player-hit'; damage: number; health: number; lethal: boolean }
   | { type: 'banner'; text: string; sub?: string; tone: BannerTone; duration?: number }
   | { type: 'kill-popup'; text: string; headshot: boolean; kill: boolean; streak: number }
+  | { type: 'scope-flash'; color: string; duration: number }
   | { type: 'pointer-error'; message: string };
 
 export const PLAYER_ID = 'player';
