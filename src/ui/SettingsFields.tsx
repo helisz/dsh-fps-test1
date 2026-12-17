@@ -3,6 +3,7 @@ import { resolveGraphicsOptions } from '../game/config';
 import { pulseHapticPreview } from '../game/haptics';
 import type { GameSettings, GraphicsQuality, ResolvedShadowQuality } from '../game/types';
 import { DropIcon, TargetIcon } from './icons';
+import { ControllerSettingsFields } from './ControllerSettingsFields';
 
 interface SettingsFieldsProps {
   settings: GameSettings;
@@ -17,6 +18,7 @@ function detectTouchDevice(): boolean {
 export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
   const prefix = useId();
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [tab, setTab] = useState<'general' | 'controller'>('general');
   const fill = (value: number, min: number, max: number) =>
     ({ '--pct': `${Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100))}%` }) as CSSProperties;
   const set = <K extends keyof GameSettings>(key: K, value: GameSettings[K]) => {
@@ -57,6 +59,49 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
 
   return (
     <div className="settings-fields">
+      <div className="setting-row setting-row--toggle">
+        <span className="setting-label">Gamepad support</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.gamepadEnabled}
+          className={'toggle' + (settings.gamepadEnabled ? ' is-on' : '')}
+          onClick={() => {
+            const next = !settings.gamepadEnabled;
+            set('gamepadEnabled', next);
+            setTab(next ? 'controller' : 'general');
+          }}
+          aria-label="Toggle gamepad support"
+        >
+          <span className="toggle-knob" />
+        </button>
+      </div>
+
+      {settings.gamepadEnabled && (
+        <div className="settings-tabs" role="tablist" aria-label="Options tabs">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'general'}
+            className={'settings-tab' + (tab === 'general' ? ' is-active' : '')}
+            onClick={() => setTab('general')}
+          >
+            General
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'controller'}
+            className={'settings-tab' + (tab === 'controller' ? ' is-active' : '')}
+            onClick={() => setTab('controller')}
+          >
+            Controller
+          </button>
+        </div>
+      )}
+
+      {tab === 'general' || !settings.gamepadEnabled ? (
+        <>
       <div className="setting-row">
         <label className="setting-label" htmlFor={prefix + '-sens'}>
           Sensitivity
@@ -361,6 +406,10 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
           <span className="toggle-knob" />
         </button>
       </div>
+        </>
+      ) : (
+        <ControllerSettingsFields settings={settings} onChange={onChange} />
+      )}
     </div>
   );
 }

@@ -95,6 +95,12 @@ export const DEFAULT_SETTINGS: GameSettings = {
   postProcessing: 'auto',
   showFps: false,
   vibration: 0.7,
+  gamepadEnabled: false,
+  gamepadSensitivity: 1,
+  gamepadAdsSensitivity: 1,
+  gamepadMoveDeadzone: 0.15,
+  gamepadLookDeadzone: 0.15,
+  aimAssistPreset: 'medium',
 };
 
 export const DEFAULT_MATCH_CONFIG: MatchConfig = {
@@ -474,6 +480,17 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
   const rawScale = num(raw.resolutionScale, DEFAULT_SETTINGS.resolutionScale);
   const resolutionScale =
     rawScale <= 0 ? 0 : Math.round(clamp(rawScale, 0.6, 1.5) * 20) / 20;
+  const step05 = (v: unknown, fallback: number, min: number, max: number) =>
+    Math.round(clamp(num(v, fallback), min, max) * 20) / 20;
+  const step001 = (v: unknown, fallback: number, min: number, max: number) =>
+    Math.round(clamp(num(v, fallback), min, max) * 100) / 100;
+  const aimAssistPreset =
+    raw.aimAssistPreset === 'low' ||
+    raw.aimAssistPreset === 'high' ||
+    raw.aimAssistPreset === 'lock' ||
+    raw.aimAssistPreset === 'medium'
+      ? raw.aimAssistPreset
+      : DEFAULT_SETTINGS.aimAssistPreset;
   return {
     sensitivity: clamp(num(raw.sensitivity, DEFAULT_SETTINGS.sensitivity), 0.2, 3),
     fov: clamp(Math.round(num(raw.fov, DEFAULT_SETTINGS.fov) / 5) * 5, 60, 120),
@@ -491,6 +508,13 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     postProcessing: tri(raw.postProcessing, DEFAULT_SETTINGS.postProcessing),
     showFps: typeof raw.showFps === 'boolean' ? raw.showFps : DEFAULT_SETTINGS.showFps,
     vibration: Math.round(clamp(num(raw.vibration, DEFAULT_SETTINGS.vibration), 0, 1) * 20) / 20,
+    gamepadEnabled:
+      typeof raw.gamepadEnabled === 'boolean' ? raw.gamepadEnabled : DEFAULT_SETTINGS.gamepadEnabled,
+    gamepadSensitivity: step05(raw.gamepadSensitivity, DEFAULT_SETTINGS.gamepadSensitivity, 0.2, 3),
+    gamepadAdsSensitivity: step05(raw.gamepadAdsSensitivity, DEFAULT_SETTINGS.gamepadAdsSensitivity, 0.2, 2),
+    gamepadMoveDeadzone: step001(raw.gamepadMoveDeadzone, DEFAULT_SETTINGS.gamepadMoveDeadzone, 0, 0.35),
+    gamepadLookDeadzone: step001(raw.gamepadLookDeadzone, DEFAULT_SETTINGS.gamepadLookDeadzone, 0, 0.35),
+    aimAssistPreset,
   };
 }
 

@@ -1,3 +1,8 @@
+import type { GamepadAction, GamepadSnapshot } from './gamepad';
+import { GamepadInput } from './gamepad';
+
+export type InputMode = 'keyboard' | 'gamepad';
+
 const GAME_KEYS = new Set([
   'KeyW',
   'KeyA',
@@ -15,6 +20,7 @@ const GAME_KEYS = new Set([
   'Digit2',
   'Digit3',
   'Digit4',
+  'KeyC',
   'Escape',
 ]);
 
@@ -33,6 +39,9 @@ export class InputManager {
   private virtualMoveX = 0;
   private virtualMoveY = 0;
   private virtualSprint = false;
+  private gamepadEnabled = false;
+  private inputMode: InputMode = 'keyboard';
+  private readonly gamepadInput = new GamepadInput();
   private listeners: Array<[EventTarget, string, EventListener]> = [];
 
   constructor(canvas: HTMLCanvasElement) {
@@ -79,12 +88,17 @@ export class InputManager {
   private handleMouseMove = (event: MouseEvent): void => {
     if (!this.enabled) return;
     if (document.pointerLockElement !== this.canvas) return;
+    if (event.movementX !== 0 || event.movementY !== 0) {
+      // Mouse movement always takes over from the controller and disables aim assist.
+      this.inputMode = 'keyboard';
+    }
     this.dx += event.movementX;
     this.dy += event.movementY;
   };
 
   private handleMouseDown = (event: MouseEvent): void => {
     if (!this.enabled) return;
+    this.inputMode = 'keyboard';
     // Suppress selection / context-menu defaults, including right-click ADS while pointer-locked.
     event.preventDefault();
     if (!this.mouseDown.has(event.button)) this.mousePressed.add(event.button);
@@ -123,6 +137,8 @@ export class InputManager {
     this.virtualMoveX = 0;
     this.virtualMoveY = 0;
     this.virtualSprint = false;
+    this.gamepadInput.clearButtons();
+    this.inputMode = 'keyboard';
   }
 
   /** Wipe per-frame edges after the game has consumed input. */
@@ -131,6 +147,7 @@ export class InputManager {
     this.mousePressed.clear();
     this.mouseReleased.clear();
     this.wheel = 0;
+    this.gamepadInput.endFrame();
   }
 
   isDown(code: string): boolean {
@@ -169,9 +186,60 @@ export class InputManager {
   getMoveAxes(): { forward: number; right: number } {
     const keyForward = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
     const keyRight = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
-    const forward = Math.max(-1, Math.min(1, keyForward + this.virtualMoveY));
-    const right = Math.max(-1, Math.min(1, keyRight + this.virtualMoveX));
+    const gamepad = this.gamepadEnabled ? this.gamepadInput.snapshot : null;
+    const gpForward = gamepad ? gamepad.moveY : 0;
+    const gpRight = gamepad ? gamepad.moveX : 0;
+    const forward = Math.max(-1, Math.min(1, keyForward + this.virtualMoveY + gpForward));
+    const right = Math.max(-1, Math.min(1, keyRight + this.virtualMoveX + gpRight));
     return { forward, right };
+  }
+
+  // -------------------------------------------------------------------------
+  // Gamepad (standard / Xbox mapping)
+  // -------------------------------------------------------------------------
+
+  /** Polls the browser Gamepad API once per frame. Disabled pads are ignored completely. */
+  pollGamepad(enabled: boolean, moveDeadzone: number, lookDeadzone: number): void {
+    this.gamepadEnabled = enabled;
+    if (!enabled) {
+      this.gamepadInput.reset();
+      this.inputMode = 'keyboard';
+      return;
+    }
+    this.gamepadInput.poll(moveDeadzone, lookDeadzone);
+    if (this.gamepadInput.snapshot.active) this.inputMode = 'gamepad';
+  }
+
+  getGamepad(): Readonly<GamepadSnapshot> {
+    return this.gamepadInput.snapshot;
+  }
+
+  getInputMode(): InputMode {
+    return this.inputMode;
+  }
+
+  isGamepadDown(action: GamepadAction): boolean {
+    return (
+      this.enabled &&
+      this.gamepadEnabled &&
+      this.gamepadInput.snapshot.buttons[action] === true
+    );
+  }
+
+  wasGamepadPressed(action: GamepadAction): boolean {
+    return (
+      this.enabled &&
+      this.gamepadEnabled &&
+      this.gamepadInput.snapshot.pressed[action] === true
+    );
+  }
+
+  isGamepadSprinting(): boolean {
+    return (
+      this.enabled &&
+      this.gamepadEnabled &&
+      this.gamepadInput.snapshot.buttons.sprint === true
+    );
   }
 
   setVirtualMove(x: number, y: number, force = 0): void {

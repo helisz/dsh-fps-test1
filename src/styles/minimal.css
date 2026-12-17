@@ -3875,3 +3875,26 @@
 
 
 
+
+/* --- Options tabs & controller settings (compact) ----------------------- */
+
+.settings-tabs {
+  gap: 3px;
+  padding: 2px;
+  border-radius: 10px;
+}
+
+.settings-tab {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.controller-status {
+  padding: 2px 2px 0;
+  font-size: 10px;
+}
+
+.aim-assist-presets button {
+  font-size: 10px;
+}

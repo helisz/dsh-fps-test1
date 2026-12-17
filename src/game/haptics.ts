@@ -16,6 +16,88 @@ const WEAPON_PULSE_MS: Record<WeaponId, number> = {
   sniper: 46,
 };
 
+interface RumbleSpec {
+  duration: number;
+  strong: number;
+  weak: number;
+}
+
+const WEAPON_RUMBLE: Record<WeaponId, RumbleSpec> = {
+  pistol: { duration: 55, strong: 0.35, weak: 0.6 },
+  smg: { duration: 38, strong: 0.25, weak: 0.5 },
+  shotgun: { duration: 130, strong: 0.85, weak: 0.65 },
+  lmg: { duration: 70, strong: 0.5, weak: 0.55 },
+  sniper: { duration: 160, strong: 0.95, weak: 0.55 },
+};
+
+interface GamepadVibrationActuator {
+  playEffect?: (
+    type: string,
+    params: {
+      startDelay: number;
+      duration: number;
+      strongMagnitude: number;
+      weakMagnitude: number;
+    },
+  ) => unknown;
+  reset?: () => unknown;
+}
+
+type RumblePad = Gamepad & { vibrationActuator?: GamepadVibrationActuator };
+
+function connectedRumblePads(): RumblePad[] {
+  if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return [];
+  try {
+    const pads = navigator.getGamepads();
+    if (!pads) return [];
+    const out: RumblePad[] = [];
+    for (let i = 0; i < pads.length; i++) {
+      const pad = pads[i] as RumblePad | null;
+      if (pad && pad.connected) out.push(pad);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function playRumble(actuator: GamepadVibrationActuator, spec: RumbleSpec, intensity: number): void {
+  if (typeof actuator.playEffect !== 'function') return;
+  const k = Math.max(0, Math.min(1, intensity));
+  try {
+    const result = actuator.playEffect('dual-rumble', {
+      startDelay: 0,
+      duration: Math.max(20, Math.round(spec.duration)),
+      strongMagnitude: Math.max(0, Math.min(1, spec.strong * k)),
+      weakMagnitude: Math.max(0, Math.min(1, spec.weak * k)),
+    });
+    if (result && typeof (result as Promise<unknown>).catch === 'function') {
+      (result as Promise<unknown>).catch(() => {});
+    }
+  } catch {
+    // Some browsers expose the actuator but reject playEffect outside a user gesture.
+  }
+}
+
+function stopAllRumble(): void {
+  for (const pad of connectedRumblePads()) {
+    const actuator = pad.vibrationActuator;
+    if (!actuator) continue;
+    try {
+      if (typeof actuator.reset === 'function') {
+        const result = actuator.reset();
+        if (result && typeof (result as Promise<unknown>).catch === 'function') {
+          (result as Promise<unknown>).catch(() => {});
+        }
+      } else if (typeof actuator.playEffect === 'function') {
+        playRumble(actuator, { duration: 0, strong: 0, weak: 0 }, 0);
+      }
+    } catch {
+      // ignore
+    }
+  }
+}
+
 function supportsNavigatorVibrate(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 }
@@ -99,21 +181,36 @@ export function pulseHapticPreview(intensity: number): void {
   }
   if (isIosTouchDevice()) {
     triggerIosTaptic(k >= 0.75 ? 2 : 1);
+    return;
+  }
+  for (const pad of connectedRumblePads()) {
+    const actuator = pad.vibrationActuator;
+    if (actuator) playRumble(actuator, { duration: 70, strong: 0.25, weak: 0.55 }, k);
   }
 }
 
 export class HapticsManager {
   private intensity = 0.7;
   private lastPulseAt = 0;
+  private gamepadEnabled = false;
+
+  /** Gate controller rumble behind the "Gamepad support" setting. */
+  setGamepadEnabled(enabled: boolean): void {
+    this.gamepadEnabled = enabled;
+    if (!enabled) stopAllRumble();
+  }
 
   setIntensity(intensity: number): void {
     this.intensity = Math.max(0, Math.min(1, Number.isFinite(intensity) ? intensity : 0));
-    if (this.intensity <= 0 && supportsNavigatorVibrate()) {
-      try {
-        navigator.vibrate(0);
-      } catch {
-        // ignore
+    if (this.intensity <= 0) {
+      if (supportsNavigatorVibrate()) {
+        try {
+          navigator.vibrate(0);
+        } catch {
+          // ignore
+        }
       }
+      stopAllRumble();
     }
   }
 
@@ -121,7 +218,12 @@ export class HapticsManager {
     return this.intensity;
   }
 
-  private pulse(pattern: number | readonly number[], minGapMs = 28, iosTaps = 1): void {
+  private pulse(
+    pattern: number | readonly number[],
+    minGapMs = 28,
+    iosTaps = 1,
+    rumble?: RumbleSpec,
+  ): void {
     if (this.intensity <= 0) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (now - this.lastPulseAt < minGapMs) return;
@@ -129,18 +231,26 @@ export class HapticsManager {
 
     if (supportsNavigatorVibrate()) {
       const scaled = scaleVibrationPattern(pattern, this.intensity);
-      if (scaled.length === 0) return;
-      try {
-        navigator.vibrate(scaled);
-      } catch {
-        // ignore
+      if (scaled.length > 0) {
+        try {
+          navigator.vibrate(scaled);
+        } catch {
+          // ignore
+        }
       }
-      return;
-    }
-
-    if (isIosTouchDevice()) {
+    } else if (isIosTouchDevice()) {
       const taps = iosTaps > 1 && this.intensity >= 0.55 ? 2 : 1;
       triggerIosTaptic(taps);
+    }
+
+    if (rumble && this.gamepadEnabled) {
+      for (const pad of connectedRumblePads()) {
+        const actuator = pad.vibrationActuator;
+        if (actuator) {
+          playRumble(actuator, rumble, this.intensity);
+          break;
+        }
+      }
     }
   }
 
@@ -148,38 +258,43 @@ export class HapticsManager {
     const ms = WEAPON_PULSE_MS[weaponId] ?? 16;
     const heavy = weaponId === 'shotgun' || weaponId === 'sniper';
     const gap = weaponId === 'smg' ? 45 : 30;
-    this.pulse(ms, gap, heavy ? 2 : 1);
+    this.pulse(ms, gap, heavy ? 2 : 1, WEAPON_RUMBLE[weaponId] ?? WEAPON_RUMBLE.pistol);
   }
 
   hit(headshot: boolean, kill: boolean): void {
     if (kill) {
-      this.pulse([18, 22, 28], 20, 2);
+      this.pulse([18, 22, 28], 20, 2, { duration: 140, strong: 0.25, weak: 0.85 });
     } else if (headshot) {
-      this.pulse([16, 18, 20], 20, 2);
+      this.pulse([16, 18, 20], 20, 2, { duration: 90, strong: 0.2, weak: 0.75 });
     } else {
-      this.pulse(12, 35, 1);
+      this.pulse(12, 35, 1, { duration: 50, strong: 0.1, weak: 0.5 });
     }
   }
 
   damage(lethal: boolean): void {
     if (lethal) {
-      this.pulse([65, 35, 85], 0, 2);
+      this.pulse([65, 35, 85], 0, 2, { duration: 320, strong: 1, weak: 0.8 });
     } else {
-      this.pulse(36, 55, 1);
+      this.pulse(36, 55, 1, { duration: 150, strong: 0.65, weak: 0.55 });
     }
   }
 
   reload(): void {
-    this.pulse(14, 60, 1);
+    this.pulse(14, 60, 1, { duration: 60, strong: 0.12, weak: 0.28 });
   }
 
   throwable(): void {
-    this.pulse(18, 60, 1);
+    this.pulse(18, 60, 1, { duration: 80, strong: 0.28, weak: 0.38 });
   }
 
   explosion(proximity01 = 1): void {
     const p = Math.max(0.25, Math.min(1, proximity01));
-    this.pulse([Math.round(48 * p), 24, Math.round(36 * p)], 40, p > 0.5 ? 2 : 1);
+    this.pulse(
+      [Math.round(48 * p), 24, Math.round(36 * p)],
+      40,
+      p > 0.5 ? 2 : 1,
+      { duration: Math.round(240 * p), strong: 0.85 * p, weak: 0.65 * p },
+    );
   }
 
   dispose(): void {
@@ -190,5 +305,6 @@ export class HapticsManager {
         // ignore
       }
     }
+    stopAllRumble();
   }
 }

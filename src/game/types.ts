@@ -1,3 +1,5 @@
+import type { AimAssistPreset } from '../systems/AimAssistSystem';
+
 export type Team = 'blue' | 'red';
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type WeaponId = 'pistol' | 'smg' | 'sniper' | 'shotgun' | 'lmg';
@@ -43,6 +45,18 @@ export interface GameSettings {
   showFps: boolean;
   /** Mobile haptic vibration intensity (0 = off, 0..1). */
   vibration: number;
+  /** Enables browser Gamepad API input and unlocks the Controller options tab. */
+  gamepadEnabled: boolean;
+  /** Right-stick base look speed multiplier (0.2..3). */
+  gamepadSensitivity: number;
+  /** Right-stick look speed multiplier while aiming down sights (0.2..2). */
+  gamepadAdsSensitivity: number;
+  /** Radial deadzone for the movement stick (0..0.35). */
+  gamepadMoveDeadzone: number;
+  /** Radial deadzone for the look stick (0..0.35). */
+  gamepadLookDeadzone: number;
+  /** Aim assist strength tier for gamepad mode. */
+  aimAssistPreset: AimAssistPreset;
 }
 
 export interface MatchConfig {

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { AudioManager } from './audio';
 import type { Effects } from './effects';
+import type { HapticsManager } from './haptics';
 import type { GameStore } from './store';
+import type { AimAssistTarget } from '../systems/AimAssistSystem';
 import type { Combatant, Difficulty, NavPoint, WeaponId, ZombieRunResult } from './types';
 import { rayCharacter, type CharacterBox } from './physics';
 import {
@@ -32,6 +34,7 @@ export interface ZombieHost {
   readonly world: World;
   readonly effects: Effects;
   readonly audio: AudioManager;
+  readonly haptics: HapticsManager;
   readonly store: GameStore;
   readonly player: Combatant;
   /** Applies damage to the player and handles death / run cleanup. */
@@ -211,6 +214,23 @@ export class ZombieMode {
     let n = 0;
     for (const a of this.actors) if (a.alive) n++;
     return n;
+  }
+
+  /** Living zombies exposed to the gamepad aim assist system (including the boss). */
+  getAimAssistTargets(): AimAssistTarget[] {
+    if (this.stageValue !== 'combat') return [];
+    const targets: AimAssistTarget[] = [];
+    for (const actor of this.actors) {
+      if (!actor.alive) continue;
+      targets.push({
+        id: `zombie-${actor.id}`,
+        position: new THREE.Vector3(actor.x, actor.y, actor.z),
+        radius: actor.def.radius,
+        height: actor.def.bodyHeight,
+        isAlive: true,
+      });
+    }
+    return targets;
   }
   get remaining(): number {
     return this.queue.length + this.aliveCount;
@@ -988,6 +1008,7 @@ export class ZombieMode {
         this.host.effects.spawnBloodPool(sx, this.host.world.groundHeight(sx, sz), sz, 0.42 + Math.random() * 0.4, true);
       }
       this.host.audio.hitmarker(headshot ? 'headshot' : 'hit');
+      this.host.haptics.hit(headshot, false);
       this.host.store.emit({ type: 'hitmarker', kill: false, headshot });
       return { hit: true, kill: false, headshot, endPoint: hit.point };
     }
@@ -1012,6 +1033,7 @@ export class ZombieMode {
     a.rig.die();
     this.host.audio.zombieDeath({ x: a.x, y: a.y + 1.0, z: a.z });
     this.host.audio.hitmarker('kill');
+    this.host.haptics.hit(headshot, true);
     this.host.store.emit({ type: 'hitmarker', kill: true, headshot });
     const points = a.def.points;
     this.pointsValue += points;

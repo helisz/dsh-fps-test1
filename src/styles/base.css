@@ -784,3 +784,87 @@ kbd {
     scroll-behavior: auto !important;
   }
 }
+
+/* --- Options tabs & controller settings --------------------------------- */
+
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(2, 12, 26, 0.42);
+}
+
+.settings-tab {
+  flex: 1 1 0;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--display);
+  font-size: 15px;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    color 0.12s ease,
+    background 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.settings-tab:hover {
+  color: #fff;
+}
+
+.settings-tab.is-active {
+  border-color: rgba(154, 223, 255, 0.38);
+  background: linear-gradient(180deg, rgba(102, 182, 255, 0.3), rgba(47, 116, 199, 0.24));
+  color: #fff;
+}
+
+.settings-tab:focus-visible {
+  outline: 2px solid var(--ice-300);
+  outline-offset: 2px;
+}
+
+.controller-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.controller-status-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(163, 209, 239, 0.35);
+  box-shadow: 0 0 0 3px rgba(163, 209, 239, 0.08);
+}
+
+.controller-status-dot.is-online {
+  background: #6dffb0;
+  box-shadow: 0 0 0 3px rgba(109, 255, 176, 0.18);
+}
+
+.controller-status-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aim-assist-presets button {
+  min-width: 0;
+}
+
+.aim-assist-hint {
+  margin-top: -2px;
+}

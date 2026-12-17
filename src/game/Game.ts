@@ -54,6 +54,12 @@ import { EnvironmentLibrary, ENVIRONMENT_INTENSITY } from './environment';
 import { HapticsManager } from './haptics';
 import { InputManager } from './input';
 import {
+  AimAssistSystem,
+  aimAssistConfigForPreset,
+  type AimAssistResult,
+  type AimAssistTarget,
+} from '../systems/AimAssistSystem';
+import {
   damp,
   rayCharacter,
   spreadDirection,
@@ -122,6 +128,20 @@ const THROW_GRAVITY = 16;
 const PROJECTILE_RADIUS = 0.12;
 const BOT_THROW_FLIGHT_MIN = 0.8;
 const BOT_THROW_FLIGHT_MAX = 1.9;
+/** Right-stick look speed at full deflection and 1.0 sensitivity (rad/s). */
+const GAMEPAD_LOOK_RAD_PER_SEC = 2.4;
+
+type PlayerStance = 'stand' | 'crouch' | 'prone';
+const STANCE_EYE_HEIGHT: Record<PlayerStance, number> = {
+  stand: PLAYER_EYE_HEIGHT,
+  crouch: 1.08,
+  prone: 0.55,
+};
+const STANCE_SPEED_MULT: Record<PlayerStance, number> = {
+  stand: 1,
+  crouch: 0.58,
+  prone: 0.32,
+};
 
 interface ProjectileState {
   id: number;
@@ -186,6 +206,15 @@ export class Game implements ZombieHost {
   readonly input: InputManager;
   readonly audio: AudioManager;
   readonly haptics: HapticsManager;
+  private readonly aimAssist = new AimAssistSystem();
+  private readonly aimAssistObstacleTester = (
+    origin: THREE.Vector3,
+    direction: THREE.Vector3,
+    maxDistance: number,
+  ): number | null => {
+    const hit = this.world.raycast(origin, direction, maxDistance);
+    return hit ? hit.distance : null;
+  };
 
   settings: GameSettings;
   matchConfig: MatchConfig = sanitizeConfig(DEFAULT_MATCH_CONFIG);
@@ -250,6 +279,8 @@ export class Game implements ZombieHost {
   private velY = 0;
   private velZ = 0;
   private onGround = true;
+  private stance: PlayerStance = 'stand';
+  private eyeHeight = PLAYER_EYE_HEIGHT;
   private scoped = false;
   /** 0..1 aim blend; the HMG takes 0.8s to reach full ADS. */
   private adsProgress = 0;
@@ -331,6 +362,8 @@ export class Game implements ZombieHost {
     this.camera.rotation.order = 'YXZ';
 
     this.world = new World();
+    this.aimAssist.setDebugScene(this.world.scene);
+    this.aimAssist.setConfig(aimAssistConfigForPreset(this.settings.aimAssistPreset));
     this.effects = new Effects(this.world.scene);
     this.effects.setGore(this.settings.gore);
     this.viewModel = new ViewModel();
@@ -343,6 +376,7 @@ export class Game implements ZombieHost {
     this.audio.setVolume(this.settings.volume);
     this.haptics = new HapticsManager();
     this.haptics.setIntensity(this.settings.vibration);
+    this.haptics.setGamepadEnabled(this.settings.gamepadEnabled);
 
     this.player = {
       id: PLAYER_ID,
@@ -387,6 +421,7 @@ export class Game implements ZombieHost {
     this.input.dispose();
     this.audio.dispose();
     this.haptics.dispose();
+    this.aimAssist.dispose();
     this.postFX?.dispose();
     this.postFX = null;
     this.environments.dispose();
@@ -399,6 +434,9 @@ export class Game implements ZombieHost {
     this.settings = sanitizeSettings(settings);
     this.audio.setVolume(this.settings.volume);
     this.haptics.setIntensity(this.settings.vibration);
+    this.haptics.setGamepadEnabled(this.settings.gamepadEnabled);
+    this.aimAssist.setConfig(aimAssistConfigForPreset(this.settings.aimAssistPreset));
+    this.aimAssist.reset();
     this.effects.setGore(this.settings.gore);
     this.refreshGraphics();
     if (this.phase !== 'playing') {
@@ -419,6 +457,8 @@ export class Game implements ZombieHost {
     this.effects.clear();
     this.world.dispose();
     this.world = new World(mapId);
+    this.aimAssist.setDebugScene(this.world.scene);
+    this.aimAssist.reset();
     if (this.debugColliders) this.world.setDebugWireframes(true);
     this.effects = new Effects(this.world.scene);
     this.effects.setGore(this.settings.gore);
@@ -803,6 +843,7 @@ export class Game implements ZombieHost {
     this.pauseReason = reason;
     this.input.setEnabled(false);
     this.resumeRequested = false;
+    this.aimAssist.reset();
     this.publishNow();
   }
 
@@ -837,6 +878,9 @@ export class Game implements ZombieHost {
     this.input.setEnabled(false);
     this.input.clear();
     this.effects.clear();
+    this.aimAssist.reset();
+    this.stance = 'stand';
+    this.eyeHeight = PLAYER_EYE_HEIGHT;
     this.store.clearPendingEvents();
     this.viewModel.reset();
     this.hadPointerLock = false;
@@ -1109,6 +1153,8 @@ export class Game implements ZombieHost {
     this.velY = 0;
     this.velZ = 0;
     this.onGround = true;
+    this.stance = 'stand';
+    this.eyeHeight = PLAYER_EYE_HEIGHT;
     this.bobPhase = 0;
     this.moveBob = 0;
     this.sprintAmount = 0;
@@ -1121,6 +1167,7 @@ export class Game implements ZombieHost {
     this.playerKillerHeadshot = false;
     this.playerKiller = null;
     this.playerRespawnAt = 0;
+    this.aimAssist.reset();
   }
 
   /** TDM only: refill guns and class abilities for a new life. Pending class is applied by the caller. */
@@ -1272,6 +1319,12 @@ export class Game implements ZombieHost {
     const dt = Math.min(0.05, rawDt);
     this.lastFrame = timestamp;
 
+    this.input.pollGamepad(
+      this.settings.gamepadEnabled,
+      this.settings.gamepadMoveDeadzone,
+      this.settings.gamepadLookDeadzone,
+    );
+
     if (rawDt > 0 && rawDt < 1) {
       this.fpsAccum += rawDt;
       this.fpsFrames += 1;
@@ -1305,6 +1358,10 @@ export class Game implements ZombieHost {
   };
 
   private tick(dt: number): void {
+    if (this.input.wasGamepadPressed('pause')) {
+      this.handlePauseKey();
+      return;
+    }
     // Advance simulation time only while the match is actually running.
     if (!this.matchRunning) return;
     if (this.countdownRemaining > 0) {
@@ -1391,9 +1448,16 @@ export class Game implements ZombieHost {
     const current = Math.ceil(this.countdownRemaining);
 
     const look = this.input.consumeLook();
-    const sens = 0.0021 * this.settings.sensitivity;
-    this.lookDeltaX = -look.dx * sens;
-    this.lookDeltaY = -look.dy * sens;
+    if (this.settings.gamepadEnabled && this.input.getInputMode() === 'gamepad') {
+      const gp = this.input.getGamepad();
+      const sens = GAMEPAD_LOOK_RAD_PER_SEC * this.settings.gamepadSensitivity;
+      this.lookDeltaX = -gp.lookX * sens * dt;
+      this.lookDeltaY = gp.lookY * sens * dt;
+    } else {
+      const sens = 0.0021 * this.settings.sensitivity;
+      this.lookDeltaX = -look.dx * sens;
+      this.lookDeltaY = -look.dy * sens;
+    }
     this.yaw += this.lookDeltaX;
     this.pitch = clamp(this.pitch + this.lookDeltaY, -1.45, 1.45);
     this.recoilPitch = damp(this.recoilPitch, 0, 12, dt);
@@ -1507,9 +1571,27 @@ export class Game implements ZombieHost {
 
     this.updateWeaponState(dt);
 
-    const sens = 0.0021 * this.settings.sensitivity * (this.scoped ? WEAPONS[this.activeWeapon].scopeSens : 1);
-    this.lookDeltaX = -look.dx * sens;
-    this.lookDeltaY = -look.dy * sens;
+    // B cycles stand -> crouch -> prone on the controller (KeyC does the same on keyboard).
+    if (this.input.wasPressed('KeyC') || this.input.wasGamepadPressed('crouch')) {
+      this.cycleStance();
+    }
+
+    const adsActive = this.scoped || this.adsProgress > 0.35;
+    if (this.settings.gamepadEnabled && this.input.getInputMode() === 'gamepad') {
+      const gp = this.input.getGamepad();
+      const gpSens =
+        GAMEPAD_LOOK_RAD_PER_SEC *
+        this.settings.gamepadSensitivity *
+        (adsActive ? this.settings.gamepadAdsSensitivity : 1);
+      const assist = this.updateAimAssist(dt, adsActive);
+      const scale = assist ? assist.lookSensitivityMultiplier : 1;
+      this.lookDeltaX = -gp.lookX * gpSens * dt * scale + (assist?.yawDelta ?? 0);
+      this.lookDeltaY = gp.lookY * gpSens * dt * scale + (assist?.pitchDelta ?? 0);
+    } else {
+      const sens = 0.0021 * this.settings.sensitivity * (this.scoped ? WEAPONS[this.activeWeapon].scopeSens : 1);
+      this.lookDeltaX = -look.dx * sens;
+      this.lookDeltaY = -look.dy * sens;
+    }
     this.yaw += this.lookDeltaX;
     this.pitch += this.lookDeltaY;
     this.pitch = clamp(this.pitch, -1.45, 1.45);
@@ -1537,16 +1619,21 @@ export class Game implements ZombieHost {
     }
 
     const wantsSprint =
-      (this.input.isDown('ShiftLeft') || this.input.isDown('ShiftRight') || this.input.isVirtualSprinting()) &&
+      (this.input.isDown('ShiftLeft') ||
+        this.input.isDown('ShiftRight') ||
+        this.input.isVirtualSprinting() ||
+        this.input.isGamepadSprinting()) &&
       forwardInput > 0.35 &&
       inputLen > 0 &&
       this.onGround &&
+      this.stance === 'stand' &&
       !this.scoped &&
       !this.reloading &&
       !this.weaponSwitch;
 
     let maxSpeed = wantsSprint ? PLAYER_SPRINT_SPEED : PLAYER_WALK_SPEED;
     maxSpeed *= def.moveSpeedMult ?? 1;
+    maxSpeed *= STANCE_SPEED_MULT[this.stance];
     if (this.scoped) maxSpeed *= def.scopedMoveMult;
     if (this.reloading) maxSpeed *= 0.92;
     if (this.weaponSwitch) maxSpeed *= 0.95;
@@ -1560,7 +1647,8 @@ export class Game implements ZombieHost {
       this.velZ = damp(this.velZ, 0, this.onGround ? 22 : 2, dt);
     }
 
-    if (this.input.wasPressed('Space') && this.onGround) {
+    if ((this.input.wasPressed('Space') || this.input.wasGamepadPressed('jump')) && this.onGround) {
+      this.stance = 'stand';
       this.velY = PLAYER_JUMP_VELOCITY;
       this.onGround = false;
     }
@@ -1595,6 +1683,7 @@ export class Game implements ZombieHost {
     const moving = horizSpeed > 0.35 && this.onGround;
     this.moveBob = damp(this.moveBob, moving ? 1 : 0, 9, dt);
     this.sprintAmount = damp(this.sprintAmount, wantsSprint ? 1 : 0, 8, dt);
+    this.eyeHeight = damp(this.eyeHeight, STANCE_EYE_HEIGHT[this.stance], 12, dt);
     this.landKick *= Math.exp(-12 * dt);
     if (moving) {
       this.bobPhase += dt * (wantsSprint ? 12.8 : 9.6) * (0.55 + 0.45 * Math.min(1, horizSpeed / PLAYER_WALK_SPEED));
@@ -1613,6 +1702,46 @@ export class Game implements ZombieHost {
     this.player.team = 'blue';
     this.player.isPlayer = true;
     this.scoped = this.isScopeRequested();
+  }
+
+  private cycleStance(): void {
+    this.stance = this.stance === 'stand' ? 'crouch' : this.stance === 'crouch' ? 'prone' : 'stand';
+  }
+
+  private buildAimAssistTargets(): AimAssistTarget[] {
+    if (this.zombie) return this.zombie.getAimAssistTargets();
+    const targets: AimAssistTarget[] = [];
+    for (const bot of this.bots) {
+      if (!bot.alive || bot.team === this.player.team) continue;
+      targets.push({
+        id: bot.id,
+        position: new THREE.Vector3(bot.x, bot.y, bot.z),
+        radius: BOT_BODY_RADIUS,
+        height: BOT_HEAD_CENTER_HEIGHT + BOT_HEAD_RADIUS,
+        isAlive: true,
+      });
+    }
+    return targets;
+  }
+
+  private updateAimAssist(dt: number, adsActive: boolean): AimAssistResult | null {
+    if (!this.settings.gamepadEnabled || this.input.getInputMode() !== 'gamepad') return null;
+    if (this.phase !== 'playing' || !this.player.alive) return null;
+    const gp = this.input.getGamepad();
+    return this.aimAssist.update(
+      dt,
+      {
+        moveX: gp.moveX,
+        moveY: gp.moveY,
+        lookX: gp.lookX,
+        lookY: gp.lookY,
+        ads: adsActive,
+        usingGamepad: true,
+      },
+      this.camera,
+      this.buildAimAssistTargets(),
+      this.aimAssistObstacleTester,
+    );
   }
 
   private movePlayerHorizontal(dx: number, dz: number): void {
@@ -1643,7 +1772,12 @@ export class Game implements ZombieHost {
   }
 
   private isScopeRequested(): boolean {
-    return this.player.alive && this.input.isMouseDown(2) && !this.reloading && !this.weaponSwitch;
+    return (
+      this.player.alive &&
+      (this.input.isMouseDown(2) || this.input.isGamepadDown('ads')) &&
+      !this.reloading &&
+      !this.weaponSwitch
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -1670,6 +1804,7 @@ export class Game implements ZombieHost {
     this.scoped = false;
     this.adsProgress = 0;
     this.viewModel.triggerThrow(classDef.throwableId, 0.42);
+    this.haptics.throwable();
     this.pendingPlayerThrow = {
       kind: classDef.throwableId,
       releaseAt: this.time + 0.19,
@@ -2074,6 +2209,13 @@ export class Game implements ZombieHost {
     if (p.kind === 'grenade') {
       this.effects.spawnGrenadeExplosion(center, GRENADE_KILL_RADIUS, GRENADE_MAX_RADIUS);
       this.audio.bossSlam();
+      const playerDist = Math.hypot(
+        this.player.x - p.x,
+        this.player.y + this.eyeHeight - p.y,
+        this.player.z - p.z,
+      );
+      const proximity = clamp(1 - playerDist / 26, 0, 1);
+      if (this.player.alive && proximity > 0.05) this.haptics.explosion(proximity);
       for (const target of this.getCombatants()) {
         if (this.phase !== 'playing') break;
         if (!target.alive) continue;
@@ -2182,12 +2324,17 @@ export class Game implements ZombieHost {
     if (!this.weaponSwitch) {
       if (inp.wasPressed('Digit1')) requested = order[0] ?? null;
       else if (inp.wasPressed('Digit2')) requested = order[1] ?? null;
+      else if (inp.wasGamepadPressed('swap') && order.length > 0) {
+        // Y cycles through the equipped weapons.
+        const idx = Math.max(0, order.indexOf(this.activeWeapon));
+        requested = order[(idx + 1) % order.length];
+      }
       if (this.zombie) {
         if (inp.wasPressed('Digit3')) requested = order[2] ?? null;
         else if (inp.wasPressed('Digit4')) requested = order[3] ?? null;
       } else {
-        if (inp.wasPressed('KeyG')) this.throwThrowable();
-        if (inp.wasPressed('Digit4')) this.useSkill();
+        if (inp.wasPressed('KeyG') || inp.wasGamepadPressed('throwable')) this.throwThrowable();
+        if (inp.wasPressed('Digit4') || inp.wasGamepadPressed('skill')) this.useSkill();
       }
       if (!requested && wheel !== 0 && order.length > 0) {
         const idx = Math.max(0, order.indexOf(this.activeWeapon));
@@ -2214,7 +2361,7 @@ export class Game implements ZombieHost {
       this.switchLower = 0;
     }
 
-    if (inp.wasPressed('KeyR') && !this.weaponSwitch) {
+    if ((inp.wasPressed('KeyR') || inp.wasGamepadPressed('reload')) && !this.weaponSwitch) {
       this.startReload();
     }
 
@@ -2265,6 +2412,7 @@ export class Game implements ZombieHost {
     this.scoped = false;
     this.adsProgress = 0;
     this.audio.reload(def.id);
+    this.haptics.reload();
   }
 
   private autoFireCheckAt = -1;
@@ -2325,6 +2473,14 @@ export class Game implements ZombieHost {
       }
     } else {
       wantsFire = def.mode === 'auto' ? this.input.isMouseDown(0) : this.input.wasMousePressed(0);
+    }
+
+    if (!wantsFire && this.settings.gamepadEnabled) {
+      // RT is analog; semi/bolt weapons fire once per trigger pull, automatic weapons hold.
+      wantsFire =
+        def.mode === 'auto'
+          ? this.input.isGamepadDown('fire')
+          : this.input.wasGamepadPressed('fire');
     }
 
     if (
@@ -2531,7 +2687,7 @@ export class Game implements ZombieHost {
       ? WEAPONS.sniper.scopeFov
       : baseFov * (WEAPONS[this.activeWeapon].scopeFov / 90);
     const targetFov = this.scoped ? adsFov : baseFov;
-    this.camera.position.set(this.player.x, this.player.y + PLAYER_EYE_HEIGHT + bobY - this.landKick, this.player.z);
+    this.camera.position.set(this.player.x, this.player.y + this.eyeHeight + bobY - this.landKick, this.player.z);
     this.camera.rotation.set(
       this.pitch + this.recoilPitch,
       this.yaw + this.recoilYaw,
@@ -2607,7 +2763,7 @@ export class Game implements ZombieHost {
 
     // Self-kill, Zombie, or an unresolved killer: fall back to the body camera.
     const e = 1 - Math.pow(1 - this.deathT, 3);
-    this.camera.position.set(this.player.x, this.player.y + PLAYER_EYE_HEIGHT - 0.85 * e, this.player.z);
+    this.camera.position.set(this.player.x, this.player.y + this.eyeHeight - 0.85 * e, this.player.z);
     this.camera.rotation.set(this.pitch * (1 - 0.4 * e) + 0.06 * e, this.yaw, 0.3 * e, 'YXZ');
     this.camera.fov = damp(this.camera.fov, this.settings.fov, 8, dt);
     this.camera.updateProjectionMatrix();
@@ -2731,6 +2887,7 @@ export class Game implements ZombieHost {
       }
       if (shooter.isPlayer) {
         this.audio.hitmarker(headshot ? 'headshot' : 'hit');
+        this.haptics.hit(headshot, false);
         this.store.emit({ type: 'hitmarker', kill: false, headshot });
       }
       return { hitCharacter: true, kill: false, headshot, endPoint: hit.point };
@@ -2813,6 +2970,7 @@ export class Game implements ZombieHost {
                   ? 'HEADSHOT'
                   : 'KILL';
       this.audio.hitmarker('kill');
+      this.haptics.hit(headshot, true);
       this.store.emit({ type: 'hitmarker', kill: true, headshot });
       this.store.emit({
         type: 'kill-popup',

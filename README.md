@@ -151,6 +151,7 @@ Pistol, shotgun and HMG aim down iron sights and pull the gun in toward the body
 | Right click | Aim down sights or scope |
 | `Shift` | Sprint forward |
 | `Space` | Jump |
+| `C` | Cycle stance: stand → crouch → prone |
 | `1` / `2` | Class guns: slot 1 short gun / slot 2 main gun |
 | `G` | TDM: throw the class throwable; Zombie: unbound |
 | `4` | TDM: use the class skill; Zombie: switch to slot 4 |
@@ -160,6 +161,30 @@ Pistol, shotgun and HMG aim down iron sights and pull the gun in toward the body
 | `B` | Open the class picker (TDM, pauses the match) |
 | `Tab` (hold) | Scoreboard |
 | `Esc` | Pause |
+
+### Gamepad (Xbox layout)
+
+Enable **Gamepad support** (the first row in Options) to unlock the Controller options tab and browser
+Gamepad API input. The Vibration slider also drives controller rumble.
+
+| Input | Action |
+|---|---|
+| Left stick | Move |
+| Right stick | Look |
+| Right trigger (analog) | Fire |
+| Left trigger (analog) | Aim down sights / scope |
+| `A` | Jump |
+| `B` | Cycle stance: stand → crouch → prone |
+| `X` | Reload |
+| `Y` | Cycle the current guns |
+| `LB` | TDM: use the class skill |
+| `RB` | TDM: throw the class throwable |
+| Left stick click | Sprint forward |
+| `Start` | Pause |
+
+Mouse movement immediately switches back to keyboard/mouse control and silences aim assist. The Controller
+tab tunes stick sensitivity, ADS sensitivity, move/look deadzones and the aim assist tier
+(Weak / Medium / Strong / Lock; default Medium).
 
 ### Touch
 
@@ -256,7 +281,7 @@ capacitor/                   Capacitor Android shell, brand assets, build script
 ## Known limits
 
 - Single-player only: no online multiplayer, matchmaking, accounts, or backend.
-- Two TDM maps and one Zombie Survival map; no bomb mode, melee, vehicles, killcam, spectator mode, or gamepad support.
+- Two TDM maps and one Zombie Survival map; no bomb mode, melee, vehicles, killcam, or spectator mode.
 - TDM classes, throwables, and skills do not apply in Zombie Survival; its shop and four-gun loadout are unchanged.
 - Bots use their class's slot-2 gun and do not switch to the slot-1 gun during a life. They pick one random delayed throwable or skill action per life; they do not use class abilities in Zombie Survival.
 - Touch testing targets Chromium-based mobile browsers. Safari and Firefox are not part of the acceptance baseline; the fullscreen button hides when the Fullscreen API is unavailable.
