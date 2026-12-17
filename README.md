@@ -32,7 +32,7 @@ The production site is deployed by `.github/workflows/deploy.yml` on pushes to `
 
 - **Title:** logo, "Winter does not forgive.", a centered **PLAY** button, and top-right fullscreen, settings, and help icons.
 - **Mode selection:** choose **TDM** or **ZOMBIE** from two mode cards.
-- **Map selection:** the left column is headed **MAP LIST** and contains only maps for the selected mode. The right side is one dark-blue frosted panel. TDM shows Difficulty, team-size rows, squad presets, and kill/time limits; Zombie shows Difficulty. All options are visible at once.
+- **Map selection:** the left column is headed **MAP LIST** and contains only maps for the selected mode; the right column is headed **GAME OPTIONS** and holds one dark-blue frosted panel. TDM shows Difficulty, team-size rows, squad presets, and kill/time limits; Zombie shows Difficulty. All options are visible at once.
 - **Deploy:** a fixed **DEPLOY** button starts a three-second deep-blue fade showing the mode and map. Movement, weapons, bots, and zombie waves stay frozen; the normal HUD and touch controls appear when the fade ends.
 - **Pause:** **RESUME** sits in the same action row as **RESTART** and **QUIT**, right-aligned. Settings are always visible.
 - **Results:** TDM always shows the full scoreboard; Zombie runs show their run summary. **PLAY AGAIN** for TDM and **RETRY** for Zombie stay fixed at the bottom-right; **MENU** returns to the title screen.

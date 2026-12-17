@@ -2375,7 +2375,10 @@
   grid-template-columns: min(33.333vw, 300px) minmax(0, 1fr);
 }
 
-.ui-map-layout > .ui-options {
+.ui-options-column {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   width: min(66.667vw, 100%);
   min-width: 0;
   justify-self: end;
@@ -2407,9 +2410,20 @@
   width: 100%;
 }
 
-.ui-map-layout > .ui-options {
+.ui-column-title {
+  color: var(--ice-100);
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+.ui-options-column > .ui-options {
   gap: 6px;
-  padding: clamp(6px, 1.2vmin, 10px);
+  padding: clamp(10px, 1.8vmin, 16px);
   border: 1px solid rgba(178, 229, 255, 0.22);
   border-radius: 16px;
   background:
@@ -2423,9 +2437,9 @@
 }
 
 @media (max-width: 380px) {
-  .ui-map-layout > .ui-options {
+  .ui-options-column > .ui-options {
     gap: 4px;
-    padding: 5px;
+    padding: 8px;
   }
 
   .ui-form-row {
@@ -2599,12 +2613,50 @@
     gap: 4px;
   }
 
-  .ui-map-layout > .ui-options {
-    padding: 3px;
+  .ui-options-column > .ui-options {
+    padding: 4px;
   }
 
   .ui-form-row > .ui-seg {
     padding: 0;
+  }
+}
+
+/* Open up the number-to-arrow spacing in the blue/red team steppers. */
+.ui-step {
+  gap: 6px;
+}
+
+@media (max-width: 380px) {
+  .ui-form-row > .ui-step {
+    gap: 4px;
+  }
+}
+
+@media (max-width: 480px) {
+  .ui-form-row > .ui-seg button {
+    padding-inline: 0;
+  }
+}
+
+@media (max-height: 440px) and (orientation: landscape) {
+  .ui-options-column > .ui-options {
+    gap: 4px;
+  }
+
+  .ui-options-column .ui-seg,
+  .ui-options-column .ui-step {
+    padding: 0;
+  }
+
+  .ui-options-column .ui-form-row {
+    min-height: 34px;
+  }
+
+  .ui-options-column .ui-config {
+    margin-top: 0;
+    padding-top: 0;
+    gap: 2px;
   }
 }
 

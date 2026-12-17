@@ -202,7 +202,7 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
 
         <div className="ui-map-layout">
           <div className="ui-map-column">
-            <span className="ui-options-title">MAP LIST</span>
+            <span className="ui-column-title">MAP LIST</span>
             <div className="ui-maps" role="radiogroup" aria-label="Map">
             {visibleMaps.map((map) => {
               const selected = map.id === activeMap.id;
@@ -225,7 +225,9 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
             </div>
           </div>
 
-          <div className="ui-options">
+          <div className="ui-options-column">
+            <span className="ui-column-title">GAME OPTIONS</span>
+            <div className="ui-options">
             <div className="ui-form-row ui-form-row--difficulty" role="group" aria-label="Difficulty">
               <span className="ui-form-label">DIFFICULTY</span>
               <div className="ui-seg">
@@ -339,6 +341,7 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
                 </div>
               </div>
             )}
+          </div>
           </div>
         </div>
 
