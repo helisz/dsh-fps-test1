@@ -1,8 +1,7 @@
-import { useState } from 'react';
 import type { GameSettings, GameSnapshot } from '../game/types';
 import { SettingsFields } from './SettingsFields';
 import { SkullIcon } from './icons';
-import { CoinIcon, SettingsIcon } from './uiIcons';
+import { CoinIcon } from './uiIcons';
 
 interface PauseMenuProps {
   snapshot: GameSnapshot;
@@ -21,7 +20,6 @@ export function PauseMenu({
   onRestart,
   onQuit,
 }: PauseMenuProps) {
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const zombie = snapshot.zombie;
 
   return (
@@ -56,21 +54,10 @@ export function PauseMenu({
           <button type="button" className="ui-btn" onClick={onQuit}>
             QUIT
           </button>
-          <button
-            type="button"
-            className="ui-icon-btn"
-            aria-label="Settings"
-            aria-expanded={settingsOpen}
-            onClick={() => setSettingsOpen((open) => !open)}
-          >
-            <SettingsIcon size={18} />
-          </button>
         </div>
-        {settingsOpen && (
-          <div className="ui-pause-settings">
-            <SettingsFields settings={settings} onChange={onSettingsChange} compact />
-          </div>
-        )}
+        <div className="ui-pause-settings" role="group" aria-label="Settings">
+          <SettingsFields settings={settings} onChange={onSettingsChange} />
+        </div>
       </div>
       <button type="button" className="ui-cta" onClick={onResume}>
         RESUME

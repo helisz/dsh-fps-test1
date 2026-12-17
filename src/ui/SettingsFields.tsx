@@ -5,10 +5,9 @@ import { DropIcon, TargetIcon } from './icons';
 interface SettingsFieldsProps {
   settings: GameSettings;
   onChange: (settings: GameSettings) => void;
-  compact?: boolean;
 }
 
-export function SettingsFields({ settings, onChange, compact = false }: SettingsFieldsProps) {
+export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
   const prefix = useId();
   const fill = (value: number, min: number, max: number) =>
     ({ '--pct': `${Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100))}%` }) as CSSProperties;
@@ -24,60 +23,64 @@ export function SettingsFields({ settings, onChange, compact = false }: Settings
   ] as const;
 
   return (
-    <div className={'settings-fields' + (compact ? ' settings-fields--compact' : '')}>
+    <div className="settings-fields">
       <div className="setting-row">
-        <div className="setting-head">
-          <label htmlFor={prefix + '-sens'}>Sensitivity</label>
+        <label className="setting-label" htmlFor={prefix + '-sens'}>
+          Sensitivity
+        </label>
+        <div className="setting-inline">
+          <input
+            id={prefix + '-sens'}
+            className="range-input"
+            type="range"
+            min={0.2}
+            max={3}
+            step={0.05}
+            value={settings.sensitivity}
+            style={fill(settings.sensitivity, 0.2, 3)}
+            onChange={(e) => set('sensitivity', Number(e.target.value))}
+          />
           <output htmlFor={prefix + '-sens'}>{settings.sensitivity.toFixed(2)}×</output>
         </div>
-        <input
-          id={prefix + '-sens'}
-          className="range-input"
-          type="range"
-          min={0.2}
-          max={3}
-          step={0.05}
-          value={settings.sensitivity}
-          style={fill(settings.sensitivity, 0.2, 3)}
-          onChange={(e) => set('sensitivity', Number(e.target.value))}
-        />
       </div>
 
       <div className="setting-row">
-        <div className="setting-head">
-          <label htmlFor={prefix + '-fov'}>FOV</label>
-          <output htmlFor={prefix + '-fov'}>{settings.fov}°</output>
-        </div>
-        <input
-          id={prefix + '-fov'}
-          className="range-input"
-          type="range"
-          min={60}
-          max={120}
-          step={5}
-          value={settings.fov}
-          style={fill(settings.fov, 60, 120)}
-          onChange={(e) => set('fov', Number(e.target.value))}
-        />
-        <div className="fov-presets" role="group" aria-label="FOV presets">
-          {fovPresets.map((fov) => (
-            <button
-              key={fov}
-              type="button"
-              aria-pressed={settings.fov === fov}
-              className={settings.fov === fov ? 'is-active' : ''}
-              onClick={() => set('fov', fov)}
-            >
-              {fov}°
-            </button>
-          ))}
+        <label className="setting-label" htmlFor={prefix + '-fov'}>
+          FOV
+        </label>
+        <div className="setting-control">
+          <div className="setting-inline">
+            <input
+              id={prefix + '-fov'}
+              className="range-input"
+              type="range"
+              min={60}
+              max={120}
+              step={5}
+              value={settings.fov}
+              style={fill(settings.fov, 60, 120)}
+              onChange={(e) => set('fov', Number(e.target.value))}
+            />
+            <output htmlFor={prefix + '-fov'}>{settings.fov}°</output>
+          </div>
+          <div className="fov-presets" role="group" aria-label="FOV presets">
+            {fovPresets.map((fov) => (
+              <button
+                key={fov}
+                type="button"
+                aria-pressed={settings.fov === fov}
+                className={settings.fov === fov ? 'is-active' : ''}
+                onClick={() => set('fov', fov)}
+              >
+                {fov}°
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       <div className="setting-row">
-        <div className="setting-head">
-          <label>Quality</label>
-        </div>
+        <span className="setting-label">Quality</span>
         <div className="fov-presets quality-presets" role="group" aria-label="Graphics quality">
           {qualityPresets.map((quality) => (
             <button
@@ -94,30 +97,30 @@ export function SettingsFields({ settings, onChange, compact = false }: Settings
       </div>
 
       <div className="setting-row">
-        <div className="setting-head">
-          <label htmlFor={prefix + '-vol'}>Volume</label>
+        <label className="setting-label" htmlFor={prefix + '-vol'}>
+          Volume
+        </label>
+        <div className="setting-inline">
+          <input
+            id={prefix + '-vol'}
+            className="range-input"
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={settings.volume}
+            style={fill(settings.volume, 0, 1)}
+            onChange={(e) => set('volume', Number(e.target.value))}
+          />
           <output htmlFor={prefix + '-vol'}>{Math.round(settings.volume * 100)}%</output>
         </div>
-        <input
-          id={prefix + '-vol'}
-          className="range-input"
-          type="range"
-          min={0}
-          max={1}
-          step={0.01}
-          value={settings.volume}
-          style={fill(settings.volume, 0, 1)}
-          onChange={(e) => set('volume', Number(e.target.value))}
-        />
       </div>
 
       <div className="setting-row setting-row--toggle">
-        <div className="toggle-copy">
-          <span className="toggle-title">
-            <TargetIcon size={17} />
-            Auto fire
-          </span>
-        </div>
+        <span className="setting-label">
+          <TargetIcon size={15} />
+          Auto fire
+        </span>
         <button
           type="button"
           role="switch"
@@ -131,12 +134,10 @@ export function SettingsFields({ settings, onChange, compact = false }: Settings
       </div>
 
       <div className="setting-row setting-row--toggle">
-        <div className="toggle-copy">
-          <span className="toggle-title">
-            <DropIcon size={17} />
-            Gore
-          </span>
-        </div>
+        <span className="setting-label">
+          <DropIcon size={15} />
+          Gore
+        </span>
         <button
           type="button"
           role="switch"

@@ -16,18 +16,14 @@ import { HowToPlay } from './HowToPlay';
 import { SettingsFields } from './SettingsFields';
 import { useFullscreen } from './fullscreen';
 import {
-  BotIcon,
   FullscreenIcon,
   HeartIcon,
   SkullIcon,
   SnowflakeIcon,
-  TargetIcon,
   WeaponIcon,
 } from './icons';
 import {
   BackIcon,
-  ChevronIcon,
-  ClockIcon,
   CloseIcon,
   QuestionIcon,
   SettingsIcon,
@@ -289,66 +285,53 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
             </div>
 
             {!isZombie && (
-              <details className="ui-details">
-                <summary aria-label="Match options">
-                  <span className="ui-sum">
-                    <BotIcon size={14} />
-                    {config.blueSize}v{config.redSize}
-                  </span>
-                  <span className="ui-sum">
-                    <TargetIcon size={14} />
-                    {config.scoreLimit}
-                  </span>
-                  <span className="ui-sum">
-                    <ClockIcon size={14} />
-                    {Math.round(config.timeLimit / 60)}m
-                  </span>
-                  <ChevronIcon className="ui-details-caret" size={16} />
-                </summary>
-                <div className="ui-details-body">
-                  <div className="ui-squad-row">
-                    <span className="ui-team ui-team--blue">BLUE</span>
-                    <div className="ui-step">
-                      <button
-                        type="button"
-                        aria-label="Remove one from blue squad"
-                        disabled={config.blueSize <= TEAM_SIZE_MIN}
-                        onClick={() => setTeam('blue', config.blueSize - 1)}
-                      >
-                        −
-                      </button>
-                      <output aria-label="Blue squad size">{config.blueSize}</output>
-                      <button
-                        type="button"
-                        aria-label="Add one to blue squad"
-                        disabled={config.blueSize >= TEAM_SIZE_MAX}
-                        onClick={() => setTeam('blue', config.blueSize + 1)}
-                      >
-                        +
-                      </button>
-                    </div>
-                    <span className="ui-versus">vs</span>
-                    <span className="ui-team ui-team--red">RED</span>
-                    <div className="ui-step">
-                      <button
-                        type="button"
-                        aria-label="Remove one from red squad"
-                        disabled={config.redSize <= TEAM_SIZE_MIN}
-                        onClick={() => setTeam('red', config.redSize - 1)}
-                      >
-                        −
-                      </button>
-                      <output aria-label="Red squad size">{config.redSize}</output>
-                      <button
-                        type="button"
-                        aria-label="Add one to red squad"
-                        disabled={config.redSize >= TEAM_SIZE_MAX}
-                        onClick={() => setTeam('red', config.redSize + 1)}
-                      >
-                        +
-                      </button>
-                    </div>
+              <div className="ui-config" role="group" aria-label="Match configuration">
+                <div className="ui-form-row">
+                  <span className="ui-form-label ui-form-label--blue">BLUE TEAM</span>
+                  <div className="ui-step">
+                    <button
+                      type="button"
+                      aria-label="Remove one from blue team"
+                      disabled={config.blueSize <= TEAM_SIZE_MIN}
+                      onClick={() => setTeam('blue', config.blueSize - 1)}
+                    >
+                      −
+                    </button>
+                    <output aria-label="Blue team size">{config.blueSize}</output>
+                    <button
+                      type="button"
+                      aria-label="Add one to blue team"
+                      disabled={config.blueSize >= TEAM_SIZE_MAX}
+                      onClick={() => setTeam('blue', config.blueSize + 1)}
+                    >
+                      +
+                    </button>
                   </div>
+                </div>
+                <div className="ui-form-row">
+                  <span className="ui-form-label ui-form-label--red">RED TEAM</span>
+                  <div className="ui-step">
+                    <button
+                      type="button"
+                      aria-label="Remove one from red team"
+                      disabled={config.redSize <= TEAM_SIZE_MIN}
+                      onClick={() => setTeam('red', config.redSize - 1)}
+                    >
+                      −
+                    </button>
+                    <output aria-label="Red team size">{config.redSize}</output>
+                    <button
+                      type="button"
+                      aria-label="Add one to red team"
+                      disabled={config.redSize >= TEAM_SIZE_MAX}
+                      onClick={() => setTeam('red', config.redSize + 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <div className="ui-form-row">
+                  <span className="ui-form-label">SQUAD</span>
                   <div className="ui-presets" role="group" aria-label="Squad preset">
                     {PRESETS.map((n) => (
                       <button
@@ -362,42 +345,40 @@ export function MainMenu({ config, settings, onConfigChange, onSettingsChange, o
                       </button>
                     ))}
                   </div>
-                  <div className="ui-options-split">
-                    <div className="ui-option-group">
-                      <span className="ui-option-label">Kills</span>
-                      <div className="ui-seg">
-                        {SCORE_LIMIT_OPTIONS.map((n) => (
-                          <button
-                            key={n}
-                            type="button"
-                            aria-pressed={config.scoreLimit === n}
-                            className={config.scoreLimit === n ? 'is-active' : ''}
-                            onClick={() => setConfig({ scoreLimit: n })}
-                          >
-                            {n}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="ui-option-group">
-                      <span className="ui-option-label">Time</span>
-                      <div className="ui-seg">
-                        {TIME_LIMIT_OPTIONS.map((sec) => (
-                          <button
-                            key={sec}
-                            type="button"
-                            aria-pressed={config.timeLimit === sec}
-                            className={config.timeLimit === sec ? 'is-active' : ''}
-                            onClick={() => setConfig({ timeLimit: sec })}
-                          >
-                            {sec / 60}m
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                </div>
+                <div className="ui-form-row">
+                  <span className="ui-form-label">KILLS</span>
+                  <div className="ui-seg">
+                    {SCORE_LIMIT_OPTIONS.map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        aria-pressed={config.scoreLimit === n}
+                        className={config.scoreLimit === n ? 'is-active' : ''}
+                        onClick={() => setConfig({ scoreLimit: n })}
+                      >
+                        {n}
+                      </button>
+                    ))}
                   </div>
                 </div>
-              </details>
+                <div className="ui-form-row">
+                  <span className="ui-form-label">TIME</span>
+                  <div className="ui-seg">
+                    {TIME_LIMIT_OPTIONS.map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        aria-pressed={config.timeLimit === sec}
+                        className={config.timeLimit === sec ? 'is-active' : ''}
+                        onClick={() => setConfig({ timeLimit: sec })}
+                      >
+                        {sec / 60}m
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
             )}
           </div>
         </div>

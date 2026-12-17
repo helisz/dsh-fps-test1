@@ -2111,4 +2111,291 @@
   }
 }
 
+/* --- Form compaction and edge-aligned map layout ----------------------- */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(151, 218, 255, 0.68) rgba(3, 14, 28, 0.5);
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 0;
+}
+
+*::-webkit-scrollbar-track {
+  border-radius: 999px;
+  background: rgba(3, 14, 28, 0.5);
+}
+
+*::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(187, 233, 255, 0.92), rgba(80, 153, 226, 0.82));
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #d2f1ff, #70b8f3);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Form controls: 32px interactive height, tightened padding. */
+.ui-seg {
+  gap: 2px;
+  padding: 2px;
+  border-radius: 11px;
+}
+
+.ui-seg button {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.ui-step {
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+}
+
+.ui-step button {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  font-size: 18px;
+}
+
+.ui-step output {
+  min-width: 22px;
+  font-size: 20px;
+}
+
+.ui-presets {
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+}
+
+.ui-presets button {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 2px;
+  border-radius: 7px;
+  font-size: 10px;
+}
+
+.fov-presets {
+  gap: 3px;
+  margin-top: 0;
+}
+
+.fov-presets button {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.quality-presets button {
+  font-size: 10px;
+}
+
+.ui-modal .fov-presets button,
+.ui-pause-settings .fov-presets button {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 4px;
+  font-size: 13px;
+}
+
+.ui-modal .quality-presets button,
+.ui-pause-settings .quality-presets button {
+  padding: 0 3px;
+  font-size: 10px;
+}
+
+.ui-modal .range-input,
+.ui-pause-settings .range-input {
+  height: 32px;
+}
+
+.toggle {
+  width: 52px;
+  height: 32px;
+}
+
+.toggle-knob {
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+}
+
+.toggle.is-on .toggle-knob {
+  transform: translateX(20px);
+}
+
+/* Settings rows: label left, controls right. */
+.settings-fields,
+.ui-modal .settings-fields,
+.ui-pause-settings .settings-fields {
+  gap: 4px;
+}
+
+.setting-row,
+.ui-modal .setting-row,
+.ui-pause-settings .setting-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 10px;
+}
+
+.setting-label {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--ice-100);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.setting-label svg {
+  flex: none;
+  color: #ff7e6e;
+}
+
+.setting-inline {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.setting-inline .range-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.setting-inline output {
+  flex: none;
+  min-width: 38px;
+  color: var(--ice-200);
+  font-family: var(--display);
+  font-size: 15px;
+  line-height: 1;
+  text-align: right;
+}
+
+.setting-control {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.setting-row > .fov-presets {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.setting-row--toggle {
+  gap: 10px;
+}
+
+/* Map configuration: label left, control right; always visible. */
+.ui-form-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+}
+
+.ui-form-label {
+  flex: 0 0 auto;
+  min-width: 58px;
+  color: var(--ice-100);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+.ui-form-label--blue {
+  color: var(--blue);
+}
+
+.ui-form-label--red {
+  color: var(--red);
+}
+
+.ui-form-row > .ui-step {
+  margin-left: auto;
+}
+
+.ui-form-row > .ui-seg,
+.ui-form-row > .ui-presets {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ui-config {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(163, 215, 255, 0.14);
+}
+
+/* Topbars follow page-edge gutters; map columns follow the 1/3 : 2/3 split. */
+.ui-topbar {
+  max-width: none;
+}
+
+.ui-map-layout {
+  width: 100%;
+  max-width: none;
+  grid-template-columns: min(33.333vw, 300px) minmax(0, 1fr);
+}
+
+.ui-map-layout > .ui-options {
+  width: min(66.667vw, 100%);
+  min-width: 0;
+  justify-self: end;
+}
+
+.ui-menu--deploy > .ui-info-row {
+  width: 100%;
+  max-width: none;
+}
+
+/* Always show settings and results instead of folding them behind toggles. */
+.ui-pause-settings {
+  max-height: none;
+  overflow: visible;
+}
+
+.ui-result-board {
+  max-height: none;
+  overflow: visible;
+}
+
+
 

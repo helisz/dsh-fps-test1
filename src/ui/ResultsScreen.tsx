@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { formatTime } from '../game/config';
 import type { MatchResult } from '../game/types';
 import { ScoreboardTable } from './ScoreboardTable';
@@ -19,7 +18,6 @@ const OUTCOME_COPY = {
 export function ResultsScreen({ result, onPlayAgain, onMenu }: ResultsScreenProps) {
   const copy = OUTCOME_COPY[result.outcome];
   const p = result.player;
-  const [showScores, setShowScores] = useState(false);
 
   return (
     <div
@@ -78,20 +76,10 @@ export function ResultsScreen({ result, onPlayAgain, onMenu }: ResultsScreenProp
           <button type="button" className="ui-btn" onClick={onMenu}>
             MENU
           </button>
-          <button
-            type="button"
-            className="ui-btn"
-            aria-expanded={showScores}
-            onClick={() => setShowScores((open) => !open)}
-          >
-            {showScores ? 'HIDE SCORES' : 'SCORES'}
-          </button>
         </div>
-        {showScores && (
-          <div className="ui-result-board">
-            <ScoreboardTable rows={result.scoreboard} />
-          </div>
-        )}
+        <div className="ui-result-board">
+          <ScoreboardTable rows={result.scoreboard} />
+        </div>
       </div>
       <button type="button" className="ui-cta" onClick={onPlayAgain}>
         PLAY AGAIN
