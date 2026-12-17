@@ -646,11 +646,24 @@ export function buildSpookyHouse(
   const landingMaxZ = SPOOKY_STAIR.landingMaxZ;
   const landingCenterZ = (landingMinZ + landingMaxZ) / 2;
   boxMesh(0, stairRise - 0.14, landingCenterZ, stairW, 0.14, landingMaxZ - landingMinZ, darkWoodMat);
-  // Stair treads.
+  // Stair treads sitting just above the sloped ramp surface.
+  const treadSlope = stairRise / stairRun;
+  const treadAngle = Math.atan(treadSlope);
+  const treadNormalY = 1 / Math.sqrt(1 + treadSlope * treadSlope);
+  const treadNormalZ = treadSlope * treadNormalY;
   for (let i = 0; i < 8; i++) {
-    const z = SPOOKY_STAIR.rampMaxZ - (i + 0.5) * (stairRun / 8);
-    const y = ((SPOOKY_STAIR.rampMaxZ - z) / stairRun) * stairRise;
-    boxMesh(0, y - 0.035, z, stairW - 0.12, 0.035, 0.08, woodMat, { cast: false });
+    const t = (i + 0.5) / 8;
+    const zLocal = stairRun / 2 - t * stairRun;
+    const offset = 0.035 / 2 + 0.003;
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(stairW - 0.12, 0.035, 0.1), woodMat);
+    tread.rotation.x = treadAngle;
+    tread.position.set(
+      0,
+      stairRise / 2 - treadSlope * zLocal + treadNormalY * offset,
+      rampCenterZ + zLocal + treadNormalZ * offset,
+    );
+    tread.receiveShadow = true;
+    scene.add(tread);
   }
   // Side panels for stairs and landing (extended flush to north wall at landingMinZ).
   for (const x of [-2.32, 2.32]) {

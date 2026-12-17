@@ -71,6 +71,7 @@ import { InputManager } from './input';
 import {
   AimAssistSystem,
   aimAssistConfigForPreset,
+  touchAimAssistConfigForPreset,
   type AimAssistResult,
   type AimAssistTarget,
 } from '../systems/AimAssistSystem';
@@ -228,6 +229,7 @@ export class Game implements ZombieHost, DestinyHost {
   readonly audio: AudioManager;
   readonly haptics: HapticsManager;
   private readonly aimAssist = new AimAssistSystem();
+  private readonly touchAimAssist = new AimAssistSystem();
   private readonly aimAssistTargetPool = new Map<string, AimAssistTarget>();
   private readonly aimAssistTargets: AimAssistTarget[] = [];
   private readonly aimAssistObstacleTester = (
@@ -412,6 +414,8 @@ export class Game implements ZombieHost, DestinyHost {
     this.world = new World();
     this.aimAssist.setDebugScene(this.world.scene);
     this.aimAssist.setConfig(aimAssistConfigForPreset(this.settings.aimAssistPreset));
+    this.touchAimAssist.setDebugScene(this.world.scene);
+    this.touchAimAssist.setConfig(touchAimAssistConfigForPreset(this.settings.touchAimAssistPreset));
     this.effects = new Effects(this.world.scene);
     this.effects.setGore(this.settings.gore);
     this.viewModel = new ViewModel();
@@ -499,6 +503,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.audio.detachGame();
     this.haptics.dispose();
     this.aimAssist.dispose();
+    this.touchAimAssist.dispose();
     this.postFX?.dispose();
     this.postFX = null;
     this.environments.dispose();
@@ -514,6 +519,8 @@ export class Game implements ZombieHost, DestinyHost {
     this.haptics.setGamepadEnabled(this.settings.gamepadEnabled);
     this.aimAssist.setConfig(aimAssistConfigForPreset(this.settings.aimAssistPreset));
     this.aimAssist.reset();
+    this.touchAimAssist.setConfig(touchAimAssistConfigForPreset(this.settings.touchAimAssistPreset));
+    this.touchAimAssist.reset();
     this.effects.setGore(this.settings.gore);
     this.refreshGraphics();
     if (this.phase !== 'playing') {
@@ -540,6 +547,8 @@ export class Game implements ZombieHost, DestinyHost {
     this.audio.attachScene(this.world.scene);
     this.aimAssist.setDebugScene(this.world.scene);
     this.aimAssist.reset();
+    this.touchAimAssist.setDebugScene(this.world.scene);
+    this.touchAimAssist.reset();
     if (this.debugColliders) this.world.setDebugWireframes(true);
     this.effects = new Effects(this.world.scene);
     this.effects.setGore(this.settings.gore);
@@ -891,6 +900,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.playerRespawnAt = 0;
     this.playerProtectionUntil = 0;
     this.aimAssist.reset();
+    this.touchAimAssist.reset();
   }
 
   private getDestinyMagCapacity(id: WeaponId): number {
@@ -1340,6 +1350,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.input.setEnabled(false);
     this.resumeRequested = false;
     this.aimAssist.reset();
+    this.touchAimAssist.reset();
     this.publishNow();
   }
 
@@ -1378,6 +1389,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.input.clear();
     this.effects.clear();
     this.aimAssist.reset();
+    this.touchAimAssist.reset();
     this.stance = 'stand';
     this.eyeHeight = PLAYER_EYE_HEIGHT;
     this.store.clearPendingEvents();
@@ -1695,6 +1707,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.playerKiller = null;
     this.playerRespawnAt = 0;
     this.aimAssist.reset();
+    this.touchAimAssist.reset();
   }
 
   /** TDM only: refill guns and class abilities for a new life. Pending class is applied by the caller. */
@@ -2186,6 +2199,17 @@ export class Game implements ZombieHost, DestinyHost {
       const scale = assist ? assist.lookSensitivityMultiplier : 1;
       this.lookDeltaX = -gp.lookX * gpSens * dt * scale + (assist?.yawDelta ?? 0);
       this.lookDeltaY = gp.lookY * gpSens * dt * scale + (assist?.pitchDelta ?? 0);
+    } else if (this.touchMode && this.settings.touchAimAssistPreset !== 'off') {
+      const sens = 0.0021 * this.settings.sensitivity * (this.scoped ? WEAPONS[this.activeWeapon].scopeSens : 1);
+      const touchLookActive = Math.hypot(look.dx, look.dy) > 0.35;
+      const firing =
+        this.input.isMouseDown(0) ||
+        this.input.isMouseDown(2) ||
+        (this.scoped && this.input.wasMouseReleased(2));
+      const assist = this.updateTouchAimAssist(dt, adsActive, touchLookActive, firing);
+      const scale = assist ? assist.lookSensitivityMultiplier : 1;
+      this.lookDeltaX = -look.dx * sens * scale + (assist?.yawDelta ?? 0);
+      this.lookDeltaY = -look.dy * sens * scale + (assist?.pitchDelta ?? 0);
     } else {
       const sens = 0.0021 * this.settings.sensitivity * (this.scoped ? WEAPONS[this.activeWeapon].scopeSens : 1);
       this.lookDeltaX = -look.dx * sens;
@@ -2336,11 +2360,13 @@ export class Game implements ZombieHost, DestinyHost {
           position: new THREE.Vector3(bot.x, bot.y, bot.z),
           radius: BOT_BODY_RADIUS,
           height: BOT_HEAD_CENTER_HEIGHT + BOT_HEAD_RADIUS,
+          weight: this.destiny ? 0.85 : 1,
           isAlive: true,
         };
         this.aimAssistTargetPool.set(bot.id, target);
       } else {
         target.position.set(bot.x, bot.y, bot.z);
+        target.weight = this.destiny ? 0.85 : 1;
         target.isAlive = true;
       }
       targets.push(target);
@@ -2366,6 +2392,33 @@ export class Game implements ZombieHost, DestinyHost {
         lookY: gp.lookY,
         ads: adsActive,
         usingGamepad: true,
+      },
+      this.camera,
+      this.buildAimAssistTargets(),
+      this.aimAssistObstacleTester,
+    );
+  }
+
+  private updateTouchAimAssist(
+    dt: number,
+    adsActive: boolean,
+    touchLookActive: boolean,
+    firing: boolean,
+  ): AimAssistResult | null {
+    if (!this.touchMode || this.settings.touchAimAssistPreset === 'off') return null;
+    if (this.phase !== 'playing' || !this.player.alive) return null;
+    return this.touchAimAssist.update(
+      dt,
+      {
+        moveX: 0,
+        moveY: 0,
+        lookX: 0,
+        lookY: 0,
+        ads: adsActive,
+        usingGamepad: false,
+        usingTouch: true,
+        touchLookActive,
+        firing,
       },
       this.camera,
       this.buildAimAssistTargets(),

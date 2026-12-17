@@ -2,6 +2,7 @@ import { useId, useState, type CSSProperties } from 'react';
 import { resolveGraphicsOptions } from '../game/config';
 import { pulseHapticPreview } from '../game/haptics';
 import type { GameSettings, GraphicsQuality, ResolvedShadowQuality } from '../game/types';
+import type { TouchAimAssistPreset } from '../systems/AimAssistSystem';
 import { DropIcon, TargetIcon } from './icons';
 import { AudioSettingsFields } from './AudioSettingsFields';
 import { ControllerSettingsFields } from './ControllerSettingsFields';
@@ -36,7 +37,8 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
     });
   };
 
-  const resolved = resolveGraphicsOptions(settings, detectTouchDevice());
+  const touchDevice = detectTouchDevice();
+  const resolved = resolveGraphicsOptions(settings, touchDevice);
   const hasCustomOverride =
     settings.shadows !== 'auto' ||
     settings.resolutionScale > 0 ||
@@ -57,6 +59,14 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
   ];
   const scalePresets = [0.75, 1, 1.25];
   const scalePct = Math.round(resolved.resolutionScale * 100);
+  const touchAimOptions: ReadonlyArray<{ id: TouchAimAssistPreset; label: string; hint: string }> = [
+    { id: 'off', label: 'Off', hint: 'No touch aim assist.' },
+    { id: 'low', label: 'Weak', hint: 'Light slowdown and a faint pull while dragging, ADS or firing.' },
+    { id: 'medium', label: 'Medium', hint: 'Balanced slowdown and soft tracking while dragging, ADS or firing (default).' },
+    { id: 'high', label: 'Strong', hint: 'Heavier slowdown and stronger tracking while dragging, ADS or firing.' },
+  ];
+  const activeTouchAim =
+    touchAimOptions.find((option) => option.id === settings.touchAimAssistPreset) ?? touchAimOptions[2];
 
   return (
     <div className="settings-fields">
@@ -216,6 +226,32 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
           </div>
         </div>
       </div>
+
+      {touchDevice && (
+        <>
+          <div className="setting-row">
+            <span className="setting-label">Touch aim assist</span>
+            <div
+              className="fov-presets quality-presets aim-assist-presets"
+              role="group"
+              aria-label="Touch aim assist strength"
+            >
+              {touchAimOptions.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={settings.touchAimAssistPreset === option.id}
+                  className={settings.touchAimAssistPreset === option.id ? 'is-active' : ''}
+                  onClick={() => set('touchAimAssistPreset', option.id)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="settings-note aim-assist-hint">{activeTouchAim.hint}</p>
+        </>
+      )}
 
       <div className="setting-row">
         <label className="setting-label" htmlFor={prefix + '-ui-scale'}>

@@ -1,4 +1,4 @@
-import type { AimAssistPreset } from '../systems/AimAssistSystem';
+import type { AimAssistPreset, TouchAimAssistPreset } from '../systems/AimAssistSystem';
 
 export type Team = 'blue' | 'red';
 export type Difficulty = 'easy' | 'normal' | 'hard';
@@ -71,6 +71,8 @@ export interface GameSettings {
   gamepadLookDeadzone: number;
   /** Aim assist strength tier for gamepad mode. */
   aimAssistPreset: AimAssistPreset;
+  /** Touch drag-look aim assist strength tier. */
+  touchAimAssistPreset: TouchAimAssistPreset;
 }
 
 export interface MatchConfig {

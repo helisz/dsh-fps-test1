@@ -1340,6 +1340,7 @@ export class DestinyMode {
         this.aimAssistPool.set(boss.id, target);
       } else {
         target.position.set(boss.x, boss.y, boss.z);
+        target.weight = 1;
         target.isAlive = true;
       }
       targets.push(target);
@@ -1347,6 +1348,11 @@ export class DestinyMode {
     for (const zombie of this.zombies) {
       if (!zombie.alive) continue;
       const key = -zombie.id;
+      const distanceToPlayer = Math.hypot(
+        zombie.x - this.host.player.x,
+        zombie.z - this.host.player.z,
+      );
+      const weight = distanceToPlayer <= 3.5 ? 0.75 : distanceToPlayer <= 6 ? 0.95 : 1.45;
       let target = this.aimAssistPool.get(key);
       if (!target) {
         target = {
@@ -1354,11 +1360,13 @@ export class DestinyMode {
           position: new THREE.Vector3(zombie.x, zombie.y, zombie.z),
           radius: zombie.def.radius,
           height: zombie.def.bodyHeight,
+          weight,
           isAlive: true,
         };
         this.aimAssistPool.set(key, target);
       } else {
         target.position.set(zombie.x, zombie.y, zombie.z);
+        target.weight = weight;
         target.isAlive = true;
       }
       targets.push(target);

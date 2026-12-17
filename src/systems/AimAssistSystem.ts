@@ -10,10 +10,12 @@ import * as THREE from 'three';
  *
  * It also supports a hard-lock tier used by the "Lock" option preset. Line-of-sight is
  * always required, and the system stays silent whenever the last input came from the mouse
- * (`usingGamepad: false`).
+ * (`usingGamepad: false` without `usingTouch`). Touch input uses the same friction +
+ * rotational layers but only tracks while dragging, ADS-ing or firing.
  */
 
 export type AimAssistPreset = 'low' | 'medium' | 'high' | 'lock';
+export type TouchAimAssistPreset = 'off' | 'low' | 'medium' | 'high';
 
 export interface AimAssistConfig {
   /** Master switch. */
@@ -98,6 +100,35 @@ export const AIM_ASSIST_PRESETS: Record<AimAssistPreset, Partial<AimAssistConfig
   },
 };
 
+/** Touch-screen presets: friction first, soft rotational tracking second, never hard-lock. */
+export const TOUCH_AIM_ASSIST_PRESETS: Record<TouchAimAssistPreset, Partial<AimAssistConfig>> = {
+  off: { enabled: false, hardLock: false },
+  low: {
+    enabled: true,
+    strength: 0.35,
+    detectionAngleDeg: 6,
+    slowdownFactor: 0.65,
+    rotationalStrength: 0.6,
+    hardLock: false,
+  },
+  medium: {
+    enabled: true,
+    strength: 0.55,
+    detectionAngleDeg: 7.5,
+    slowdownFactor: 0.5,
+    rotationalStrength: 0.85,
+    hardLock: false,
+  },
+  high: {
+    enabled: true,
+    strength: 0.78,
+    detectionAngleDeg: 9.5,
+    slowdownFactor: 0.35,
+    rotationalStrength: 1.1,
+    hardLock: false,
+  },
+};
+
 export function aimAssistConfigForPreset(
   preset: AimAssistPreset,
   overrides: Partial<AimAssistConfig> = {},
@@ -106,6 +137,13 @@ export function aimAssistConfigForPreset(
     ...DEFAULT_AIM_ASSIST_CONFIG,
     ...AIM_ASSIST_PRESETS[preset],
     ...overrides,
+  };
+}
+
+export function touchAimAssistConfigForPreset(preset: TouchAimAssistPreset): AimAssistConfig {
+  return {
+    ...DEFAULT_AIM_ASSIST_CONFIG,
+    ...TOUCH_AIM_ASSIST_PRESETS[preset],
   };
 }
 
@@ -119,6 +157,8 @@ export interface AimAssistTarget {
   radius?: number;
   /** Full body height (world units) when `boundingBox` is absent. */
   height?: number;
+  /** Lower values make the target more attractive relative to others (default 1). */
+  weight?: number;
   isAlive?: boolean;
   object3D?: THREE.Object3D;
 }
@@ -149,6 +189,11 @@ export interface AimAssistInput {
   ads: boolean;
   /** False once the player has moved the mouse; defaults to true. */
   usingGamepad?: boolean;
+  /** True for touch drag look input (still allowed when usingGamepad is false). */
+  usingTouch?: boolean;
+  /** True while the player is actively dragging the look zone / firing / ADS on touch. */
+  touchLookActive?: boolean;
+  firing?: boolean;
 }
 
 export interface AimAssistResult {
@@ -274,7 +319,12 @@ export class AimAssistSystem {
     const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
     const config = this.config;
 
-    if (!config.enabled || input.usingGamepad === false || clamp(config.strength, 0, 1) <= 0) {
+    const isTouch = input.usingTouch === true;
+    if (
+      !config.enabled ||
+      (input.usingGamepad === false && !isTouch) ||
+      clamp(config.strength, 0, 1) <= 0
+    ) {
       this.reset();
       return neutralResult();
     }
@@ -307,6 +357,7 @@ export class AimAssistSystem {
       let centerZ: number;
       let height = 1.8;
       let radius: number;
+      let weight = 1;
 
       if ((raw as THREE.Object3D).isObject3D) {
         const obj = raw as THREE.Object3D;
@@ -342,6 +393,7 @@ export class AimAssistSystem {
           centerZ = t.position.z;
           radius = t.radius ?? 0.4;
         }
+        weight = clamp(t.weight ?? 1, 0.2, 3);
         id = t.id ?? t.object3D?.uuid ?? `target-${i}`;
         sourceTarget = t;
       }
@@ -409,7 +461,7 @@ export class AimAssistSystem {
       candidate.angle = angle;
       candidate.bodyAngle = bodyAngle;
       candidate.score =
-        angle / Math.max(effectiveCone, 1e-4) + 0.15 * (distance / config.maxRange);
+        (angle / Math.max(effectiveCone, 1e-4) + 0.15 * (distance / config.maxRange)) * weight;
       candidate.blocked = false;
     }
 
@@ -498,10 +550,12 @@ export class AimAssistSystem {
     const lookMag = Math.hypot(input.lookX, input.lookY);
     const moving = moveMag > MOVE_TRIGGER_THRESHOLD;
     const lightLook = lookMag > LIGHT_LOOK_MIN && lookMag <= LIGHT_LOOK_MAX;
+    const touchRotational =
+      isTouch && (input.touchLookActive === true || input.ads || input.firing === true);
 
     let yawDelta = 0;
     let pitchDelta = 0;
-    if (moving || lightLook) {
+    if (isTouch ? touchRotational : moving || lightLook) {
       let resistance = 1;
       // Pushing the right stick hard away from the target breaks the rotational pull.
       if (lookMag > RESIST_LOOK_MIN && input.lookX * yawError > 0) {

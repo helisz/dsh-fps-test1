@@ -598,7 +598,7 @@ export class World {
     const slope = Math.atan2(PLATFORM_HEIGHT, RAMP_RUN);
     const slopeLen = Math.hypot(RAMP_RUN, PLATFORM_HEIGHT);
     const rampMat = sideIceMat;
-    const wedge = makeRampGeometry(RAMP_HALF_WIDTH * 2, RAMP_RUN, PLATFORM_HEIGHT);
+    const wedge = makeRampGeometry(RAMP_HALF_WIDTH * 2, RAMP_RUN, PLATFORM_HEIGHT, false);
     const wedgeMesh = new THREE.Mesh(wedge, rampMat);
     wedgeMesh.castShadow = true;
     wedgeMesh.receiveShadow = true;
@@ -1578,46 +1578,103 @@ export class World {
   }
 }
 
-/** Triangular prism ramp: low edge at +Z, high edge at -Z. */
-export function makeRampGeometry(width: number, run: number, rise: number): THREE.BufferGeometry {
+/**
+ * Triangular prism ramp: low edge at +Z, high edge at -Z.
+ * Faces are wound outward (front-side materials are visible from outside), carry UVs,
+ * omit the ground-level bottom face to avoid coplanar flicker with the floor, and can
+ * omit the high cap when the ramp is flush against a platform wall.
+ */
+export function makeRampGeometry(
+  width: number,
+  run: number,
+  rise: number,
+  capHigh = true,
+): THREE.BufferGeometry {
   const hw = width / 2;
   const hz = run / 2;
   const hh = rise / 2;
   // Low edge at z=+run/2 => local y=-hh, high edge z=-run/2 => y=+hh.
-  const positions = new Float32Array([
-    // top face
-    -hw, hh, -hz,
-    hw, hh, -hz,
-    hw, -hh, hz,
-    -hw, -hh, hz,
-    // bottom face
-    -hw, -hh, -hz,
-    hw, -hh, -hz,
-    hw, -hh, hz,
-    -hw, -hh, hz,
-    // left side (x=-hw)
-    -hw, -hh, -hz,
-    -hw, hh, -hz,
-    -hw, -hh, hz,
-    // right side (x=hw)
-    hw, -hh, -hz,
-    hw, -hh, hz,
-    hw, hh, -hz,
-    // high face (z=-hz)
-    -hw, -hh, -hz,
-    hw, -hh, -hz,
-    hw, hh, -hz,
-    -hw, hh, -hz,
-  ]);
-  const indices = [
-    0, 1, 2, 0, 2, 3,
-    4, 6, 5, 4, 7, 6,
-    8, 9, 10,
-    11, 12, 13,
-    14, 15, 16, 14, 16, 17,
-  ];
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const addQuad = (verts: number[][], faceUvs: number[][]) => {
+    const base = positions.length / 3;
+    for (let i = 0; i < 4; i++) {
+      positions.push(verts[i][0], verts[i][1], verts[i][2]);
+      uvs.push(faceUvs[i][0], faceUvs[i][1]);
+    }
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+  const addTri = (verts: number[][], faceUvs: number[][]) => {
+    const base = positions.length / 3;
+    for (let i = 0; i < 3; i++) {
+      positions.push(verts[i][0], verts[i][1], verts[i][2]);
+      uvs.push(faceUvs[i][0], faceUvs[i][1]);
+    }
+    indices.push(base, base + 1, base + 2);
+  };
+
+  // Top sloped face: high edge at -Z, low edge at +Z.
+  addQuad(
+    [
+      [-hw, hh, -hz],
+      [-hw, -hh, hz],
+      [hw, -hh, hz],
+      [hw, hh, -hz],
+    ],
+    [
+      [0, 1],
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ],
+  );
+  // Left side (x = -hw, outward -X).
+  addTri(
+    [
+      [-hw, -hh, -hz],
+      [-hw, -hh, hz],
+      [-hw, hh, -hz],
+    ],
+    [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+    ],
+  );
+  // Right side (x = +hw, outward +X).
+  addTri(
+    [
+      [hw, -hh, -hz],
+      [hw, hh, -hz],
+      [hw, -hh, hz],
+    ],
+    [
+      [0, 0],
+      [0, 1],
+      [1, 0],
+    ],
+  );
+  if (capHigh) {
+    // High vertical face (z = -hz, outward -Z).
+    addQuad(
+      [
+        [-hw, -hh, -hz],
+        [-hw, hh, -hz],
+        [hw, hh, -hz],
+        [hw, -hh, -hz],
+      ],
+      [
+        [0, 0],
+        [0, 1],
+        [1, 1],
+        [1, 0],
+      ],
+    );
+  }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;

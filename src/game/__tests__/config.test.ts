@@ -93,6 +93,11 @@ describe('game configuration', () => {
     expect(s.uiScale).toBe(1);
     expect(sanitizeSettings({ uiScale: 3 }).uiScale).toBe(2);
     expect(sanitizeSettings({ uiScale: 0.1 }).uiScale).toBe(0.5);
+    expect(s.touchAimAssistPreset).toBe('medium');
+    expect(sanitizeSettings({ touchAimAssistPreset: 'high' }).touchAimAssistPreset).toBe('high');
+    expect(sanitizeSettings({ touchAimAssistPreset: 'lock' as never }).touchAimAssistPreset).toBe(
+      'medium',
+    );
     expect(s.sfxVolume).toBe(0.9);
     expect(s.uiVolume).toBe(0.8);
     expect(s.ambientVolume).toBe(0.7);

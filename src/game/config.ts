@@ -136,6 +136,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   gamepadMoveDeadzone: 0.15,
   gamepadLookDeadzone: 0.15,
   aimAssistPreset: 'medium',
+  touchAimAssistPreset: 'medium',
 };
 
 export const DEFAULT_MATCH_CONFIG: MatchConfig = {
@@ -525,6 +526,13 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     raw.aimAssistPreset === 'medium'
       ? raw.aimAssistPreset
       : DEFAULT_SETTINGS.aimAssistPreset;
+  const touchAimAssistPreset =
+    raw.touchAimAssistPreset === 'off' ||
+    raw.touchAimAssistPreset === 'low' ||
+    raw.touchAimAssistPreset === 'high' ||
+    raw.touchAimAssistPreset === 'medium'
+      ? raw.touchAimAssistPreset
+      : DEFAULT_SETTINGS.touchAimAssistPreset;
   return {
     sensitivity: clamp(num(raw.sensitivity, DEFAULT_SETTINGS.sensitivity), 0.2, 3),
     fov: clamp(Math.round(num(raw.fov, DEFAULT_SETTINGS.fov) / 5) * 5, 60, 120),
@@ -559,6 +567,7 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     gamepadMoveDeadzone: step001(raw.gamepadMoveDeadzone, DEFAULT_SETTINGS.gamepadMoveDeadzone, 0, 0.35),
     gamepadLookDeadzone: step001(raw.gamepadLookDeadzone, DEFAULT_SETTINGS.gamepadLookDeadzone, 0, 0.35),
     aimAssistPreset,
+    touchAimAssistPreset,
   };
 }
 

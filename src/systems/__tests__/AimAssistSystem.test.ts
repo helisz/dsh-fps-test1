@@ -4,7 +4,9 @@ import {
   AIM_ASSIST_PRESETS,
   AimAssistSystem,
   DEFAULT_AIM_ASSIST_CONFIG,
+  TOUCH_AIM_ASSIST_PRESETS,
   aimAssistConfigForPreset,
+  touchAimAssistConfigForPreset,
   type AimAssistTarget,
 } from '../AimAssistSystem';
 
@@ -160,6 +162,47 @@ describe('AimAssistSystem', () => {
     const centre = new THREE.Vector3(10 * Math.tan((5 * Math.PI) / 180), 1.6, -10);
     const toTarget = centre.sub(camera.position).normalize();
     expect(forward.dot(toTarget)).toBeGreaterThan(0.9999);
+  });
+
+  it('supports touch input: friction always, soft tracking only while dragging, ADS or firing', () => {
+    const camera = makeCamera();
+    const assist = new AimAssistSystem(touchAimAssistConfigForPreset('medium'));
+    const target = makeTarget('a', 1, -10);
+    const touchIdle = { ...IDLE, usingGamepad: false, usingTouch: true };
+
+    const idle = assist.update(1 / 60, touchIdle, camera, [target]);
+    expect(idle.activeTarget?.id).toBe('a');
+    expect(idle.lookSensitivityMultiplier).toBeLessThan(1);
+    expect(idle.yawDelta).toBe(0);
+
+    const dragging = assist.update(1 / 60, { ...touchIdle, touchLookActive: true }, camera, [target]);
+    expect(dragging.yawDelta).toBeLessThan(0);
+    const ads = assist.update(1 / 60, { ...touchIdle, ads: true }, camera, [target]);
+    expect(ads.yawDelta).toBeLessThan(0);
+    const firing = assist.update(1 / 60, { ...touchIdle, firing: true }, camera, [target]);
+    expect(firing.yawDelta).toBeLessThan(0);
+    // Left-stick movement alone must not drag a touch player's crosshair.
+    const moving = assist.update(1 / 60, { ...touchIdle, moveX: 0.8 }, camera, [target]);
+    expect(moving.yawDelta).toBe(0);
+  });
+
+  it('prefers lower-weight targets and exposes touch presets without hard lock', () => {
+    const camera = makeCamera();
+    const assist = new AimAssistSystem(touchAimAssistConfigForPreset('medium'));
+    const nearCentre = { ...makeTarget('bot', 0.3, -10), weight: 1.5 };
+    const safer = { ...makeTarget('zombie', 0.6, -10), weight: 0.6 };
+    expect(assist.update(1 / 60, IDLE, camera, [nearCentre, safer]).activeTarget?.id).toBe('zombie');
+
+    expect(touchAimAssistConfigForPreset('off').enabled).toBe(false);
+    expect(touchAimAssistConfigForPreset('low').hardLock).toBe(false);
+    expect(touchAimAssistConfigForPreset('medium').hardLock).toBe(false);
+    expect(touchAimAssistConfigForPreset('high').hardLock).toBe(false);
+    expect(TOUCH_AIM_ASSIST_PRESETS.low.strength).toBeLessThan(
+      TOUCH_AIM_ASSIST_PRESETS.medium.strength!,
+    );
+    expect(TOUCH_AIM_ASSIST_PRESETS.medium.strength).toBeLessThan(
+      TOUCH_AIM_ASSIST_PRESETS.high.strength!,
+    );
   });
 
   it('exposes low/medium/high/lock presets with medium as the default tuning', () => {

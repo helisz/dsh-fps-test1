@@ -265,7 +265,12 @@ export function buildItalianTown(
   raySolids: RaySolid[],
   boundaryBoxes: THREE.Box3[],
   track: <T extends THREE.Material>(mat: T) => T,
-  makeRampGeo: (width: number, run: number, rise: number) => THREE.BufferGeometry,
+  makeRampGeo: (
+    width: number,
+    run: number,
+    rise: number,
+    capHigh?: boolean,
+  ) => THREE.BufferGeometry,
 ): ItalianTownBuildResult {
   scene.background = new THREE.Color('#9cd3f8');
   scene.fog = new THREE.FogExp2(0xdbe8ef, 0.0055);
@@ -467,7 +472,8 @@ export function buildItalianTown(
     const spanZ = maxZ - minZ;
     const width = axis === 'x+' ? spanZ : spanX;
     const run = axis === 'x+' ? spanX : spanZ;
-    const geo = makeRampGeo(width, run, ITALIAN_CASTLE_HEIGHT);
+    // Flush against the castle retaining wall: omit the high cap to avoid coplanar z-fighting.
+    const geo = makeRampGeo(width, run, ITALIAN_CASTLE_HEIGHT, false);
     const mesh = new THREE.Mesh(geo, castleStoneMat);
     mesh.position.set(cx, ITALIAN_CASTLE_HEIGHT / 2, cz);
     if (axis === 'x+') {
@@ -478,29 +484,36 @@ export function buildItalianTown(
     mesh.receiveShadow = true;
     scene.add(mesh);
 
-    // Decorative stone step ribs + low side balustrades so staircases are unmistakable
+    // Decorative sloped stone step strips sitting just above the ramp surface (no z-fighting).
+    const slope = ITALIAN_CASTLE_HEIGHT / run;
+    const slopeAngle = Math.atan(slope);
+    const normalY = 1 / Math.sqrt(1 + slope * slope);
+    const normalZ = slope * normalY;
     const steps = 8;
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
-      const rib = new THREE.Mesh(
-        new THREE.BoxGeometry(axis === 'x+' ? 0.14 : width, 0.06, axis === 'x+' ? width : 0.14),
-        piazzaMat,
+      const zLocal = run / 2 - t * run;
+      const offset = 0.035 / 2 + 0.004;
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 0.035, 0.12), piazzaMat);
+      strip.rotation.x = slopeAngle;
+      strip.position.set(
+        0,
+        -slope * zLocal + normalY * offset,
+        zLocal + normalZ * offset,
       );
-      if (axis === 'x+') {
-        rib.position.set(minX + run * t, ITALIAN_CASTLE_HEIGHT * t + 0.02, cz);
-      } else {
-        rib.position.set(cx, ITALIAN_CASTLE_HEIGHT * t + 0.02, maxZ - run * t);
-      }
-      scene.add(rib);
+      strip.receiveShadow = true;
+      mesh.add(strip);
     }
     for (const side of [-1, 1]) {
-      const curbGeo = makeRampGeo(0.24, run, ITALIAN_CASTLE_HEIGHT + 0.35);
+      // Omit the high cap (flush with terrace) and inset 1cm from the ramp side so the
+      // curb faces are never coplanar with the ramp's side faces.
+      const curbGeo = makeRampGeo(0.24, run, ITALIAN_CASTLE_HEIGHT + 0.35, false);
       const curb = new THREE.Mesh(curbGeo, castleDarkMat);
       if (axis === 'x+') {
-        curb.position.set(cx, (ITALIAN_CASTLE_HEIGHT + 0.35) / 2, cz + side * (width / 2 - 0.12));
+        curb.position.set(cx, (ITALIAN_CASTLE_HEIGHT + 0.35) / 2, cz + side * (width / 2 - 0.13));
         curb.rotation.y = -Math.PI / 2;
       } else {
-        curb.position.set(cx + side * (width / 2 - 0.12), (ITALIAN_CASTLE_HEIGHT + 0.35) / 2, cz);
+        curb.position.set(cx + side * (width / 2 - 0.13), (ITALIAN_CASTLE_HEIGHT + 0.35) / 2, cz);
       }
       curb.castShadow = true;
       scene.add(curb);

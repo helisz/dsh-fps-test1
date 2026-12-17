@@ -51,7 +51,12 @@ export function buildDestinyArena(
   raySolids: RaySolid[],
   boundaryBoxes: THREE.Box3[],
   track: <T extends THREE.Material>(mat: T) => T,
-  makeRampGeo: (width: number, run: number, rise: number) => THREE.BufferGeometry,
+  makeRampGeo: (
+    width: number,
+    run: number,
+    rise: number,
+    capHigh?: boolean,
+  ) => THREE.BufferGeometry,
 ): DestinyArenaBuildResult {
   scene.background = new THREE.Color('#bfe8ff');
   scene.fog = new THREE.FogExp2('#cfe9ff', 0.0048);
@@ -658,21 +663,33 @@ export function buildDestinyArena(
     const rampRun = ramp.maxZ - ramp.minZ;
     const rampCx = (ramp.minX + ramp.maxX) / 2;
     const rampCz = (ramp.minZ + ramp.maxZ) / 2;
-    const rampGeo = makeRampGeo(rampW, rampRun, DESTINY_RAISED_HEIGHT);
+    // Omit the high cap: it is flush with the platform slab's front wall.
+    const rampGeo = makeRampGeo(rampW, rampRun, DESTINY_RAISED_HEIGHT, false);
     const rampMesh = new THREE.Mesh(rampGeo, darkStoneMat);
     rampMesh.position.set(rampCx, DESTINY_RAISED_HEIGHT / 2, rampCz);
     rampMesh.castShadow = true;
     rampMesh.receiveShadow = true;
     scene.add(rampMesh);
 
+    // Sloped gold step strips sit slightly above the ramp surface to avoid intersections.
+    const slope = DESTINY_RAISED_HEIGHT / rampRun;
+    const slopeAngle = Math.atan(slope);
+    const normalY = 1 / Math.sqrt(1 + slope * slope);
+    const normalZ = slope * normalY;
     const steps = 9;
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
-      const z = ramp.maxZ - t * rampRun;
-      const y = t * DESTINY_RAISED_HEIGHT;
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(rampW - 0.12, 0.06, 0.1), goldMat);
-      rib.position.set(rampCx, y + 0.03, z);
-      scene.add(rib);
+      const zLocal = rampRun / 2 - t * rampRun;
+      const offset = 0.04 / 2 + 0.004;
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(rampW - 0.12, 0.04, 0.12), goldMat);
+      strip.rotation.x = slopeAngle;
+      strip.position.set(
+        0,
+        -slope * zLocal + normalY * offset,
+        zLocal + normalZ * offset,
+      );
+      strip.receiveShadow = true;
+      rampMesh.add(strip);
     }
   }
 
