@@ -17,10 +17,10 @@ export const SPOOKY_BOSS_SPAWN = { x: 0, z: 14.2 };
 export const SPOOKY_STAIR = {
   minX: -2.2,
   maxX: 2.2,
-  rampMinZ: -6.4,
-  rampMaxZ: -3.2,
-  landingMinZ: -8.4,
-  landingMaxZ: -6.4,
+  rampMinZ: -7.0,
+  rampMaxZ: -3.8,
+  landingMinZ: -9.0,
+  landingMaxZ: -7.0,
   topY: 1.6,
 };
 

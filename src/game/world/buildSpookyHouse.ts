@@ -634,33 +634,35 @@ export function buildSpookyHouse(
   boxMesh(0, 2.96, 8.96, 2.28, 0.16, 0.12, trimMat, { cast: false });
 
   // ---------------------------------------------------------------------------
-  // Main staircase up and down (ramp collision, visual steps, small landing)
+  // Main staircase up and down (ramp collision, visual steps, small landing flush to north wall)
   // ---------------------------------------------------------------------------
   const stairW = SPOOKY_STAIR.maxX - SPOOKY_STAIR.minX;
   const stairRun = SPOOKY_STAIR.rampMaxZ - SPOOKY_STAIR.rampMinZ;
+  const rampCenterZ = (SPOOKY_STAIR.rampMinZ + SPOOKY_STAIR.rampMaxZ) / 2;
   const stairRise = SPOOKY_STAIR.topY;
   const rampGeo = makeRampGeo(stairW, stairRun, stairRise);
-  addMesh(rampGeo, darkWoodMat, 0, stairRise / 2, -4.8);
+  addMesh(rampGeo, darkWoodMat, 0, stairRise / 2, rampCenterZ);
   const landingMinZ = SPOOKY_STAIR.landingMinZ;
   const landingMaxZ = SPOOKY_STAIR.landingMaxZ;
-  boxMesh(0, stairRise - 0.14, (landingMinZ + landingMaxZ) / 2, stairW, 0.14, landingMaxZ - landingMinZ, darkWoodMat);
+  const landingCenterZ = (landingMinZ + landingMaxZ) / 2;
+  boxMesh(0, stairRise - 0.14, landingCenterZ, stairW, 0.14, landingMaxZ - landingMinZ, darkWoodMat);
   // Stair treads.
   for (let i = 0; i < 8; i++) {
     const z = SPOOKY_STAIR.rampMaxZ - (i + 0.5) * (stairRun / 8);
     const y = ((SPOOKY_STAIR.rampMaxZ - z) / stairRun) * stairRise;
     boxMesh(0, y - 0.035, z, stairW - 0.12, 0.035, 0.08, woodMat, { cast: false });
   }
-  // Side panels for stairs and landing.
+  // Side panels for stairs and landing (extended flush to north wall at landingMinZ).
   for (const x of [-2.32, 2.32]) {
-    solid(x, 0, -4.8, 0.14, 2.6, stairRun, darkWoodMat, 'wall');
-    solid(x, 0, (landingMinZ + landingMaxZ) / 2, 0.14, stairRise + 1.1, landingMaxZ - landingMinZ, darkWoodMat, 'wall');
-    boxMesh(x, 2.65, -4.8, 0.22, 0.12, stairRun, trimMat, { cast: false });
-    boxMesh(x, stairRise + 1.16, (landingMinZ + landingMaxZ) / 2, 0.22, 0.12, landingMaxZ - landingMinZ, trimMat, { cast: false });
+    solid(x, 0, rampCenterZ, 0.14, 2.6, stairRun, darkWoodMat, 'wall');
+    solid(x, 0, landingCenterZ, 0.14, stairRise + 1.1, landingMaxZ - landingMinZ, darkWoodMat, 'wall');
+    boxMesh(x, 2.65, rampCenterZ, 0.22, 0.12, stairRun, trimMat, { cast: false });
+    boxMesh(x, stairRise + 1.16, landingCenterZ, 0.22, 0.12, landingMaxZ - landingMinZ, trimMat, { cast: false });
   }
   // Newel posts at the foot of the stairs.
   for (const x of [-2.32, 2.32]) {
-    solid(x, 0, -3.2, 0.22, 1.35, 0.22, darkWoodMat, 'crate');
-    boxMesh(x, 1.35, -3.2, 0.3, 0.12, 0.3, trimMat, { cast: false });
+    solid(x, 0, SPOOKY_STAIR.rampMaxZ, 0.22, 1.35, 0.22, darkWoodMat, 'crate');
+    boxMesh(x, 1.35, SPOOKY_STAIR.rampMaxZ, 0.3, 0.12, 0.3, trimMat, { cast: false });
   }
 
   // ---------------------------------------------------------------------------
@@ -768,8 +770,8 @@ export function buildSpookyHouse(
   addMesh(new THREE.BoxGeometry(0.14, 0.42, 0.06), flameMat, 8.0, 1.35, 8.75, { cast: false, receive: false });
 
   // Landing storage.
-  boxMesh(2.2, 2.05, -7.4, 0.7, 0.85, 0.45, darkWoodMat);
-  candle(2.2, 2.9, -7.4, 0.2);
+  boxMesh(2.2, 2.05, -8.0, 0.7, 0.85, 0.45, darkWoodMat);
+  candle(2.2, 2.9, -8.0, 0.2);
 
   // ---------------------------------------------------------------------------
   // Front porch and exterior dressing

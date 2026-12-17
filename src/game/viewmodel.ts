@@ -17,6 +17,8 @@ export interface ViewState {
   grounded: boolean;
   reloading: boolean;
   reloadProgress: number;
+  /** Number of individual shells being loaded (used by shotgun shell-by-shell reload). */
+  reloadShells?: number;
   switchLower: number;
   bobPhase: number;
   lookDeltaX: number;
@@ -44,6 +46,7 @@ interface WeaponView {
   muzzleFlash: MuzzleFlashInstance;
   kick: number;
   kickYaw: number;
+  pumpTimer: number;
   idleSeed: number;
   parts: GunParts;
   rest: PartRest;
@@ -163,7 +166,8 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
     slapImpulse: 0.064,
   },
   shotgun: {
-    pose: { x: -0.02, y: 0.14, z: 0.08, rx: 0.3, ry: -0.32, rz: -0.72 },
+    // Roll 90 degrees to the right so the loading port faces the player for shell-by-shell loading.
+    pose: { x: -0.05, y: 0.11, z: 0.06, rx: 0.14, ry: -0.18, rz: -Math.PI / 2 },
     tossOffset: [-0.38, -0.62, -0.35],
     tossSpin: [-4.5, 1.8, 3.8],
     swingStart: [-0.46, -0.48, -0.12],
@@ -174,10 +178,10 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
     insert: [0.4, 0.62],
     reach: [0.06, 0.18],
     ret: [0.66, 0.84],
-    rack: [0.56, 0.7, 0.86],
-    rackTravel: 0.11,
+    rack: [0.82, 0.9, 0.98],
+    rackTravel: 0.12,
     rackRotX: 0,
-    slapImpulse: 0.06,
+    slapImpulse: 0.036,
   },
   lmg: {
     // No sideways cant: only the muzzle lifts 30 degrees, and the box mag drops
@@ -335,6 +339,7 @@ export class ViewModel {
         muzzleFlash,
         kick: 0,
         kickYaw: 0,
+        pumpTimer: 0,
         idleSeed: Math.random() * 10,
         parts,
         rest,
@@ -366,6 +371,9 @@ export class ViewModel {
     if (!w) return;
     w.kick = Math.min(1.35, w.kick + KICK_STRENGTH[id] * strength);
     w.kickYaw = (Math.random() - 0.5) * 0.5;
+    if (id === 'shotgun') {
+      w.pumpTimer = 0.56;
+    }
     w.muzzleFlash.trigger(isADS);
   }
 
@@ -373,6 +381,7 @@ export class ViewModel {
     for (const w of this.weapons.values()) {
       w.kick = 0;
       w.kickYaw = 0;
+      w.pumpTimer = 0;
       w.muzzleFlash.update(10);
     }
     this.throwAnim = null;
@@ -393,6 +402,9 @@ export class ViewModel {
       w.parts.magazineSpare.position.copy(w.rest.magazineSpare.position);
       w.parts.magazineSpare.rotation.copy(w.rest.magazineSpare.rotation);
     }
+    if (w.parts.loadingShell) {
+      w.parts.loadingShell.visible = false;
+    }
     if (w.parts.slide && w.rest.slide) {
       w.parts.slide.position.copy(w.rest.slide.position);
       w.parts.slide.rotation.copy(w.rest.slide.rotation);
@@ -406,10 +418,80 @@ export class ViewModel {
     }
   }
 
-  /** Exaggerated per-weapon reload: fling old mag spinning out, swing fresh mag in, slap home, rack slide/bolt. */
-  private applyReloadChoreography(id: WeaponId, w: WeaponView, progress: number): { slap: number; rack: number } {
+  /** Exaggerated per-weapon reload: shotgun loads individual shells rolled 90° right then racks pump; mag guns toss & slap. */
+  private applyReloadChoreography(
+    id: WeaponId,
+    w: WeaponView,
+    progress: number,
+    reloadShells = 1,
+  ): { slap: number; rack: number } {
     const motion = RELOAD_MOTION[id];
     const p = clamp01(progress);
+
+    if (id === 'shotgun') {
+      const shellsStart = 0.14;
+      const shellsEnd = 0.78;
+      const count = Math.max(1, Math.round(reloadShells));
+      const rack = smooth(p, motion.rack[0], motion.rack[1]) - smooth(p, motion.rack[1], motion.rack[2]);
+      let slap = 0;
+
+      // Support hand + red 12-gauge shell choreography
+      if (w.parts.leftArm && w.rest.leftArm) {
+        const handPos =
+          (w.parts.leftArm.userData.handPos as THREE.Vector3 | undefined) ?? new THREE.Vector3(-0.005, 0.03, -0.48);
+        const pouchPt = new THREE.Vector3(-0.24, -0.24, 0.08);
+        const portEntry = new THREE.Vector3(-0.015, -0.055, 0.0);
+        const portChamber = new THREE.Vector3(-0.005, 0.015, -0.05);
+        const pumpPt = handPos.clone();
+        pumpPt.z += rack * motion.rackTravel;
+
+        let handTarget = pumpPt;
+        if (p < shellsStart) {
+          const t = smooth(p, 0.02, shellsStart);
+          handTarget = handPos.clone().lerp(pouchPt, t);
+          if (w.parts.loadingShell) w.parts.loadingShell.visible = false;
+        } else if (p < shellsEnd) {
+          const raw = ((p - shellsStart) / (shellsEnd - shellsStart)) * count;
+          const local = raw - Math.floor(raw);
+          if (local < 0.45) {
+            const t = smooth(local, 0, 0.45);
+            handTarget = pouchPt.clone().lerp(portEntry, t);
+            if (w.parts.loadingShell) {
+              w.parts.loadingShell.visible = true;
+              w.parts.loadingShell.position.copy(handTarget).add(new THREE.Vector3(0.01, 0.02, -0.03));
+              w.parts.loadingShell.rotation.set(0.35 * (1 - t), 0.25 * (1 - t), 0);
+            }
+          } else if (local < 0.78) {
+            const t = smooth(local, 0.45, 0.78);
+            handTarget = portEntry.clone().lerp(portChamber, t);
+            slap = Math.sin(t * Math.PI) * motion.slapImpulse;
+            if (w.parts.loadingShell) {
+              w.parts.loadingShell.visible = t < 0.78;
+              w.parts.loadingShell.position.copy(handTarget).add(new THREE.Vector3(0.005, 0.012, -0.02));
+              w.parts.loadingShell.rotation.set(0, 0, 0);
+            }
+          } else {
+            const t = smooth(local, 0.78, 1);
+            const isLast = Math.floor(raw) >= count - 1;
+            handTarget = portChamber.clone().lerp(isLast ? pumpPt : pouchPt, t);
+            if (w.parts.loadingShell) w.parts.loadingShell.visible = false;
+          }
+        } else {
+          const t = smooth(p, shellsEnd, 0.83);
+          handTarget = portChamber.clone().lerp(pumpPt, t);
+          if (w.parts.loadingShell) w.parts.loadingShell.visible = false;
+        }
+
+        w.parts.leftArm.position.copy(w.rest.leftArm).add(handTarget.sub(handPos));
+      }
+
+      if (w.parts.bolt && w.rest.bolt) {
+        w.parts.bolt.position.copy(w.rest.bolt.position);
+        w.parts.bolt.position.z += rack * motion.rackTravel;
+      }
+
+      return { slap, rack };
+    }
 
     const dropRaw = clamp01((p - motion.drop[0]) / Math.max(0.0001, motion.drop[1] - motion.drop[0]));
     const dropT = dropRaw * dropRaw; // accelerating toss
@@ -464,12 +546,7 @@ export class ViewModel {
         (w.parts.leftArm.userData.handPos as THREE.Vector3 | undefined) ?? new THREE.Vector3(0, 0, 0);
       const grab = new THREE.Vector3(...motion.handOnMag);
       let target: THREE.Vector3 | null = null;
-      if (id === 'shotgun' && w.rest.bolt) {
-        // The pump's rest position plus the current rack travel.
-        target = w.rest.bolt.position.clone();
-        target.z += rack * motion.rackTravel;
-        target.add(grab);
-      } else if (w.parts.magazine && w.rest.magazine && w.parts.magazine.visible) {
+      if (w.parts.magazine && w.rest.magazine && w.parts.magazine.visible) {
         // Old magazine being pulled out and tossed: follow the same point on the rotating mag.
         target = grab.clone().applyEuler(w.parts.magazine.rotation).add(w.parts.magazine.position);
       } else if (w.parts.magazineSpare && w.rest.magazineSpare && w.parts.magazineSpare.visible) {
@@ -610,10 +687,12 @@ export class ViewModel {
 
       // Weapon-specific reload choreography.
       if (state.reloading) {
+        w.pumpTimer = 0;
         const p = clamp01(state.reloadProgress);
         const motion = RELOAD_MOTION[id];
         const inT = smooth(p, 0, 0.14);
-        const outT = smooth(p, 0.84, 1);
+        // Shotgun rotates back upright at 0.78..0.86 so the final pump rack happens upright!
+        const outT = id === 'shotgun' ? smooth(p, 0.77, 0.86) : smooth(p, 0.84, 1);
         const poseT = inT * (1 - outT);
         x += motion.pose.x * poseT;
         y += motion.pose.y * poseT;
@@ -621,15 +700,30 @@ export class ViewModel {
         rx += motion.pose.rx * poseT;
         ry += motion.pose.ry * poseT;
         rz += motion.pose.rz * poseT;
-        const { slap, rack } = this.applyReloadChoreography(id, w, p);
+        const { slap, rack } = this.applyReloadChoreography(id, w, p, state.reloadShells ?? 1);
         y += slap;
         rx += slap * 1.4 - rack * 0.08;
         z += rack * 0.03;
+      } else if (id === 'shotgun' && w.pumpTimer > 0) {
+        // Per-shot shotgun pump-action cycle: left hand racks the orange forend back and forward.
+        w.pumpTimer = Math.max(0, w.pumpTimer - dt);
+        const elapsedShot = 0.56 - w.pumpTimer;
+        const pump = smooth(elapsedShot, 0.11, 0.25) - smooth(elapsedShot, 0.27, 0.46);
+        const travel = pump * 0.125;
+        if (w.parts.bolt && w.rest.bolt) {
+          w.parts.bolt.position.z = w.rest.bolt.position.z + travel;
+        }
+        if (w.parts.leftArm && w.rest.leftArm) {
+          w.parts.leftArm.position.z += travel;
+        }
+        y += pump * 0.016;
+        rx += pump * 0.052;
+        z += pump * 0.022;
       } else if (w.kick > 0.004) {
-        // Firing mechanical blowback: pistol slide and SMG charging handle snap back on every shot.
+        // Firing mechanical blowback: pistol slide and SMG/LMG charging handle snap back on every shot.
         if (id === 'pistol' && w.parts.slide && w.rest.slide) {
           w.parts.slide.position.z = w.rest.slide.position.z + Math.min(0.11, w.kick * 0.095);
-        } else if ((id === 'smg' || id === 'shotgun' || id === 'lmg') && w.parts.bolt && w.rest.bolt) {
+        } else if ((id === 'smg' || id === 'lmg') && w.parts.bolt && w.rest.bolt) {
           w.parts.bolt.position.z = w.rest.bolt.position.z + Math.min(0.08, w.kick * 0.085);
         }
       }

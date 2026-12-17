@@ -4,7 +4,7 @@ import { createGunKit } from './cartoonGunKit';
 export interface CartoonShotgun {
   group: THREE.Group;
   muzzlePoint: THREE.Object3D;
-  reloadParts: { pump: THREE.Group; shells: THREE.Group };
+  reloadParts: { pump: THREE.Group; shells: THREE.Group; loadingShell: THREE.Group };
 }
 
 /** Chunky pump shotgun, muzzle down -Z, local length ~1.27 units. */
@@ -152,10 +152,19 @@ export function createCartoonShotgun(outlineScale = 1.045): CartoonShotgun {
   add(cylX(0.022, 0.1, 10), mats.metalDark, 0, 0.075, 0.17, { outline: 1.05 });
   add(cylX(0.011, 0.115, 8), mats.metalLight, 0, 0.075, 0.17, { outline: false });
 
+  // Dedicated red 12-gauge shell used during shell-by-shell reload animation (hidden at rest).
+  const loadingShell = new THREE.Group();
+  loadingShell.name = 'shotgunLoadingShell';
+  loadingShell.visible = false;
+  attach(loadingShell, cylZ(0.017, 0.082, 10), mats.shellRed, 0, 0, -0.01, { outline: 1.08, noShadow: true });
+  attach(loadingShell, cylZ(0.0185, 0.025, 10), mats.brass, 0, 0, 0.036, { outline: 1.08, noShadow: true });
+  attach(loadingShell, cylZ(0.014, 0.01, 10), mats.brassDark, 0, 0, -0.052, { outline: false, noShadow: true });
+  group.add(loadingShell);
+
   const muzzlePoint = new THREE.Object3D();
   muzzlePoint.name = 'shotgunMuzzle';
   muzzlePoint.position.set(0, 0.105, -0.87);
   group.add(muzzlePoint);
 
-  return { group, muzzlePoint, reloadParts: { pump, shells } };
+  return { group, muzzlePoint, reloadParts: { pump, shells, loadingShell } };
 }

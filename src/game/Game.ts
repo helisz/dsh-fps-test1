@@ -1463,6 +1463,7 @@ export class Game implements ZombieHost {
       grounded: this.onGround,
       reloading: this.reloading,
       reloadProgress,
+      reloadShells: this.reloadShells,
       switchLower: this.switchLower,
       bobPhase: this.bobPhase,
       lookDeltaX: this.lookDeltaX,
@@ -2236,14 +2237,23 @@ export class Game implements ZombieHost {
     this.audio.switchWeapon();
   }
 
+  private reloadShells = 1;
+
   private startReload(): void {
     if (this.reloading || this.weaponSwitch || !this.player.alive) return;
     const def = WEAPONS[this.activeWeapon];
-    if (this.mags[this.activeWeapon] >= def.magSize) return;
+    const need = Math.max(0, def.magSize - this.mags[this.activeWeapon]);
+    if (need <= 0) return;
     if (this.reserveAmmo[this.activeWeapon] <= 0) return;
+    const shellsToLoad = Math.min(need, this.reserveAmmo[this.activeWeapon]);
+    this.reloadShells = Math.max(1, shellsToLoad);
     this.reloading = true;
     this.reloadStart = this.time;
-    this.reloadEnd = this.time + def.reloadTime;
+    const duration =
+      this.activeWeapon === 'shotgun'
+        ? 0.48 + this.reloadShells * 0.25
+        : def.reloadTime;
+    this.reloadEnd = this.time + duration;
     this.scoped = false;
     this.adsProgress = 0;
     this.audio.reload(def.id);

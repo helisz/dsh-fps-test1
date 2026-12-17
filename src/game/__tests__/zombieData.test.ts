@@ -126,7 +126,9 @@ describe('Spooky House layout data', () => {
   it('spawns the player on the ground floor and provides a walkable ramp to the landing', () => {
     expect(spookyGroundHeightAt(SPOOKY_PLAYER_SPAWN.x, SPOOKY_PLAYER_SPAWN.z)).toBe(0);
     expect(spookyGroundHeightAt(0, SPOOKY_STAIR.rampMaxZ)).toBe(0);
-    expect(spookyGroundHeightAt(0, -4.8)).toBeCloseTo(0.8, 5);
+    const rampMidZ = (SPOOKY_STAIR.rampMinZ + SPOOKY_STAIR.rampMaxZ) / 2;
+    expect(spookyGroundHeightAt(0, rampMidZ)).toBeCloseTo(SPOOKY_STAIR.topY * 0.5, 5);
+    expect(spookyGroundHeightAt(0, SPOOKY_STAIR.landingMinZ)).toBe(SPOOKY_STAIR.topY);
     expect(spookyGroundHeightAt(0, SPOOKY_STAIR.landingMinZ + 0.5)).toBe(SPOOKY_STAIR.topY);
     expect(spookyGroundHeightAt(5, -7)).toBe(0);
   });

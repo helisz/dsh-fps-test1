@@ -83,6 +83,7 @@ export interface GunOptions {
 export interface GunParts {
   magazine?: THREE.Object3D;
   magazineSpare?: THREE.Object3D;
+  loadingShell?: THREE.Object3D;
   slide?: THREE.Object3D;
   bolt?: THREE.Object3D;
   leftArm?: THREE.Group;
@@ -269,6 +270,7 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
     const shotgun = createCartoonShotgun(outline);
     group.add(shotgun.group);
     parts.bolt = shotgun.reloadParts.pump;
+    parts.loadingShell = shotgun.reloadParts.loadingShell;
     if (fp) {
       parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.1, 0.13], [0.22, -0.32, 0.35]);
       parts.leftArm = addArm(group, m, 'left', team, [-0.005, 0.03, -0.48], [-0.2, -0.28, 0.12]);
