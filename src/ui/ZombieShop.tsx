@@ -1,7 +1,8 @@
 import { PLAYER_MAX_HEALTH, WEAPONS } from '../game/config';
 import type { GameSnapshot, WeaponId } from '../game/types';
 import { ZOMBIE_SHOP, getZombieReserveMags } from '../game/zombieData';
-import { WeaponIcon } from './icons';
+import { HeartIcon, WeaponIcon } from './icons';
+import { CoinIcon } from './uiIcons';
 
 interface ZombieShopProps {
   snapshot: GameSnapshot;
@@ -31,50 +32,38 @@ export function ZombieShop({ snapshot, onBuyWeapon, onBuyAmmo, onBuyHealth, onSt
   const healthFull = health >= PLAYER_MAX_HEALTH;
 
   return (
-    <div className="zombie-shop-overlay" role="dialog" aria-modal="true" aria-label="Between-wave shop">
-      <div className="zombie-shop-card">
-        <header className="zombie-shop-head">
-          <div className="zombie-shop-heading">
-            <span className="panel-kicker">
-              {'Wave ' + zombie.wave + ' cleared · +' + zombie.lastWaveBonus + ' points'}
-            </span>
-            <h2>Spend your points</h2>
-            <p>Every gun and every bullet you buy stays with you. The windows open again when you are ready.</p>
-          </div>
-          <div className="zombie-shop-points" aria-label={points + ' points available'}>
-            <span>POINTS</span>
+    <div className="ui-overlay ui-overlay--shop" role="dialog" aria-modal="true" aria-label="Between-wave shop">
+      <div className="ui-panel ui-shop">
+        <header className="ui-shop-head">
+          <span className="ui-shop-wave">WAVE {zombie.wave}</span>
+          <div className="ui-shop-points" aria-label={points + ' points'}>
+            <CoinIcon size={17} />
             <strong>{points}</strong>
           </div>
         </header>
 
-        <div className="zombie-shop-grid">
-          <section className="zombie-shop-section zombie-shop-weapons" aria-label="Weapons">
-            <header className="zombie-shop-section-head">
-              <h3>Weapons</h3>
-              <span>Keep everything you buy</span>
-            </header>
-            <div className="zombie-weapon-list">
+        <div className="ui-shop-grid">
+          <section className="ui-shop-section" aria-label="Weapons">
+            <h3 className="ui-shop-label">Weapons</h3>
+            <div className="ui-weapon-list">
               {SHOP_WEAPONS.map((id) => {
                 const def = WEAPONS[id];
                 const price = weaponPrice(id);
                 const owned = zombie.ownedWeapons.includes(id);
                 const affordable = price !== null && points >= price;
                 return (
-                  <article key={id} className={'zombie-shop-item' + (owned ? ' is-owned' : '')}>
-                    <div className="zombie-shop-item-icon">
-                      <WeaponIcon weapon={id} size={82} />
+                  <article key={id} className={'ui-weapon-row' + (owned ? ' is-owned' : '')}>
+                    <div className="ui-weapon-icon">
+                      <WeaponIcon weapon={id} size={78} />
                     </div>
-                    <div className="zombie-shop-item-copy">
-                      <strong>{def.name}</strong>
-                      <span>{def.blurb}</span>
-                    </div>
+                    <strong>{def.shortName}</strong>
                     <button
                       type="button"
-                      className="zombie-buy-btn"
+                      className="ui-buy"
                       disabled={owned || !affordable}
                       onClick={() => price !== null && onBuyWeapon(id)}
                     >
-                      {owned ? 'OWNED' : price === null ? 'UNAVAILABLE' : 'BUY · ' + price}
+                      {owned ? 'OWNED' : price === null ? '—' : 'BUY ' + price}
                     </button>
                   </article>
                 );
@@ -82,13 +71,10 @@ export function ZombieShop({ snapshot, onBuyWeapon, onBuyAmmo, onBuyHealth, onSt
             </div>
           </section>
 
-          <div className="zombie-shop-side">
-            <section className="zombie-shop-section" aria-label="Ammo">
-              <header className="zombie-shop-section-head">
-                <h3>Ammo</h3>
-                <span>Magazine + reserve refill</span>
-              </header>
-              <div className="zombie-ammo-list">
+          <div className="ui-shop-side">
+            <section className="ui-shop-section" aria-label="Ammo">
+              <h3 className="ui-shop-label">Ammo</h3>
+              <div className="ui-ammo-list">
                 {snapshot.weapons.map((w) => {
                   const price = ammoPrice(w.id);
                   const def = WEAPONS[w.id];
@@ -96,22 +82,22 @@ export function ZombieShop({ snapshot, onBuyWeapon, onBuyAmmo, onBuyHealth, onSt
                   const full = w.mag >= def.magSize && w.reserveMags >= maxReserve;
                   const affordable = price !== null && points >= price;
                   return (
-                    <div key={w.id} className="zombie-ammo-row">
-                      <div className="zombie-ammo-name">
-                        <WeaponIcon weapon={w.id} size={58} />
+                    <div key={w.id} className="ui-ammo-row">
+                      <div className="ui-ammo-name">
+                        <WeaponIcon weapon={w.id} size={46} />
                         <span>{def.shortName}</span>
                       </div>
-                      <div className="zombie-ammo-count">
+                      <div className="ui-ammo-count">
                         <b>{w.mag}</b>
-                        <span>/ {w.reserveMags} mags</span>
+                        <span>/{w.reserveMags}</span>
                       </div>
                       <button
                         type="button"
-                        className="zombie-buy-btn zombie-buy-btn--small"
+                        className="ui-buy"
                         disabled={full || !affordable}
                         onClick={() => price !== null && onBuyAmmo(w.id)}
                       >
-                        {full ? 'FULL' : price === null ? '—' : 'REFILL · ' + price}
+                        {full ? 'FULL' : price === null ? '—' : 'REFILL ' + price}
                       </button>
                     </div>
                   );
@@ -119,36 +105,29 @@ export function ZombieShop({ snapshot, onBuyWeapon, onBuyAmmo, onBuyHealth, onSt
               </div>
             </section>
 
-            <section className="zombie-shop-section zombie-health-card" aria-label="Health">
-              <div className="zombie-health-copy">
-                <h3>Health</h3>
-                <span>Restore to full HP before the next wave.</span>
-              </div>
-              <div className="zombie-health-readout">
-                <strong>{health}</strong>
-                <span>/ {PLAYER_MAX_HEALTH}</span>
+            <section className="ui-shop-section ui-health" aria-label="Health">
+              <div className="ui-health-copy">
+                <h3 className="ui-shop-label">Health</h3>
+                <span className="ui-health-value">
+                  <HeartIcon size={15} />
+                  <b>{health}</b>
+                </span>
               </div>
               <button
                 type="button"
-                className="zombie-buy-btn"
+                className="ui-buy"
                 disabled={healthFull || points < ZOMBIE_SHOP.health.price}
                 onClick={onBuyHealth}
               >
-                {healthFull ? 'FULL HP' : 'FULL HEAL · ' + ZOMBIE_SHOP.health.price}
+                {healthFull ? 'FULL' : 'HEAL ' + ZOMBIE_SHOP.health.price}
               </button>
             </section>
-
-            <button type="button" className="btn btn--primary zombie-next-wave-btn" onClick={onStartNextWave}>
-              START WAVE {zombie.wave + 1}
-              <span className="btn-sub">The windows will not stay quiet.</span>
-            </button>
           </div>
         </div>
-
-        <footer className="zombie-shop-foot">
-          Points are earned by kills and by clearing a wave. Buying a weapon equips it immediately.
-        </footer>
       </div>
+      <button type="button" className="ui-cta" onClick={onStartNextWave}>
+        NEXT WAVE
+      </button>
     </div>
   );
 }

@@ -5,13 +5,14 @@ import type { BannerTone, GameSnapshot } from '../game/types';
 import { Minimap } from './Minimap';
 import { ScoreboardTable } from './ScoreboardTable';
 import {
-  BoltIcon,
   HeadshotIcon,
   HeartIcon,
   SkullIcon,
   SnowflakeIcon,
+  TargetIcon,
   WeaponIcon,
 } from './icons';
+import { CoinIcon } from './uiIcons';
 
 interface HudProps {
   store: GameStore;
@@ -296,7 +297,6 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
       )}
       {snapshot.phase === 'playing' && snapshot.countdown > 0 && (
         <div className="countdown-overlay" role="status" aria-live="assertive">
-          <span className="countdown-kicker">SQUADS DEPLOY IN</span>
           <strong key={Math.ceil(snapshot.countdown)} className="countdown-digit">
             {Math.ceil(snapshot.countdown)}
           </strong>
@@ -314,9 +314,6 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
             <span className="scope-hash scope-hash--u1" />
             <span className="scope-hash scope-hash--d1" />
             <span className="scope-dot" />
-          </div>
-          <div className="scope-caption">
-            <BoltIcon size={14} /> LONGSHOT 90 · 1 SHOT · STAY STILL
           </div>
         </div>
       )}
@@ -341,22 +338,21 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
 
       {zombie ? (
         <header className="hud-top hud-top--zombie">
-          <div className="zombie-wave-pill" aria-label="Zombie Survival status">
-            <div className="zombie-wave-left">
-              <span className="zombie-wave-kicker">{zombie.stage === 'intermission' ? 'INTERMISSION' : 'WAVE'}</span>
-              <strong className="zombie-wave-number">{zombie.wave}</strong>
-            </div>
+          <div
+            className="zombie-wave-pill"
+            aria-label={'Wave ' + zombie.wave + ', ' + zombie.remaining + ' left, ' + zombie.kills + ' kills, ' + zombie.points + ' points'}
+          >
+            <strong className="zombie-wave-number">{'W' + zombie.wave}</strong>
             <div className="zombie-wave-right">
-              <span><i>LEFT</i><b>{zombie.remaining}</b></span>
-              <span><i>KILLS</i><b>{zombie.kills}</b></span>
-              <span><i>POINTS</i><b>{zombie.points}</b></span>
+              <span title="Remaining"><SkullIcon size={14} /><b>{zombie.remaining}</b></span>
+              <span title="Kills"><TargetIcon size={14} /><b>{zombie.kills}</b></span>
+              <span title="Points"><CoinIcon size={14} /><b>{zombie.points}</b></span>
             </div>
           </div>
           {zombie.boss && (
             <div className="zombie-boss-panel" role="group" aria-label={`${zombie.boss.name} health`}>
               <div className="zombie-boss-head">
                 <span>{zombie.boss.name.toUpperCase()}</span>
-                <b>{Math.ceil(zombie.boss.health)} / {zombie.boss.maxHealth}</b>
               </div>
               <div className="zombie-boss-track">
                 <span style={{ width: `${clamp01(zombie.boss.health / zombie.boss.maxHealth) * 100}%` }} />
@@ -385,7 +381,7 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
         </header>
       )}
 
-      {!zombieRun && <Minimap mapId={snapshot.mapId} blips={snapshot.radar} />}
+      {!zombieRun && !touchMode && <Minimap mapId={snapshot.mapId} blips={snapshot.radar} />}
 
       <div className="kill-feed" aria-live="polite">
         {feed
@@ -468,17 +464,15 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
         >
           {zombieRun ? <SkullIcon className="hud-banner-flake" size={26} /> : <SnowflakeIcon className="hud-banner-flake" size={26} />}
           <span className="hud-banner-text">{banner.text}</span>
-          {banner.sub && <span className="hud-banner-sub">{banner.sub}</span>}
+          {zombieRun && banner.sub && <span className="hud-banner-sub">{banner.sub}</span>}
         </div>
       )}
 
       <div className="hud-health">
         <HeartIcon className="health-icon" size={28} />
         <div className="health-main">
-          <span className="hud-label">HP</span>
           <div className="health-readout">
             <span className="health-number">{player.health}</span>
-            <span className="health-max">/ {player.maxHealth}</span>
           </div>
           <div className="health-bar">
             <span style={{ width: `${clamp01(player.health / player.maxHealth) * 100}%` }} />
@@ -494,7 +488,6 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
             <span className="ammo-slash">/</span>
             <span className={`ammo-reserve${player.reserveMags === 0 ? ' is-empty' : ''}`}>
               {player.reserveMags}
-              <span className="ammo-reserve-unit">{player.reserveMags === 1 ? ' MAG' : ' MAGS'}</span>
             </span>
           </div>
           <div className="weapon-status">
@@ -508,16 +501,8 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
             ) : player.switching ? (
               <span className="status-text">SWITCHING</span>
             ) : player.ammo === 0 && player.reserveMags === 0 ? (
-              <span className="status-text status-text--warn">NO MAGS</span>
-            ) : player.weaponId === 'sniper' ? (
-              <span className="status-text status-text--soft">
-                {player.scoped ? 'SCOPED' : touchMode ? 'SCOPE' : 'RMB SCOPE'}
-              </span>
-            ) : (
-              <span className="status-text status-text--soft">
-                {player.scoped ? 'AIMING' : def.mode === 'auto' ? 'AUTO' : 'SEMI'}
-              </span>
-            )}
+              <span className="status-text status-text--warn">NO AMMO</span>
+            ) : null}
           </div>
         </div>
 
@@ -532,44 +517,24 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
         </div>
       </div>
 
-      <div className="hud-hint" aria-hidden="true">
-        {zombieRun ? (
-          <><kbd>ESC</kbd> PAUSE <span className="hint-sep">·</span> <kbd>F1</kbd> COLLIDERS</>
-        ) : (
-          <><kbd>TAB</kbd> SCOREBOARD <span className="hint-sep">·</span> <kbd>ESC</kbd> PAUSE</>
-        )}
-      </div>
-
       {!player.alive && !zombieRun && (
         <div className="death-overlay" role="alert">
           <div className="death-shade" />
           <div className="death-card">
-            <div className="death-skull">
-              <SkullIcon size={64} />
-            </div>
-            <span className="death-kicker">YOU DIED</span>
-            <h2 className="death-title">THE ICE CLAIMS YOU</h2>
+            <SkullIcon size={56} />
+            <h2 className="death-title">YOU DIED</h2>
             <p className="death-cause">
-              <span className="death-by">KILLED BY</span>{' '}
-              <strong className={snapshot.player.killerName ? '' : 'is-unknown'}>{player.killerName || 'THE COLD'}</strong>
-              {player.killerWeapon && <span> with {WEAPONS[player.killerWeapon].name}</span>}
-              {player.killerHeadshot && (
-                <span className="death-headshot">
-                  <HeadshotIcon size={13} /> HEADSHOT
-                </span>
-              )}
+              <span>{player.killerName || 'THE COLD'}</span>
+              {player.killerWeapon && <span> · {WEAPONS[player.killerWeapon].shortName}</span>}
+              {player.killerHeadshot && <HeadshotIcon size={13} />}
             </p>
-            {gore && <p className="death-gore">Your blood paints the snow. Make them pay for it.</p>}
             <div className="respawn-row">
-              <span>RESPAWNING IN</span>
+              <span>RESPAWN</span>
               <strong>{Math.max(0, player.respawnIn).toFixed(1)}s</strong>
             </div>
             <div className="respawn-bar">
-              <span style={{ width: `${respawnProgress * 100}%` }} />
+              <span style={{ width: respawnProgress * 100 + '%' }} />
             </div>
-            <span className="death-tip">
-              <SnowflakeIcon size={14} /> Squads keep fighting while you thaw.
-            </span>
           </div>
         </div>
       )}
@@ -579,7 +544,6 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
           <div className="scoreboard-card">
             <div className="scoreboard-head">
               <div>
-                <span className="panel-kicker">Hold TAB</span>
                 <h2>Scoreboard</h2>
               </div>
               <div className="scoreboard-score">
@@ -589,10 +553,6 @@ export function Hud({ store, snapshot, gore, touchMode = false }: HudProps) {
               </div>
             </div>
             <ScoreboardTable rows={scoreRows} compact />
-            <div className="scoreboard-foot">
-              <span>FIRST TO {scoreLimit}</span>
-              <span>{formatTime(timeLeft)} REMAINING</span>
-            </div>
           </div>
         </div>
       )}

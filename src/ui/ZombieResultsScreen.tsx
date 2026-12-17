@@ -1,6 +1,5 @@
 import { formatTime } from '../game/config';
 import type { ZombieRunResult } from '../game/types';
-import { SkullIcon } from './icons';
 
 interface ZombieResultsScreenProps {
   result: ZombieRunResult;
@@ -10,59 +9,50 @@ interface ZombieResultsScreenProps {
 
 export function ZombieResultsScreen({ result, onPlayAgain, onMenu }: ZombieResultsScreenProps) {
   return (
-    <div className="results-overlay results-overlay--defeat zombie-results-overlay" role="dialog" aria-modal="true" aria-label="Zombie run results">
-      <div className="results-card zombie-results-card">
-        <div className="results-top">
-          <div className="results-heading">
-            <span className="eyebrow">
-              <SkullIcon size={16} /> Run over · The house wins
-            </span>
-            <h2 className="results-title">YOU DIED</h2>
-            <span className="results-kicker">SPOOKY HOUSE</span>
-            <p className="results-line">The dead keep coming. Hold the rooms longer next time.</p>
-          </div>
-          <div className="zombie-results-score">
-            <div>
-              <span>WAVE REACHED</span>
-              <strong>{result.wave}</strong>
-            </div>
-            <div>
-              <span>POINTS EARNED</span>
-              <strong>{result.points}</strong>
-            </div>
-          </div>
+    <div
+      className="ui-overlay ui-overlay--results ui-overlay--defeat ui-zombie-results"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Zombie run results"
+    >
+      <div className="ui-panel ui-results">
+        <div className="ui-result-head">
+          <h2 className="ui-result-title">RUN OVER</h2>
+          <p className="ui-result-line">The house keeps its dead.</p>
         </div>
-
-        <div className="zombie-results-grid">
-          <div>
-            <span>ZOMBIES KILLED</span>
-            <strong>{result.kills}</strong>
-          </div>
-          <div>
-            <span>HEADSHOT KILLS</span>
-            <strong>{result.headshots}</strong>
-          </div>
-          <div>
-            <span>TIME SURVIVED</span>
-            <strong>{formatTime(result.durationSeconds)}</strong>
-          </div>
-          <div>
-            <span>WAVE CLEARED</span>
-            <strong>{Math.max(0, result.wave - 1)}</strong>
-          </div>
+        <div className="ui-hero-stats">
+          <span className="ui-hero">
+            <span>Wave</span>
+            <strong>{result.wave}</strong>
+          </span>
+          <span className="ui-hero">
+            <span>Points</span>
+            <strong>{result.points}</strong>
+          </span>
         </div>
-
-        <div className="results-actions">
-          <button type="button" className="btn btn--primary btn--xl" onClick={onPlayAgain}>
-            TRY AGAIN
-            <span className="btn-sub">Restart from Wave 1</span>
-          </button>
-          <button type="button" className="btn btn--ghost btn--xl" onClick={onMenu}>
-            MAIN MENU
-            <span className="btn-sub">Back to the title screen</span>
+        <div className="ui-result-stats">
+          <span className="ui-stat">
+            <b>{result.kills}</b>
+            <span>Kills</span>
+          </span>
+          <span className="ui-stat">
+            <b>{result.headshots}</b>
+            <span>Headshots</span>
+          </span>
+          <span className="ui-stat">
+            <b>{formatTime(result.durationSeconds)}</b>
+            <span>Time</span>
+          </span>
+        </div>
+        <div className="ui-result-actions">
+          <button type="button" className="ui-btn" onClick={onMenu}>
+            MENU
           </button>
         </div>
       </div>
+      <button type="button" className="ui-cta" onClick={onPlayAgain}>
+        RETRY
+      </button>
     </div>
   );
 }

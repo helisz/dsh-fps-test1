@@ -174,7 +174,6 @@ export function TouchControls({
       />
 
       <div className="touch-stick-wrap">
-        <span className="touch-stick-hint">MOVE · FULL TILT = SPRINT</span>
         <div className="touch-stick-zone" ref={stickRef} aria-label="Movement joystick" />
       </div>
 
@@ -193,8 +192,7 @@ export function TouchControls({
             void toggleFullscreen();
           }}
         >
-          <FullscreenIcon size={14} />
-          <span>Fullscreen</span>
+          <FullscreenIcon size={16} />
         </button>
       )}
 

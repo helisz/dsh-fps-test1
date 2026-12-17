@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { DEFAULT_PREFERENCES, GAME_SUBTITLE, GAME_TITLE, sanitizeConfig, sanitizePreferences, sanitizeSettings } from './game/config';
+import { DEFAULT_PREFERENCES, GAME_TITLE, sanitizeConfig, sanitizePreferences, sanitizeSettings } from './game/config';
 import { Game } from './game/Game';
 import { GameStore } from './game/store';
 import type { AppPreferences, GameSettings, MatchConfig, WeaponId } from './game/types';
@@ -183,7 +183,6 @@ export default function App() {
         <div className={`boot-curtain${ready ? ' is-hidden' : ''}`} aria-hidden={ready}>
           <SnowflakeIcon size={46} className="boot-flake" />
           <div className="boot-wordmark">{GAME_TITLE}</div>
-          <div className="boot-sub">{GAME_SUBTITLE}</div>
           <div className="boot-line">Lacing up the ice...</div>
         </div>
       )}
@@ -236,7 +235,6 @@ export default function App() {
         <PauseMenu
           snapshot={snapshot}
           settings={preferences.settings}
-          touchMode={touchMode}
           onSettingsChange={updateSettings}
           onResume={handleResume}
           onRestart={handleRestart}
@@ -256,11 +254,12 @@ export default function App() {
         <ResultsScreen result={snapshot.result} onPlayAgain={handlePlayAgain} onMenu={handleQuit} />
       )}
 
-      <div className="rotate-device" role="status">
-        <SnowflakeIcon size={38} />
-        <strong>ROTATE YOUR DEVICE</strong>
-        <span>Frostbite is best played in landscape.</span>
-      </div>
+      {!(phase === 'menu' || phase === 'paused' || phase === 'ended' || zombieShopOpen) && (
+        <div className="rotate-device" role="status">
+          <SnowflakeIcon size={38} />
+          <strong>ROTATE</strong>
+        </div>
+      )}
     </div>
   );
 }
