@@ -38,7 +38,7 @@ The production site is deployed by `.github/workflows/deploy.yml` on pushes to `
 - **In-game class change:** TDM has a class button just left of the pause button on touch, a `B` shortcut on desktop, and **CHANGE CLASS** in the pause menu. Opening the picker pauses the match. The selection is pending and only takes effect on the next respawn; the current life keeps its guns, throwable, and skill. The HUD shows **NEXT LIFE: CLASS** while a change is pending.
 - **TDM death camera:** while down, the camera moves to a collision-safe third-person view behind the bot that scored the kill and follows that bot as it moves. Self-kills and Zombie deaths keep the body-fall camera. Respawning restores the first-person view.
 - **Pause:** **RESUME** sits in the same action row as **RESTART** and **QUIT**, right-aligned. The pause panel also shows the current class and a **CHANGE CLASS** button. Settings are always visible.
-- **Results:** TDM always shows the full scoreboard; Zombie runs show their run summary. **PLAY AGAIN** for TDM and **RETRY** for Zombie stay fixed at the bottom-right; **MENU** returns to the title screen.
+- **Results:** TDM always shows the full scoreboard; Zombie runs show their run summary. **PLAY AGAIN** for TDM and **RETRY** for Zombie stay fixed at the bottom-right; **MENU** returns to the title screen. TDM results also include **MAP SELECT**, which reopens the map-selection/DEPLOY screen with the current mode, map, and match options still selected; Back goes to mode selection.
 
 ## Modes and maps
 
@@ -103,6 +103,8 @@ Both throwables use a three-second fuse, ballistic flight with floor/wall bounce
 | M250 Butcher | Light machine gun | 80 | 160 / 320 |
 
 TDM class loadouts are listed above; the TDM shotgun fires eight pellets per trigger. Zombie Survival starts with the P-9 and unlocks the other weapons in the shop.
+
+The Rattler SMG uses the cartoon wasteland model from the concept sheet: an orange handguard with hazard stripes and a ribbed vent block, an angled bandaged foregrip, an exposed toothed Picatinny rail with low-profile rear iron sights and a front sight ring, a glowing orange-to-cyan side cell, a `PEW PEW` receiver, a curved taped magazine with tally marks, a bandage-wrapped grip, and a triangular skeleton stock. Its muzzle brake, magazine, and charging handle are separate parts for the first-person animations. During a reload it cants to the right.
 
 Reserve ammo is counted as exact bullets. Zombie Survival doubles reserve capacity compared with the table's TDM values; magazine sizes are unchanged. The HUD and shop display `magazine / reserve` counts.
 
@@ -196,6 +198,7 @@ src/
   game/
     Game.ts                  match loop, countdown, classes, throwables, flash, skills, marks, combat, ammo
     bot.ts                   bot state machine, classes, delayed class actions, blind state, navigation, firing
+    smgModel.ts              reusable cartoon SMG: exposed rail + iron sights, orange handguard, energy cell, decals, reload parts
     classes.ts               TDM classes, loadouts, throwables, skill and blast constants/helpers
     config.ts                weapons, maps, difficulty, settings, reserve helpers
     zombieData.ts            waves, enemy stats, shop prices, Zombie difficulty
@@ -215,7 +218,7 @@ docs/                        older design notes and earlier screenshots
 - `npm run typecheck` passes.
 - `npm test` runs 37 logic tests across navigation, physics, configuration, TDM class/ability helpers, Zombie data, and Ice Arena collision geometry.
 - `npm run build` succeeds with the relative Vite base.
-- Headless Chromium checks cover the pre-countdown and in-game class menus, Desktop/Mobile HUDs, 320×568, 568×320, 844×390, and 1280×800 layouts, desktop keys 3/4, mobile SWAP/skill/throw buttons, minimap enemy hiding/reveal, through-wall red dots, flash whiteout, grenade falloff/self-kill/cover blocking, flash cover/facing/self-half, all three skills, the killer-tracking TDM death camera and first-person respawn, per-respawn bot class rerolls and delayed bot class actions, and Zombie regression.
+- Headless Chromium checks cover the pre-countdown and in-game class menus, Desktop/Mobile HUDs, 320×568, 568×320, 844×390, and 1280×800 layouts, desktop keys 3/4, mobile SWAP/skill/throw buttons, minimap enemy hiding/reveal, through-wall red dots, the SMG's first-person/ADS/reload/bot views, flash whiteout, grenade falloff/self-kill/cover blocking, flash cover/facing/self-half, all three skills, the killer-tracking TDM death camera and first-person respawn, the results MAP SELECT flow, per-respawn bot class rerolls and delayed bot class actions, and Zombie regression.
 
 ## Known limits
 

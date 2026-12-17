@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE, addOutline, metalMaterial, toonMaterial } from './artKit';
+import { createCartoonSMG } from './smgModel';
 import type { Team, WeaponId } from './types';
 
 interface GunMaterials {
@@ -202,45 +203,19 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
     group.add(muzzle);
     group.userData.muzzle = muzzle;
   } else if (weapon === 'smg') {
-    // Receiver + barrel shroud.
-    part(group, box(0.135, 0.16, 0.42), m.metal, 0, 0.035, -0.06, { outline });
-    part(group, box(0.15, 0.1, 0.26), m.dark, 0, 0.058, -0.36, { outline });
-    part(group, cylZ(0.023, 0.24), m.dark, 0, 0.058, -0.5);
-    part(group, cylZ(0.038, 0.085, 8), m.light, 0, 0.058, -0.61);
-    part(group, box(0.118, 0.032, 0.18), accent, 0, 0.078, -0.26, { outline: 0 });
-    part(group, box(0.122, 0.018, 0.13), m.glow, 0, 0.092, 0.045, { noShadow: true });
-    // Stock.
-    part(group, box(0.085, 0.105, 0.3), m.dark, 0, 0.025, 0.29, { outline });
-    part(group, box(0.1, 0.16, 0.04), m.grip, 0, 0.01, 0.46, { outline });
-    // Grip and trigger guard.
-    part(group, box(0.095, 0.19, 0.105), m.grip, 0, -0.105, 0.04, { rx: -0.22, outline });
-    part(group, box(0.07, 0.018, 0.09), m.dark, 0, -0.045, 0.005);
-    part(group, box(0.075, 0.16, 0.09), m.grip, 0, -0.055, -0.345, { rx: -0.16, outline });
-    part(group, box(0.08, 0.022, 0.095), accent, 0, -0.14, -0.333, { rx: -0.16 });
-
-    // Magazine plus its accent base plate travel together as a group.
-    const magazine = new THREE.Group();
-    group.add(magazine);
-    part(magazine, box(0.056, 0.21, 0.085), m.light, 0, -0.16, -0.085, { rx: 0.14, outline });
-    part(magazine, box(0.06, 0.022, 0.09), accent, 0, -0.265, -0.07, { rx: 0.14 });
-    attachMagazine(group, parts, magazine, fp);
-
-    // Top rail and sights.
-    part(group, box(0.05, 0.035, 0.34), m.dark, 0, 0.14, -0.07);
-    part(group, box(0.022, 0.04, 0.028), m.dark, 0, 0.175, -0.155);
-    part(group, box(0.03, 0.035, 0.02), m.dark, 0, 0.17, 0.05);
-    part(group, box(0.03, 0.03, 0.006), m.glow, 0, 0.178, -0.228, { noShadow: true });
-    // Charging handle (racked at the end of a reload).
-    parts.bolt = part(group, box(0.065, 0.028, 0.035), m.dark, 0.075, 0.085, -0.06);
+    // The reusable cartoon SMG from the reference sheet: holo sight, orange
+    // handguard, energy cell, PEW PEW receiver, taped grip and skeleton stock.
+    const smg = createCartoonSMG({ outlineScale: outline });
+    group.add(smg.group);
+    attachMagazine(group, parts, smg.reloadParts.magazine, fp);
+    parts.bolt = smg.reloadParts.chargingHandle;
 
     if (fp) {
-      parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.09, 0.04], [0.21, -0.3, 0.32]);
-      parts.leftArm = addArm(group, m, 'left', team, [-0.005, -0.075, -0.345], [-0.18, -0.31, 0.19]);
+      parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.1, 0.11], [0.21, -0.32, 0.34]);
+      parts.leftArm = addArm(group, m, 'left', team, [-0.015, -0.105, -0.385], [-0.18, -0.33, 0.16]);
     }
-    const muzzle = new THREE.Object3D();
-    muzzle.position.set(0, 0.058, -0.67);
-    group.add(muzzle);
-    group.userData.muzzle = muzzle;
+    // The muzzle anchor lives inside the SMG group; viewmodel and bots resolve it.
+    group.userData.muzzle = smg.muzzlePoint;
   } else if (weapon === 'shotgun') {
     // Receiver, barrel and under-barrel tube.
     part(group, box(0.14, 0.15, 0.34), m.metal, 0, 0.035, -0.03, { outline });

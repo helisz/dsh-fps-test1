@@ -77,6 +77,8 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [fatal, setFatal] = useState<string | null>(null);
   const [classMenu, setClassMenu] = useState<ClassMenuState | null>(null);
+  // Landing screen when the next MainMenu mounts; MAP SELECT on results opens 'deploy'.
+  const [menuLandingView, setMenuLandingView] = useState<'home' | 'deploy'>('home');
 
   const phase = snapshot.phase;
   const isZombie = snapshot.mapId === 'spooky-house' || !!snapshot.zombie || !!snapshot.zombieResult;
@@ -176,6 +178,14 @@ export default function App() {
   }, [openPreClassMenu, preferences.config]);
 
   const handleQuit = useCallback(() => {
+    setMenuLandingView('home');
+    gameRef.current?.quitToMenu();
+  }, []);
+
+  // TDM results: close the results screen and land on the DEPLOY view with the
+  // current mode, map and match options still selected.
+  const handleChangeMap = useCallback(() => {
+    setMenuLandingView('deploy');
     gameRef.current?.quitToMenu();
   }, []);
 
@@ -331,6 +341,7 @@ export default function App() {
           onSettingsChange={updateSettings}
           onDeploy={handleDeploy}
           touchMode={touchMode}
+          initialView={menuLandingView}
         />
       )}
 
@@ -393,7 +404,12 @@ export default function App() {
       )}
 
       {gameVisible && phase === 'ended' && !snapshot.zombieResult && snapshot.result && (
-        <ResultsScreen result={snapshot.result} onPlayAgain={handlePlayAgain} onMenu={handleQuit} />
+        <ResultsScreen
+          result={snapshot.result}
+          onPlayAgain={handlePlayAgain}
+          onMenu={handleQuit}
+          onChangeMap={handleChangeMap}
+        />
       )}
 
       {gameVisible && classMenu && (

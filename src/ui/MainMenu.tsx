@@ -23,6 +23,8 @@ interface MainMenuProps {
   onSettingsChange: (settings: GameSettings) => void;
   onDeploy: () => void;
   touchMode: boolean;
+  /** Opening screen; 'deploy' is used when returning from the TDM results screen. */
+  initialView?: 'home' | 'deploy';
 }
 
 type MenuView = 'home' | 'mode' | 'deploy';
@@ -34,8 +36,16 @@ const TDM_MAPS = MAPS.filter((m) => m.mode === 'tdm');
 const ZOMBIE_MAPS = MAPS.filter((m) => m.mode === 'zombie');
 const TITLE_LINE = 'Winter does not forgive.';
 
-export function MainMenu({ config, settings, onConfigChange, onSettingsChange, onDeploy, touchMode }: MainMenuProps) {
-  const [view, setView] = useState<MenuView>('home');
+export function MainMenu({
+  config,
+  settings,
+  onConfigChange,
+  onSettingsChange,
+  onDeploy,
+  touchMode,
+  initialView = 'home',
+}: MainMenuProps) {
+  const [view, setView] = useState<MenuView>(initialView);
   const [modal, setModal] = useState<MenuModal>(null);
   const fullscreen = useFullscreen();
   const activeMap = MAPS.find((m) => m.id === config.mapId) ?? MAPS[0];

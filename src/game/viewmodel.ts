@@ -85,7 +85,7 @@ const BASE_POSE: Record<WeaponId, { pos: [number, number, number]; rot: [number,
  */
 const ADS_POSE: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
   pistol: { pos: [0.0, -0.085, -0.56], rot: [0.012, 0.0, 0.0] },
-  smg: { pos: [0.025, -0.165, -0.54], rot: [0.02, 0.035, 0.01] },
+  smg: { pos: [0.0, -0.102, -0.54], rot: [0.02, 0.0, 0.0] },
   shotgun: { pos: [0.012, -0.12, -0.54], rot: [0.02, 0.015, 0.005] },
   lmg: { pos: [0.02, -0.18, -0.56], rot: [0.02, 0.02, 0.008] },
 };
@@ -121,7 +121,8 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
     slapImpulse: 0.048,
   },
   smg: {
-    pose: { x: -0.15, y: 0.14, z: 0.08, rx: 0.22, ry: 0.34, rz: 0.82 },
+    // Cant to the right (ejection side) during the reload, not the old left tilt.
+    pose: { x: -0.06, y: 0.12, z: 0.08, rx: 0.2, ry: -0.34, rz: -0.82 },
     tossOffset: [-0.38, -0.62, -0.35],
     tossSpin: [-4.5, 1.8, 3.8],
     swingStart: [-0.46, -0.48, -0.12],

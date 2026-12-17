@@ -7,6 +7,8 @@ interface ResultsScreenProps {
   result: MatchResult;
   onPlayAgain: () => void;
   onMenu: () => void;
+  /** Return to the mode/map/options setup screen with the current config intact. */
+  onChangeMap: () => void;
 }
 
 const OUTCOME_COPY = {
@@ -15,7 +17,7 @@ const OUTCOME_COPY = {
   draw: { title: 'DRAW', line: 'No one leaves clean.' },
 } as const;
 
-export function ResultsScreen({ result, onPlayAgain, onMenu }: ResultsScreenProps) {
+export function ResultsScreen({ result, onPlayAgain, onMenu, onChangeMap }: ResultsScreenProps) {
   const copy = OUTCOME_COPY[result.outcome];
   const p = result.player;
 
@@ -73,6 +75,14 @@ export function ResultsScreen({ result, onPlayAgain, onMenu }: ResultsScreenProp
         )}
 
         <div className="ui-result-actions">
+          <button
+            type="button"
+            className="ui-btn"
+            title="Change mode, map and match options"
+            onClick={onChangeMap}
+          >
+            MAP SELECT
+          </button>
           <button type="button" className="ui-btn" onClick={onMenu}>
             MENU
           </button>
