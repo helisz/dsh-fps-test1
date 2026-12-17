@@ -14,6 +14,7 @@ import type {
   WeaponDef,
   WeaponId,
 } from './types';
+import type { VitalsConfig } from '../systems/VitalsSystem';
 import { DEFAULT_TDM_CLASS } from './classes';
 
 export const GAME_TITLE = 'FROSTBITE';
@@ -57,6 +58,24 @@ export const MAPS: readonly MapMeta[] = [
 
 export const PLAYER_MAX_HEALTH = 100;
 export const RESPAWN_TIME = 3;
+/** TDM spawn protection window for the player and bots (seconds). */
+export const SPAWN_PROTECTION_TIME = 1.0;
+
+/**
+ * Health / shield pools and two-stage out-of-combat regeneration.
+ * Tune delays and per-second rates here.
+ */
+export const VITALS_CONFIG: VitalsConfig = {
+  tdm: { maxHealth: PLAYER_MAX_HEALTH, maxShield: 80 },
+  zombie: { maxHealth: PLAYER_MAX_HEALTH, maxShield: 100 },
+  regen: {
+    outOfCombatDelay: 4.0,
+    shieldExtraDelay: 1.5,
+    healthRegenPerSecond: 20,
+    shieldRegenPerSecond: 25,
+    dangerHealthRatio: 0.25,
+  },
+};
 export const MATCH_COUNTDOWN = 3;
 export const TEAM_SIZE_MIN = 1;
 export const TEAM_SIZE_MAX = 10;
@@ -205,7 +224,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Bolt-action. Right-click to scope. One shot, one snow angel.',
     mode: 'bolt',
     damage: 100,
-    headMult: 1.5,
+    headMult: 1.8,
     magSize: 5,
     reserveMags: 2,
     fireInterval: 1.08,
@@ -438,7 +457,6 @@ export const BOT_LANE_X: Record<'west' | 'mid' | 'east', [number, number]> = {
 };
 
 export const PREVIEW_CAMERA_START = { x: 15.5, y: 8.6, z: 17.5 };
-export const SPAWN_PROTECTION_TIME = 0.8;
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));

@@ -354,10 +354,6 @@ export default function App() {
     gameRef.current?.buyZombieAmmo(id);
   }, []);
 
-  const handleZombieBuyHealth = useCallback(() => {
-    gameRef.current?.buyZombieHealth();
-  }, []);
-
   const handleNextZombieWave = useCallback(() => {
     gameRef.current?.startNextZombieWave();
   }, []);
@@ -438,7 +434,6 @@ export default function App() {
           snapshot={snapshot}
           onBuyWeapon={handleZombieBuyWeapon}
           onBuyAmmo={handleZombieBuyAmmo}
-          onBuyHealth={handleZombieBuyHealth}
           onStartNextWave={handleNextZombieWave}
         />
       )}

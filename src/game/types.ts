@@ -153,7 +153,10 @@ export interface Combatant {
   team: Team;
   isPlayer: boolean;
   alive: boolean;
-  health: number;
+  readonly health: number;
+  readonly shield: number;
+  readonly maxHealth: number;
+  readonly maxShield: number;
   x: number;
   y: number;
   z: number;
@@ -218,6 +221,9 @@ export interface MatchResult {
 export interface PlayerHud {
   health: number;
   maxHealth: number;
+  shield: number;
+  maxShield: number;
+  danger: boolean;
   alive: boolean;
   respawnIn: number;
   killerName: string;
@@ -333,7 +339,11 @@ export type BannerTone = 'info' | 'danger' | 'win' | 'lose' | 'warn';
 
 export type GameEvent =
   | { type: 'hitmarker'; kill: boolean; headshot: boolean }
-  | { type: 'player-hit'; damage: number; health: number; lethal: boolean }
+  | { type: 'immune' }
+  | { type: 'player-hit'; damage: number; health: number; shield: number; lethal: boolean }
+  | { type: 'shield-break' }
+  | { type: 'danger-change'; danger: boolean }
+  | { type: 'shield-regen-start' }
   | { type: 'banner'; text: string; sub?: string; tone: BannerTone; duration?: number }
   | { type: 'kill-popup'; text: string; headshot: boolean; kill: boolean; streak: number }
   | { type: 'scope-flash'; color: string; duration: number }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { makeBloodSplatTexture, makeFlareTexture } from './artKit';
+import { canvasTexture, makeBloodSplatTexture, makeFlareTexture } from './artKit';
+import type { Team } from './types';
 import type { SurfaceKind } from './world/World';
 
 interface BloodDecal {
@@ -28,6 +29,17 @@ interface TracerSlot {
 interface FlashSlot {
   sprite: THREE.Sprite;
   life: number;
+  active: boolean;
+}
+
+interface RespawnBeaconSlot {
+  group: THREE.Group;
+  ring: THREE.Mesh;
+  ringMat: THREE.MeshBasicMaterial;
+  beam: THREE.Mesh;
+  beamMat: THREE.MeshBasicMaterial;
+  life: number;
+  maxLife: number;
   active: boolean;
 }
 
@@ -82,6 +94,34 @@ const PARTICLE_CAPACITY = 560;
 const DECAL_CAPACITY = 64;
 const TRACER_CAPACITY = 36;
 const FLASH_CAPACITY = 16;
+const BEACON_CAPACITY = 12;
+const BEACON_HEIGHT = 4.2;
+const BEACON_BLUE = '#66c8ff';
+const BEACON_RED = '#ff8a5c';
+
+function makeBeamTexture(): THREE.CanvasTexture {
+  const tex = canvasTexture(32, 128, (ctx, w, h) => {
+    // Canvas top maps to the top of the cylinder; bright at the base, fading upward.
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, 'rgba(255,255,255,0)');
+    grad.addColorStop(0.55, 'rgba(255,255,255,0.42)');
+    grad.addColorStop(1, 'rgba(255,255,255,0.95)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    // Feather the left/right edges so the cylinder silhouette is not hard.
+    const sides = ctx.createLinearGradient(0, 0, w, 0);
+    sides.addColorStop(0, 'rgba(0,0,0,1)');
+    sides.addColorStop(0.28, 'rgba(0,0,0,0)');
+    sides.addColorStop(0.72, 'rgba(0,0,0,0)');
+    sides.addColorStop(1, 'rgba(0,0,0,1)');
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = sides;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+  });
+  tex.userData.keep = true;
+  return tex;
+}
 
 const BLOOD_COLORS = ['#e01525', '#c8101e', '#a30b16', '#ff2a38', '#7e0a14'];
 const SNOW_COLORS = ['#f8fdff', '#e2f2ff', '#c9e8ff'];
@@ -100,6 +140,7 @@ export class Effects {
   private decalMat!: THREE.MeshBasicMaterial;
   private tracers: TracerSlot[] = [];
   private flashes: FlashSlot[] = [];
+  private beacons: RespawnBeaconSlot[] = [];
   private blasts: BlastEffect[] = [];
   private blastSphereGeo: THREE.BufferGeometry;
   private blastRingGeo: THREE.BufferGeometry;
@@ -109,6 +150,9 @@ export class Effects {
   private bloodTex: THREE.Texture;
   private tracerGeo: THREE.BufferGeometry;
   private spriteMat: THREE.SpriteMaterial;
+  private beaconRingGeo: THREE.BufferGeometry;
+  private beaconBeamGeo: THREE.BufferGeometry;
+  private beaconBeamTex: THREE.Texture;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -128,6 +172,13 @@ export class Effects {
 
     this.tracerGeo = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true);
     this.tracerGeo.rotateX(Math.PI / 2); // align the cylinder's long axis to +Z
+    this.beaconRingGeo = new THREE.RingGeometry(0.58, 0.86, 32);
+    this.beaconRingGeo.rotateX(-Math.PI / 2);
+    this.beaconRingGeo.userData.shared = true;
+    this.beaconBeamGeo = new THREE.CylinderGeometry(0.36, 0.62, 1, 16, 1, true);
+    this.beaconBeamGeo.translate(0, 0.5, 0); // base at ground level
+    this.beaconBeamGeo.userData.shared = true;
+    this.beaconBeamTex = makeBeamTexture();
     this.spriteMat = new THREE.SpriteMaterial({
       map: this.flareTex,
       color: '#ffe6a8',
@@ -141,6 +192,7 @@ export class Effects {
     this.buildDecals();
     this.buildTracers();
     this.buildFlashes();
+    this.buildRespawnBeacons();
   }
 
   private buildParticles(): void {
@@ -237,6 +289,53 @@ export class Effects {
       sprite.visible = false;
       this.scene.add(sprite);
       this.flashes.push({ sprite, life: 0, active: false });
+    }
+  }
+
+  /** Pooled spawn beacon: ground ring + pulsing vertical light beam. */
+  private buildRespawnBeacons(): void {
+    for (let i = 0; i < BEACON_CAPACITY; i++) {
+      const group = new THREE.Group();
+      group.visible = false;
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: BEACON_BLUE,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+      });
+      const ring = new THREE.Mesh(this.beaconRingGeo, ringMat);
+      ring.renderOrder = 4;
+      group.add(ring);
+
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: BEACON_BLUE,
+        map: this.beaconBeamTex,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+      });
+      const beam = new THREE.Mesh(this.beaconBeamGeo, beamMat);
+      beam.renderOrder = 4;
+      group.add(beam);
+
+      this.scene.add(group);
+      this.beacons.push({
+        group,
+        ring,
+        ringMat,
+        beam,
+        beamMat,
+        life: 0,
+        maxLife: 1,
+        active: false,
+      });
     }
   }
 
@@ -780,6 +879,40 @@ export class Effects {
     slot.sprite.material.rotation = Math.random() * Math.PI * 2;
   }
 
+  /** Pooled TDM bot respawn beacon: team-coloured ground ring + bouncing light beam. */
+  spawnRespawnBeacon(x: number, y: number, z: number, team: Team, duration = 1.0): void {
+    let slot: RespawnBeaconSlot | null = null;
+    for (const beacon of this.beacons) {
+      if (!beacon.active) {
+        slot = beacon;
+        break;
+      }
+    }
+    if (!slot) {
+      // Every slot is busy: recycle whichever has the least life left.
+      let shortest = Infinity;
+      for (const beacon of this.beacons) {
+        if (beacon.life < shortest) {
+          shortest = beacon.life;
+          slot = beacon;
+        }
+      }
+    }
+    if (!slot) return;
+    const color = team === 'blue' ? BEACON_BLUE : BEACON_RED;
+    slot.active = true;
+    slot.life = duration;
+    slot.maxLife = duration;
+    slot.group.visible = true;
+    slot.group.position.set(x, y + 0.03, z);
+    slot.ringMat.color.set(color);
+    slot.beamMat.color.set(color);
+    slot.ringMat.opacity = 0;
+    slot.beamMat.opacity = 0;
+    slot.ring.scale.setScalar(1);
+    slot.beam.scale.set(1, BEACON_HEIGHT, 1);
+  }
+
   setGore(enabled: boolean): void {
     this.gore = enabled;
     if (!enabled) {
@@ -810,6 +943,11 @@ export class Effects {
     for (const f of this.flashes) {
       f.active = false;
       f.sprite.visible = false;
+    }
+    for (const beacon of this.beacons) {
+      beacon.active = false;
+      beacon.life = 0;
+      beacon.group.visible = false;
     }
     for (const b of this.blasts) this.disposeBlast(b);
     this.blasts = [];
@@ -904,6 +1042,29 @@ export class Effects {
         f.active = false;
         f.sprite.visible = false;
       }
+    }
+
+    for (const beacon of this.beacons) {
+      if (!beacon.active) continue;
+      beacon.life -= dt;
+      if (beacon.life <= 0) {
+        beacon.active = false;
+        beacon.group.visible = false;
+        continue;
+      }
+      const age = beacon.maxLife - beacon.life;
+      const alpha = Math.min(1, age / 0.08) * Math.min(1, beacon.life / 0.22);
+      const pulse = 0.5 + 0.5 * Math.sin(age * 16);
+      const bounce = 0.5 + 0.5 * Math.abs(Math.sin(age * 9.5));
+      const ringScale = 1 + 0.18 * (1 - beacon.life / beacon.maxLife) + 0.08 * pulse;
+      beacon.ring.scale.setScalar(ringScale);
+      beacon.ringMat.opacity = alpha * (0.55 + 0.35 * pulse);
+      beacon.beam.scale.set(
+        0.9 + 0.1 * pulse,
+        BEACON_HEIGHT * (0.72 + 0.38 * bounce),
+        0.9 + 0.1 * pulse,
+      );
+      beacon.beamMat.opacity = alpha * (0.38 + 0.32 * bounce);
     }
 
     for (let i = this.blasts.length - 1; i >= 0; i--) {

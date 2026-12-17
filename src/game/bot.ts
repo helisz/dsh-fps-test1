@@ -7,9 +7,12 @@ import {
   DIFFICULTIES,
   PLAYER_GRAVITY,
   RESPAWN_TIME,
+  SPAWN_PROTECTION_TIME,
+  VITALS_CONFIG,
   WEAPONS,
 } from './config';
 import { angleDelta } from './physics';
+import { VitalsSystem } from '../systems/VitalsSystem';
 import { TDM_CLASSES, getClassPrimary } from './classes';
 import type {
   BotLane,
@@ -51,6 +54,7 @@ export class Bot implements Combatant {
   skillId: SkillId;
   readonly lane: BotLane;
   rig: BotRig;
+  readonly vitals: VitalsSystem;
   private homeX: number;
   private homeZ: number;
 
@@ -58,9 +62,26 @@ export class Bot implements Combatant {
   y = 0;
   z: number;
   yaw: number;
-  health = 100;
+  get health(): number {
+    return this.vitals.health;
+  }
+
+  get shield(): number {
+    return this.vitals.shield;
+  }
+
+  get maxHealth(): number {
+    return this.vitals.maxHealth;
+  }
+
+  get maxShield(): number {
+    return this.vitals.maxShield;
+  }
+
   alive = true;
   respawnAt = 0;
+  /** TDM spawn protection: hits are absorbed without damage while `game.time < protectedUntil`. */
+  protectedUntil = 0;
 
   // Class abilities.
   throwableCount: number;
@@ -136,6 +157,7 @@ export class Bot implements Combatant {
     this.mag = this.def.magSize;
     this.x = spawn.x;
     this.z = spawn.z;
+    this.vitals = new VitalsSystem(VITALS_CONFIG.tdm, VITALS_CONFIG.regen);
     this.homeX = spawn.x;
     this.homeZ = spawn.z;
     this.y = game.world.groundHeight(spawn.x, spawn.z);
@@ -147,6 +169,7 @@ export class Bot implements Combatant {
     this.rig.root.rotation.y = this.yaw;
     game.world.scene.add(this.rig.root);
     this.nextThinkAt = game.time + 0.05 + Math.random() * 0.12;
+    this.protectedUntil = game.time + SPAWN_PROTECTION_TIME;
     this.scheduleClassAction(game.time);
   }
 
@@ -203,9 +226,10 @@ export class Bot implements Combatant {
     this.y = this.game.world.groundHeight(spawn.x, spawn.z);
     this.yaw = yaw;
     this.applyClass(classId);
-    this.health = 100;
+    this.vitals.resetFull();
     this.alive = true;
     this.respawnAt = 0;
+    this.protectedUntil = this.game.time + SPAWN_PROTECTION_TIME;
     this.throwableCount = TDM_CLASSES[this.classId].throwableCount;
     this.skillReadyAt = this.game.time;
     this.blindUntil = 0;
@@ -247,6 +271,12 @@ export class Bot implements Combatant {
   flinch(headshot = false): void {
     if (!this.alive) return;
     this.rig.triggerFlinch(headshot);
+  }
+
+  /** Brief full-body white flash when a protected spawn absorbs a hit. */
+  flashProtected(): void {
+    if (!this.alive) return;
+    this.rig.triggerShieldFlash();
   }
 
   /** Called by the game once health reaches zero. */
@@ -723,6 +753,7 @@ export class Bot implements Combatant {
       this.speedRatio = 0;
       return;
     }
+    this.vitals.update(dt);
 
     if (this.classActionKind && now >= this.classActionAt) {
       if (now < this.blindUntil) {

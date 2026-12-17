@@ -293,6 +293,16 @@ export class AudioManager {
     if (lethal) this.burst(out, 0.5, 0.24, 'lowpass', 280, 0.4, 0.05);
   }
 
+  /** Glassy crack + descending chime when the player's shield breaks. */
+  shieldBreak(): void {
+    const out = this.out();
+    if (!out) return;
+    this.burst(out, 0.2, 0.42, 'highpass', 2600, 0.85);
+    this.burst(out, 0.12, 0.26, 'bandpass', 1350, 1.1);
+    this.tone(out, 'triangle', 1040, 220, 0.28, 0.28);
+    this.tone(out, 'sine', 1620, 340, 0.2, 0.14, 0.012);
+  }
+
   matchStart(): void {
     const out = this.out();
     if (!out) return;

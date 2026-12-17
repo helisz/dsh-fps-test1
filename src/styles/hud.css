@@ -472,6 +472,43 @@
     0 0 12px rgba(255, 209, 102, 0.45);
 }
 
+.immune-notice {
+  position: fixed;
+  top: calc(50% + 34px);
+  left: 50%;
+  z-index: 15;
+  padding: 2px 10px;
+  color: #e8f7ff;
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-shadow:
+    0 2px 0 rgba(2, 10, 22, 0.92),
+    0 4px 12px rgba(0, 0, 0, 0.68),
+    0 0 12px rgba(154, 226, 255, 0.45);
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: immunePop 0.38s ease-out both;
+}
+
+@keyframes immunePop {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.82);
+  }
+  18% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) scale(1);
+  }
+}
+
 .kill-popup {
   position: fixed;
   top: calc(50% + 44px);
@@ -786,6 +823,25 @@
     0 7px 16px rgba(0, 0, 0, 0.55);
 }
 
+.hud-health.is-danger .health-number {
+  color: #ff8a72;
+  text-shadow:
+    0 3px 0 rgba(58, 8, 4, 0.8),
+    0 7px 16px rgba(0, 0, 0, 0.55);
+}
+
+.shield-number {
+  color: #9be9ff;
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 0.95;
+  text-shadow:
+    0 2px 0 rgba(2, 26, 42, 0.82),
+    0 5px 12px rgba(0, 0, 0, 0.55),
+    0 0 10px rgba(110, 222, 255, 0.28);
+}
+
 .health-max {
   color: #cfe6f7;
   font-size: 11px;
@@ -795,24 +851,54 @@
     0 3px 8px rgba(0, 0, 0, 0.65);
 }
 
-.health-bar {
-  width: 124px;
-  height: 7px;
+.vitals-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 150px;
   margin-top: 4px;
+}
+
+.segmented-bar {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+}
+
+.segmented-bar--shield {
+  height: 10px;
+}
+
+.segmented-bar--health {
+  height: 14px;
+}
+
+.segmented-seg {
+  display: block;
   overflow: hidden;
-  border-radius: 999px;
+  height: 100%;
+  border-radius: 2px;
   background: rgba(255, 255, 255, 0.16);
   box-shadow:
-    0 0 0 1px rgba(3, 13, 26, 0.45),
+    0 0 0 1px rgba(3, 13, 26, 0.4),
     inset 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
-.health-bar span {
+.segmented-seg i {
   display: block;
   height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #ffa16e, #ff604a);
+  border-radius: 2px;
   transition: width 0.16s ease;
+}
+
+.segmented-bar--shield .segmented-seg i {
+  background: linear-gradient(180deg, #c3f6ff, #62d0ff 55%, #2f9be0);
+  box-shadow: 0 0 6px rgba(110, 222, 255, 0.35);
+}
+
+.segmented-bar--health .segmented-seg i {
+  background: linear-gradient(180deg, #ffc29a, #ff7a5c 55%, #e0453c);
 }
 
 /* --- Bottom-right weapon (compact) --------------------------------------- */
@@ -1240,6 +1326,29 @@
 .damage-flash.is-lethal {
   animation-duration: 0.9s;
   background: radial-gradient(ellipse at center, rgba(110, 0, 8, 0.25) 0%, rgba(160, 0, 12, 0.65) 100%);
+}
+
+.shield-break-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  background:
+    radial-gradient(ellipse at center, transparent 38%, rgba(120, 223, 255, 0.22) 72%, rgba(202, 246, 255, 0.5) 100%),
+    linear-gradient(180deg, rgba(150, 236, 255, 0.18), transparent 22% 78%, rgba(150, 236, 255, 0.2));
+  pointer-events: none;
+  animation: shieldBreakFlash 0.42s ease-out both;
+}
+
+@keyframes shieldBreakFlash {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 .blood-splatter-wrap {

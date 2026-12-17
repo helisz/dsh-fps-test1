@@ -190,10 +190,6 @@ export const ZOMBIE_SHOP = {
     shotgun: 125,
     lmg: 200,
   } as const,
-  health: {
-    price: 100,
-    amount: 100,
-  },
 } as const;
 
 export const ZOMBIE_START_WEAPON = 'pistol' as const;

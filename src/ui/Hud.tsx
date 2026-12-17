@@ -127,6 +127,31 @@ function KillSkullBadge({ headshot }: { headshot: boolean; streak: number }) {
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
+function SegmentedVitalsBar({
+  value,
+  max,
+  variant,
+}: {
+  value: number;
+  max: number;
+  variant: 'shield' | 'health';
+}) {
+  const safeMax = Math.max(1, max);
+  const segmentMax = safeMax / 10;
+  return (
+    <div className={`segmented-bar segmented-bar--${variant}`} aria-hidden="true">
+      {Array.from({ length: 10 }, (_, index) => {
+        const fill = clamp01((value - index * segmentMax) / segmentMax);
+        return (
+          <span key={index} className="segmented-seg">
+            <i style={{ width: `${fill * 100}%` }} />
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Display name for a kill cause (guns plus the slot-3 frag grenade). */
 function killCauseLabel(cause: KillCause): string {
   if (cause === 'grenade') return 'GRENADE';
@@ -200,9 +225,11 @@ export function Hud({
   const { player, blueScore, redScore, timeLeft, scoreLimit, feed, weapons, scoreRows, zombie } = snapshot;
   const zombieRun = !!zombie;
   const [hitmarker, setHitmarker] = useState<HitmarkerState | null>(null);
+  const [immuneNotice, setImmuneNotice] = useState<{ id: number } | null>(null);
   const [banner, setBanner] = useState<BannerState | null>(null);
   const [killPopup, setKillPopup] = useState<KillPopupState | null>(null);
   const [hitFlash, setHitFlash] = useState<HitFlashState | null>(null);
+  const [shieldBreak, setShieldBreak] = useState<{ id: number } | null>(null);
   const [scopeFlash, setScopeFlash] = useState<{ id: number; color: string } | null>(null);
   const [showScore, setShowScore] = useState(false);
   const seq = useRef(0);
@@ -221,10 +248,18 @@ export function Hud({
         seq.current++;
         setHitmarker({ id: seq.current, kill: event.kill, headshot: event.headshot });
         schedule('hitmarker', () => setHitmarker(null), event.kill ? 420 : 220);
+      } else if (event.type === 'immune') {
+        seq.current++;
+        setImmuneNotice({ id: seq.current });
+        schedule('immune', () => setImmuneNotice(null), 380);
       } else if (event.type === 'player-hit') {
         seq.current++;
         setHitFlash({ id: seq.current, damage: event.damage, lethal: event.lethal });
         schedule('hitflash', () => setHitFlash(null), event.lethal ? 900 : 480);
+      } else if (event.type === 'shield-break') {
+        seq.current++;
+        setShieldBreak({ id: seq.current });
+        schedule('shieldbreak', () => setShieldBreak(null), 460);
       } else if (event.type === 'banner') {
         seq.current++;
         setBanner({
@@ -309,7 +344,11 @@ export function Hud({
   const nextLifeClass = TDM_CLASSES[player.pendingClassId] ?? tdmClass;
   const throwableDef = !zombieRun && player.throwableId ? THROWABLES[player.throwableId] : null;
   const skillCooling = !zombieRun && player.skillCooldown > 0;
-  const lowHealth = player.alive ? clamp01((48 - player.health) / 48) : 0;
+  const dangerThreshold = player.maxHealth * 0.25;
+  const lowHealth =
+    player.alive && player.danger
+      ? 0.35 + 0.65 * clamp01((dangerThreshold - player.health) / Math.max(1, dangerThreshold))
+      : 0;
   const sniperScoped = player.alive && player.scoped && player.weaponId === 'sniper';
   const aiming = player.alive && player.scoped;
   const ads = aiming && player.weaponId !== 'sniper';
@@ -349,6 +388,10 @@ export function Hud({
           className={`damage-flash${gore ? ' damage-flash--gore' : ''}${hitFlash.lethal ? ' is-lethal' : ''}`}
           aria-hidden="true"
         />
+      )}
+
+      {shieldBreak && (
+        <div key={`shield-break-${shieldBreak.id}`} className="shield-break-flash" aria-hidden="true" />
       )}
 
       {gore && hitFlash && (
@@ -465,6 +508,12 @@ export function Hud({
         </div>
       )}
 
+      {immuneNotice && (
+        <div key={`immune-${immuneNotice.id}`} className="immune-notice" role="status">
+          IMMUNE
+        </div>
+      )}
+
       {killPopup && (
         <div
           key={killPopup.id}
@@ -504,14 +553,21 @@ export function Hud({
         </div>
       )}
 
-      <div className="hud-health">
+      <div className={`hud-health${player.danger ? ' is-danger' : ''}`}>
         <HeartIcon className="health-icon" size={28} />
         <div className="health-main">
           <div className="health-readout">
-            <span className="health-number">{player.health}</span>
+            <span className="health-number">{Math.ceil(player.health)}</span>
+            <span
+              className="shield-number"
+              aria-label={`Shield ${Math.ceil(player.shield)} of ${Math.ceil(player.maxShield)}`}
+            >
+              {Math.ceil(player.shield)}
+            </span>
           </div>
-          <div className="health-bar">
-            <span style={{ width: `${clamp01(player.health / player.maxHealth) * 100}%` }} />
+          <div className="vitals-bars">
+            <SegmentedVitalsBar value={player.shield} max={player.maxShield} variant="shield" />
+            <SegmentedVitalsBar value={player.health} max={player.maxHealth} variant="health" />
           </div>
         </div>
         {pendingClass && (

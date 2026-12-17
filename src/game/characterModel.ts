@@ -51,6 +51,8 @@ export interface BotRig {
   triggerThrow(): void;
   triggerFlinch(headshot?: boolean): void;
   triggerLand(): void;
+  /** Brief full-body white flash for spawn-protected hits. */
+  triggerShieldFlash(): void;
   startDeath(sign?: number): void;
   updateDeath(dt: number): void;
   reset(): void;
@@ -71,6 +73,13 @@ const UPPER_ARM_LEN = 0.255;
 const FORE_ARM_LEN = 0.245;
 
 const DOWN_VEC = new THREE.Vector3(0, -1, 0);
+const botShieldFlashMaterial = new THREE.MeshBasicMaterial({
+  color: '#ffffff',
+  transparent: true,
+  opacity: 0.92,
+  depthWrite: false,
+  toneMapped: false,
+});
 
 // ---------------------------------------------------------------------------
 // Shared materials (cached across rigs; Bot.dispose only frees geometries).
@@ -1145,6 +1154,33 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
   const stun = createStunStars();
   head.add(stun.group);
 
+  // ---- Spawn-protection body flash (swaps mesh materials without cloning shared ones) ----
+  const shieldExclude = new Set<THREE.Object3D>();
+  gun.traverse((obj) => shieldExclude.add(obj));
+  stun.group.traverse((obj) => shieldExclude.add(obj));
+  const shieldMeshes: THREE.Mesh[] = [];
+  const shieldOriginals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  body.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || shieldExclude.has(mesh)) return;
+    shieldMeshes.push(mesh);
+    shieldOriginals.set(mesh, mesh.material);
+  });
+  let shieldFlashT = 0;
+  let shieldFlashOn = false;
+  const setShieldFlash = (on: boolean) => {
+    if (shieldFlashOn === on) return;
+    shieldFlashOn = on;
+    for (const mesh of shieldMeshes) {
+      if (on) {
+        mesh.material = botShieldFlashMaterial;
+      } else {
+        const original = shieldOriginals.get(mesh);
+        if (original) mesh.material = original;
+      }
+    }
+  };
+
   // Initial pose
   updateHandsIK(false, 0);
   applyTierToObject(root);
@@ -1186,6 +1222,11 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       landT = 0.2;
     },
 
+    triggerShieldFlash() {
+      shieldFlashT = 0.14;
+      setShieldFlash(true);
+    },
+
     update(dt: number, inputOrSpeed: number | BotAnimInput) {
       if (rig.dead) return;
       elapsed += dt;
@@ -1209,6 +1250,13 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       if (flinchT > 0) flinchT = Math.max(0, flinchT - dt);
       if (throwT > 0) throwT = Math.max(0, throwT - dt);
       if (landT > 0) landT = Math.max(0, landT - dt);
+      if (shieldFlashT > 0) {
+        shieldFlashT -= dt;
+        if (shieldFlashT <= 0) {
+          shieldFlashT = 0;
+          setShieldFlash(false);
+        }
+      }
 
       const dampK = 1 - Math.exp(-11 * dt);
       rig.walkBlend += (Math.min(1, speedRatio) - rig.walkBlend) * dampK;
@@ -1318,6 +1366,8 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       muzzleFlash.visible = false;
       stun.group.visible = false;
       flashTime = 0;
+      shieldFlashT = 0;
+      setShieldFlash(false);
       legL.rotation.x = 0.08;
       legR.rotation.x = -0.08;
       shinL.rotation.x = -0.18;
@@ -1349,6 +1399,8 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       flinchT = 0;
       throwT = 0;
       landT = 0;
+      shieldFlashT = 0;
+      setShieldFlash(false);
       muzzleFlash.visible = false;
       stun.group.visible = false;
       body.rotation.set(0, 0, 0);

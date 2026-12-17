@@ -103,7 +103,7 @@ describe('Zombie Survival data', () => {
     expect(ZOMBIE_SHOP.weaponPrices.shotgun).toBeLessThan(ZOMBIE_SHOP.weaponPrices.smg);
     expect(ZOMBIE_SHOP.weaponPrices.smg).toBeLessThan(ZOMBIE_SHOP.weaponPrices.lmg);
     expect(ZOMBIE_SHOP.ammoPrices).toEqual({ pistol: 50, smg: 90, shotgun: 125, lmg: 200 });
-    expect(ZOMBIE_SHOP.health).toEqual({ price: 100, amount: 100 });
+    expect('health' in ZOMBIE_SHOP).toBe(false);
     for (const kind of Object.values(ZOMBIE_KINDS)) {
       expect(kind.hp).toBeGreaterThan(0);
       expect(kind.speed).toBeGreaterThan(0);

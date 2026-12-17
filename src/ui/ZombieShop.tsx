@@ -1,14 +1,13 @@
-import { PLAYER_MAX_HEALTH, WEAPONS, ZOMBIE_WEAPON_ORDER } from '../game/config';
+import { WEAPONS, ZOMBIE_WEAPON_ORDER } from '../game/config';
 import type { GameSnapshot, WeaponId } from '../game/types';
 import { ZOMBIE_SHOP, getZombieReserveAmmo } from '../game/zombieData';
-import { HeartIcon, WeaponIcon } from './icons';
+import { WeaponIcon } from './icons';
 import { CoinIcon } from './uiIcons';
 
 interface ZombieShopProps {
   snapshot: GameSnapshot;
   onBuyWeapon: (id: WeaponId) => void;
   onBuyAmmo: (id: WeaponId) => void;
-  onBuyHealth: () => void;
   onStartNextWave: () => void;
 }
 
@@ -25,12 +24,10 @@ function ammoPrice(id: WeaponId): number | null {
   return null;
 }
 
-export function ZombieShop({ snapshot, onBuyWeapon, onBuyAmmo, onBuyHealth, onStartNextWave }: ZombieShopProps) {
+export function ZombieShop({ snapshot, onBuyWeapon, onBuyAmmo, onStartNextWave }: ZombieShopProps) {
   const zombie = snapshot.zombie;
   if (!zombie || zombie.stage !== 'intermission') return null;
   const points = zombie.points;
-  const health = Math.ceil(snapshot.player.health);
-  const healthFull = health >= PLAYER_MAX_HEALTH;
 
   return (
     <div className="ui-overlay ui-overlay--shop" role="dialog" aria-modal="true" aria-label="Between-wave shop">
@@ -106,23 +103,6 @@ export function ZombieShop({ snapshot, onBuyWeapon, onBuyAmmo, onBuyHealth, onSt
               </div>
             </section>
 
-            <section className="ui-shop-section ui-health" aria-label="Health">
-              <div className="ui-health-copy">
-                <h3 className="ui-shop-label">Health</h3>
-                <span className="ui-health-value">
-                  <HeartIcon size={15} />
-                  <b>{health}</b>
-                </span>
-              </div>
-              <button
-                type="button"
-                className="ui-buy"
-                disabled={healthFull || points < ZOMBIE_SHOP.health.price}
-                onClick={onBuyHealth}
-              >
-                {healthFull ? 'FULL' : 'HEAL ' + ZOMBIE_SHOP.health.price}
-              </button>
-            </section>
           </div>
         </div>
       </div>

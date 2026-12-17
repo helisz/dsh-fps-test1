@@ -2,7 +2,7 @@ import {
   ALL_WEAPON_ORDER,
   DEFAULT_MATCH_CONFIG,
   DEFAULT_SETTINGS,
-  PLAYER_MAX_HEALTH,
+  VITALS_CONFIG,
   WEAPONS,
   reserveAmmoFor,
 } from './config';
@@ -49,8 +49,11 @@ export function createInitialSnapshot(): GameSnapshot {
     teamBlueSize: DEFAULT_MATCH_CONFIG.blueSize,
     teamRedSize: DEFAULT_MATCH_CONFIG.redSize,
     player: {
-      health: PLAYER_MAX_HEALTH,
-      maxHealth: PLAYER_MAX_HEALTH,
+      health: VITALS_CONFIG.tdm.maxHealth,
+      maxHealth: VITALS_CONFIG.tdm.maxHealth,
+      shield: VITALS_CONFIG.tdm.maxShield,
+      maxShield: VITALS_CONFIG.tdm.maxShield,
+      danger: false,
       alive: true,
       respawnIn: 0,
       killerName: '',

@@ -32,7 +32,7 @@ export const TDM_CLASSES: Record<TdmClassId, TdmClassDef> = {
     skillId: 'adrenaline',
     skillName: 'Adrenaline',
     skillCooldown: 15,
-    skillBlurb: 'Restore 75 health to yourself and 50 health to allies within 10m.',
+    skillBlurb: 'Restore 75 health and refill your shield, plus 50 health and a full shield for allies within 10m.',
   },
   support: {
     id: 'support',

@@ -1046,6 +1046,25 @@ export class World {
     return iceSpawnYaw(team);
   }
 
+  /**
+   * Yaw from a specific spawn pad toward the enemy team's spawn-pad centroid,
+   * using the game's forward convention `(-sin(yaw), -cos(yaw))`.
+   */
+  spawnFacingYaw(team: Team, spawn: { x: number; z: number }): number {
+    const enemySpawns = this.spawns[team === 'blue' ? 'red' : 'blue'];
+    if (!enemySpawns || enemySpawns.length === 0) return this.spawnYaw(team);
+    let sx = 0;
+    let sz = 0;
+    for (const pad of enemySpawns) {
+      sx += pad.x;
+      sz += pad.z;
+    }
+    const dx = sx / enemySpawns.length - spawn.x;
+    const dz = sz / enemySpawns.length - spawn.z;
+    if (Math.hypot(dx, dz) < 1e-4) return this.spawnYaw(team);
+    return Math.atan2(-dx, -dz);
+  }
+
   pickBotGoalRect(
     team: Team,
     lane: BotLane,
@@ -1386,4 +1405,3 @@ export function makeRampGeometry(width: number, run: number, rise: number): THRE
   geo.computeVertexNormals();
   return geo;
 }
-

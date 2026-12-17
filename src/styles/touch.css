@@ -495,10 +495,31 @@
   font-size: 9px;
 }
 
-.app.is-touch .health-bar {
-  width: 76px;
-  height: 5px;
+.app.is-touch .shield-number {
+  font-size: 17px;
+}
+
+.app.is-touch .vitals-bars {
+  width: 96px;
+  gap: 2px;
   margin-top: 2px;
+}
+
+.app.is-touch .segmented-bar {
+  gap: 1px;
+}
+
+.app.is-touch .segmented-bar--shield {
+  height: 7px;
+}
+
+.app.is-touch .segmented-bar--health {
+  height: 9px;
+}
+
+.app.is-touch .segmented-seg,
+.app.is-touch .segmented-seg i {
+  border-radius: 1px;
 }
 
 .app.is-touch .hud-minimap {

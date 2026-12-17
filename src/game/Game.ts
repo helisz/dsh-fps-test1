@@ -15,11 +15,12 @@ import {
   PLAYER_EYE_HEIGHT,
   PLAYER_GRAVITY,
   PLAYER_JUMP_VELOCITY,
-  PLAYER_MAX_HEALTH,
   PLAYER_RADIUS,
   PLAYER_SPRINT_SPEED,
   PLAYER_WALK_SPEED,
   RESPAWN_TIME,
+  SPAWN_PROTECTION_TIME,
+  VITALS_CONFIG,
   WEAPONS,
   reserveAmmoFor,
   accuracyPercent,
@@ -59,6 +60,7 @@ import {
   type AimAssistResult,
   type AimAssistTarget,
 } from '../systems/AimAssistSystem';
+import { VitalsSystem, type VitalsDamageResult } from '../systems/VitalsSystem';
 import {
   damp,
   rayCharacter,
@@ -115,6 +117,7 @@ interface ShotResult {
   kill: boolean;
   headshot: boolean;
   endPoint: THREE.Vector3;
+  immune?: boolean;
 }
 
 const SWITCH_TIME = 0.34;
@@ -270,6 +273,7 @@ export class Game implements ZombieHost {
   private feed: FeedEntry[] = [];
   private feedId = 0;
   private stats = new Map<string, { kills: number; deaths: number }>();
+  private readonly playerVitals: VitalsSystem;
   private firstBlood = false;
   private warned30 = false;
   private warned10 = false;
@@ -380,13 +384,37 @@ export class Game implements ZombieHost {
     this.haptics.setIntensity(this.settings.vibration);
     this.haptics.setGamepadEnabled(this.settings.gamepadEnabled);
 
+    this.playerVitals = new VitalsSystem(VITALS_CONFIG.tdm, VITALS_CONFIG.regen, {
+      onShieldBroken: () => {
+        this.audio.shieldBreak();
+        this.store.emit({ type: 'shield-break' });
+      },
+      onDangerChange: (danger) => {
+        this.store.emit({ type: 'danger-change', danger });
+      },
+      onShieldRegenStart: () => {
+        this.store.emit({ type: 'shield-regen-start' });
+      },
+    });
+    const playerVitals = this.playerVitals;
     this.player = {
       id: PLAYER_ID,
       name: PLAYER_NAME,
       team: 'blue',
       isPlayer: true,
       alive: true,
-      health: PLAYER_MAX_HEALTH,
+      get health() {
+        return playerVitals.health;
+      },
+      get shield() {
+        return playerVitals.shield;
+      },
+      get maxHealth() {
+        return playerVitals.maxHealth;
+      },
+      get maxShield() {
+        return playerVitals.maxShield;
+      },
       x: 0,
       y: 0,
       z: 18.2,
@@ -515,7 +543,7 @@ export class Game implements ZombieHost {
     this.deathT = 0;
 
     this.player.alive = true;
-    this.player.health = PLAYER_MAX_HEALTH;
+    this.playerVitals.configure(VITALS_CONFIG.tdm, VITALS_CONFIG.regen);
     this.player.team = 'blue';
     this.player.isPlayer = true;
     this.stats = new Map();
@@ -524,7 +552,7 @@ export class Game implements ZombieHost {
     // Place the player first, then build squads from the remaining spawn pads.
     const playerSpawn = this.pickFreeSpawn('blue', this.player.id);
     this.resetPlayerAt(playerSpawn);
-    this.playerProtectionUntil = this.time + 1.0;
+    this.playerProtectionUntil = this.time + SPAWN_PROTECTION_TIME;
 
     const names = shuffle(BOT_NAME_POOL);
     let nameCursor = 0;
@@ -545,7 +573,17 @@ export class Game implements ZombieHost {
         const name = names[nameCursor % names.length] ?? `Snowbot ${nameCursor + 1}`;
         nameCursor++;
         const classId = classes[i];
-        const bot = new Bot(this, id, name, team, getClassPrimary(classId), lanes[i], spawn, this.world.spawnYaw(team), classId);
+        const bot = new Bot(
+          this,
+          id,
+          name,
+          team,
+          getClassPrimary(classId),
+          lanes[i],
+          spawn,
+          this.world.spawnFacingYaw(team, spawn),
+          classId,
+        );
         this.stats.set(id, { kills: 0, deaths: 0 });
         this.bots.push(bot);
       }
@@ -613,6 +651,7 @@ export class Game implements ZombieHost {
     this.playerHeadshotKills = 0;
     this.player.team = 'blue';
     this.player.isPlayer = true;
+    this.playerVitals.configure(VITALS_CONFIG.zombie, VITALS_CONFIG.regen);
     this.resetPlayerAt(SPOOKY_PLAYER_SPAWN);
     this.resetZombieWeaponState();
     this.playerProtectionUntil = 0;
@@ -684,11 +723,17 @@ export class Game implements ZombieHost {
     if (!this.zombie || this.phase !== 'playing' || !this.player.alive) return;
     const damage = Math.max(0, Math.round(amount));
     if (damage <= 0) return;
-    this.player.health = Math.max(0, this.player.health - damage);
-    const lethal = this.player.health <= 0;
+    const result = this.playerVitals.applyDamage(damage);
+    const lethal = result.lethal;
     this.audio.playerHit(lethal);
     this.haptics.damage(lethal);
-    this.store.emit({ type: 'player-hit', damage, health: this.player.health, lethal });
+    this.store.emit({
+      type: 'player-hit',
+      damage,
+      health: this.playerVitals.health,
+      shield: this.playerVitals.shield,
+      lethal,
+    });
     this.recoilPitch += Math.min(0.035, 0.012 + damage * 0.0007);
     this.recoilYaw += (Math.random() - 0.5) * 0.025;
     if (!lethal) return;
@@ -787,16 +832,6 @@ export class Game implements ZombieHost {
     if (!mode.spendPoints(price)) return false;
     this.mags[id] = def.magSize;
     this.reserveAmmo[id] = maxReserve;
-    this.audio.weaponReady();
-    this.publishNow();
-    return true;
-  }
-
-  public buyZombieHealth(): boolean {
-    const mode = this.zombie;
-    if (!mode || !mode.canShop() || this.player.health >= PLAYER_MAX_HEALTH) return false;
-    if (!mode.spendPoints(ZOMBIE_SHOP.health.price)) return false;
-    this.player.health = PLAYER_MAX_HEALTH;
     this.audio.weaponReady();
     this.publishNow();
     return true;
@@ -1124,7 +1159,8 @@ export class Game implements ZombieHost {
   private pickFreeSpawn(team: Team, excludeId?: string): { x: number; z: number } {
     const spawns = this.world.spawns[team];
     const occupied = this.getCombatants().filter((c) => c.alive && c.id !== excludeId);
-    let best = spawns[0];
+    if (spawns.length <= 1) return { x: spawns[0].x, z: spawns[0].z };
+    const distances: number[] = [];
     let bestMinDist = -Infinity;
     for (const spawn of spawns) {
       let minDist = Infinity;
@@ -1132,14 +1168,16 @@ export class Game implements ZombieHost {
         const d = Math.hypot(c.x - spawn.x, c.z - spawn.z);
         if (d < minDist) minDist = d;
       }
-      // Small random tie-breaker keeps spawns from being deterministic.
-      const score = minDist + Math.random() * 0.25;
-      if (score > bestMinDist) {
-        bestMinDist = score;
-        best = spawn;
-      }
+      distances.push(minDist);
+      if (minDist > bestMinDist) bestMinDist = minDist;
     }
-    return { x: best.x, z: best.z };
+    // Random among safe pads: skip pads close to living combatants, but don't always
+    // pick the single farthest pad so respawns stay varied.
+    const safeThreshold = Number.isFinite(bestMinDist) ? Math.max(4, bestMinDist * 0.6) : 0;
+    const candidates = spawns.filter((_, i) => distances[i] >= safeThreshold);
+    const pool = candidates.length > 0 ? candidates : spawns;
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    return { x: chosen.x, z: chosen.z };
   }
 
   private resetPlayerAt(spawn: { x: number; z: number }): void {
@@ -1147,9 +1185,9 @@ export class Game implements ZombieHost {
     this.player.z = spawn.z;
     this.player.y = this.world.groundHeight(spawn.x, spawn.z);
     this.player.alive = true;
-    this.player.health = PLAYER_MAX_HEALTH;
+    this.playerVitals.resetFull();
     this.player.weaponId = this.zombie ? ZOMBIE_START_WEAPON : getClassPrimary(this.classId);
-    this.yaw = this.world.spawnYaw('blue');
+    this.yaw = this.world.spawnFacingYaw('blue', spawn);
     this.pitch = 0;
     this.velX = 0;
     this.velY = 0;
@@ -1213,7 +1251,7 @@ export class Game implements ZombieHost {
     const spawn = this.pickFreeSpawn('blue', this.player.id);
     this.resetPlayerAt(spawn);
     this.resetWeaponState();
-    this.playerProtectionUntil = this.time + 1.0;
+    this.playerProtectionUntil = this.time + SPAWN_PROTECTION_TIME;
     this.input.clear();
     this.viewModel.reset();
     this.camera.fov = this.settings.fov;
@@ -1223,7 +1261,8 @@ export class Game implements ZombieHost {
   private respawnBot(bot: Bot): void {
     const spawn = this.pickFreeSpawn(bot.team, bot.id);
     const classId = TDM_CLASS_ORDER[Math.floor(Math.random() * TDM_CLASS_ORDER.length)];
-    bot.respawn(spawn, this.world.spawnYaw(bot.team), classId);
+    bot.respawn(spawn, this.world.spawnFacingYaw(bot.team, spawn), classId);
+    this.effects.spawnRespawnBeacon(spawn.x, bot.y, spawn.z, bot.team, SPAWN_PROTECTION_TIME);
   }
 
   private bumpStat(id: string, key: 'kills' | 'deaths'): void {
@@ -1386,6 +1425,7 @@ export class Game implements ZombieHost {
     }
 
     if (this.player.alive) {
+      this.playerVitals.update(dt);
       this.updatePlayerMovement(dt);
       if (this.phase === 'playing') {
         // The camera must be current before firing: shots are traced from the camera.
@@ -1428,6 +1468,7 @@ export class Game implements ZombieHost {
       this.updateDeathCamera(dt);
       return;
     }
+    this.playerVitals.update(dt);
     if (mode.stage === 'intermission') {
       mode.update(dt);
       return;
@@ -1691,10 +1732,10 @@ export class Game implements ZombieHost {
       this.bobPhase += dt * (wantsSprint ? 12.8 : 9.6) * (0.55 + 0.45 * Math.min(1, horizSpeed / PLAYER_WALK_SPEED));
     }
 
-    if (this.player.health < PLAYER_MAX_HEALTH) {
+    if (this.playerVitals.health < this.playerVitals.maxHealth) {
       const healed = this.world.tryCollectHealth(this.player.x, this.player.z, this.time);
       if (healed > 0) {
-        this.player.health = Math.min(PLAYER_MAX_HEALTH, this.player.health + healed);
+        this.playerVitals.healHealth(healed);
         this.audio.weaponReady();
         this.emitBanner(`+${healed} HP`, 'MEDKIT COLLECTED', 'info', 1200);
       }
@@ -1911,7 +1952,9 @@ export class Game implements ZombieHost {
 
   private healCombatant(target: Combatant, amount: number): void {
     if (!target.alive || amount <= 0) return;
-    target.health = Math.min(PLAYER_MAX_HEALTH, target.health + amount);
+    const vitals = this.getVitals(target);
+    vitals.healHealth(amount);
+    vitals.refillShield();
   }
 
   /** Alive same-team combatants in a 10m 3D radius around the caster, excluding the caster. */
@@ -2233,7 +2276,7 @@ export class Game implements ZombieHost {
         // Only the player gets the self-half rule; a bot's own blast never hurts it.
         const self = target.id === owner.id && owner.isPlayer;
         if (!self && target.team === owner.team) continue;
-        if (target.isPlayer && !self && this.time < this.playerProtectionUntil) continue;
+        if (this.isProtected(target)) continue;
         const point = new THREE.Vector3(
           target.x,
           target.y + (target.isPlayer ? 1.05 : 1.12),
@@ -2257,7 +2300,7 @@ export class Game implements ZombieHost {
       // A bot's own flashbang does not blind it; same-team targets are skipped below.
       const self = target.id === owner.id && owner.isPlayer;
       if (!self && target.team === owner.team) continue;
-      if (target.isPlayer && !self && this.time < this.playerProtectionUntil) continue;
+      if (this.isProtected(target)) continue;
       const eye = new THREE.Vector3(
         target.x,
         target.y + (target.isPlayer ? PLAYER_EYE_HEIGHT : BOT_EYE_HEIGHT),
@@ -2287,12 +2330,18 @@ export class Game implements ZombieHost {
     const owner = p.owner;
     const self = target.id === owner.id && owner.isPlayer;
     if (!target.alive) return;
-    target.health = Math.max(0, target.health - damage);
+    const result = this.applyDamageTo(target, damage);
     if (target.isPlayer) {
-      const lethal = target.health <= 0;
+      const lethal = result.lethal;
       this.audio.playerHit(lethal);
       this.haptics.damage(lethal);
-      this.store.emit({ type: 'player-hit', damage, health: target.health, lethal });
+      this.store.emit({
+        type: 'player-hit',
+        damage,
+        health: this.playerVitals.health,
+        shield: this.playerVitals.shield,
+        lethal,
+      });
       this.recoilPitch += Math.min(0.08, 0.02 + damage * 0.0008);
       if (lethal) {
         const dir = new THREE.Vector3(target.x - p.x, 0, target.z - p.z);
@@ -2303,7 +2352,7 @@ export class Game implements ZombieHost {
       return;
     }
     if (owner.isPlayer && !self) this.playerDamage += damage;
-    if (target.health <= 0) {
+    if (result.lethal) {
       const dir = new THREE.Vector3(target.x - p.x, 0, target.z - p.z);
       if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
       dir.normalize();
@@ -2637,6 +2686,7 @@ export class Game implements ZombieHost {
         );
       } else {
         let hitCharacter = false;
+        let damagedHit = false;
         let kill = false;
         let headshot = false;
         let endPoint = origin.clone().addScaledVector(baseDir, def.range);
@@ -2654,12 +2704,15 @@ export class Game implements ZombieHost {
             this.activeWeapon,
             false,
           );
-          if (shot.hitCharacter) hitCharacter = true;
+          if (shot.hitCharacter) {
+            hitCharacter = true;
+            if (!shot.immune) damagedHit = true;
+          }
           if (shot.kill) kill = true;
           headshot = headshot || shot.headshot;
           if (i === 0 || shot.hitCharacter) endPoint = shot.endPoint;
         }
-        if (hitCharacter) this.shotsHit += 1;
+        if (damagedHit) this.shotsHit += 1;
         result = { hitCharacter, kill, headshot, endPoint };
       }
     }
@@ -2831,6 +2884,22 @@ export class Game implements ZombieHost {
     };
   }
 
+  /** TDM spawn protection (player + bots): hits are absorbed but deal no damage. */
+  private isProtected(actor: Combatant): boolean {
+    if (actor.isPlayer) return this.time < this.playerProtectionUntil;
+    if (actor instanceof Bot) return this.time < actor.protectedUntil;
+    return false;
+  }
+
+  private getVitals(actor: Combatant): VitalsSystem {
+    return actor.isPlayer ? this.playerVitals : (actor as Bot).vitals;
+  }
+
+  /** Applies damage through the actor's shield-first vitals pool. */
+  private applyDamageTo(actor: Combatant, amount: number): VitalsDamageResult {
+    return this.getVitals(actor).applyDamage(amount);
+  }
+
   private resolveBallistic(
     shooter: Combatant,
     origin: THREE.Vector3,
@@ -2845,7 +2914,6 @@ export class Game implements ZombieHost {
     const combatants = this.getCombatants();
     for (const actor of combatants) {
       if (!actor.alive || actor.id === shooter.id || actor.team === shooter.team) continue;
-      if (actor.isPlayer && this.time < this.playerProtectionUntil) continue;
       const hit = rayCharacter(origin, dir, this.buildCharacterBox(actor), maxDistance);
       if (!hit) continue;
       if (!nearestHit || hit.distance < nearestHit.hit.distance) {
@@ -2860,15 +2928,24 @@ export class Game implements ZombieHost {
     if (characterIsFirst && nearestHit) {
       const { actor, hit } = nearestHit;
       const headshot = hit.headshot;
+      if (this.isProtected(actor)) {
+        // Spawn protection absorbs the shot without damage or blood effects.
+        if (actor instanceof Bot) actor.flashProtected();
+        if (shooter.isPlayer) this.store.emit({ type: 'immune' });
+        return { hitCharacter: true, kill: false, headshot, endPoint: hit.point, immune: true };
+      }
       const damage = baseDamage * (headshot ? headMult : 1);
-      const lethal = actor.health - damage <= 0;
+      const result = this.applyDamageTo(actor, damage);
+      const lethal = result.lethal;
       const gore = this.effects.gore;
 
-      this.effects.spawnBloodBurst(hit.point, dir, lethal, headshot, gore);
-      if (gore && !lethal && Math.random() < (headshot ? 0.45 : 0.18)) {
-        const sx = actor.x + (Math.random() - 0.5) * 0.9;
-        const sz = actor.z + (Math.random() - 0.5) * 0.9;
-        this.effects.spawnBloodPool(sx, this.world.groundHeight(sx, sz), sz, 0.45 + Math.random() * 0.45, true);
+      if (result.healthDamage > 0) {
+        this.effects.spawnBloodBurst(hit.point, dir, lethal, headshot, gore);
+        if (gore && !lethal && Math.random() < (headshot ? 0.45 : 0.18)) {
+          const sx = actor.x + (Math.random() - 0.5) * 0.9;
+          const sz = actor.z + (Math.random() - 0.5) * 0.9;
+          this.effects.spawnBloodPool(sx, this.world.groundHeight(sx, sz), sz, 0.45 + Math.random() * 0.45, true);
+        }
       }
 
       if (shooter.isPlayer) {
@@ -2877,21 +2954,31 @@ export class Game implements ZombieHost {
       }
 
       if (lethal) {
-        actor.health = 0;
         if (actor.isPlayer) {
           this.audio.playerHit(true);
           this.haptics.damage(true);
-          this.store.emit({ type: 'player-hit', damage, health: 0, lethal: true });
+          this.store.emit({
+            type: 'player-hit',
+            damage,
+            health: 0,
+            shield: 0,
+            lethal: true,
+          });
         }
         this.registerKill(shooter, actor, weaponId, headshot, dir, hit.point);
         return { hitCharacter: true, kill: true, headshot, endPoint: hit.point };
       }
 
-      actor.health = Math.max(0, actor.health - damage);
       if (actor.isPlayer) {
         this.audio.playerHit(false);
         this.haptics.damage(false);
-        this.store.emit({ type: 'player-hit', damage, health: actor.health, lethal: false });
+        this.store.emit({
+          type: 'player-hit',
+          damage,
+          health: this.playerVitals.health,
+          shield: this.playerVitals.shield,
+          lethal: false,
+        });
         this.recoilPitch += Math.min(0.035, 0.012 + damage * 0.0007);
         this.recoilYaw += (Math.random() - 0.5) * 0.025;
       } else {
@@ -2997,7 +3084,6 @@ export class Game implements ZombieHost {
       this.playerKillStreak = 0;
       this.playerLastKillAt = -10;
       this.player.alive = false;
-      this.player.health = 0;
       this.playerRespawnAt = this.time + RESPAWN_TIME;
       this.playerKillerName = selfKill ? 'YOURSELF' : killer.name;
       this.playerKillerWeapon = weaponId;
@@ -3168,8 +3254,11 @@ export class Game implements ZombieHost {
       teamBlueSize: this.zombie ? 1 : this.matchConfig.blueSize,
       teamRedSize: this.zombie ? this.zombie.aliveCount : this.matchConfig.redSize,
       player: {
-        health: Math.max(0, Math.ceil(this.player.health)),
-        maxHealth: PLAYER_MAX_HEALTH,
+        health: Math.max(0, Math.ceil(this.playerVitals.health)),
+        maxHealth: this.playerVitals.maxHealth,
+        shield: Math.max(0, Math.ceil(this.playerVitals.shield)),
+        maxShield: this.playerVitals.maxShield,
+        danger: this.playerVitals.danger,
         alive: this.player.alive,
         respawnIn: this.player.alive ? 0 : Math.max(0, this.playerRespawnAt - this.time),
         killerName: this.playerKillerName,
