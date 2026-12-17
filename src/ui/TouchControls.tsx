@@ -101,8 +101,8 @@ export function TouchControls({
     if (!zone) return;
     const manager = nipplejs.create({
       zone,
-      mode: 'static',
-      position: { left: '50%', top: '50%' },
+      // Dynamic stick: the base spawns where the finger touches inside the left zone.
+      mode: 'dynamic',
       color: { front: '#f2fcff', back: 'rgba(147, 220, 255, 0.3)' },
       size: 112,
       threshold: 0.12,

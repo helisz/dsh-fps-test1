@@ -290,6 +290,7 @@ export class Game implements ZombieHost, DestinyHost {
   private markTexture: THREE.Texture | null = null;
 
   private raf = 0;
+  private resizeRaf = 0;
   private lastFrame = 0;
   private lastPublish = -999;
   private destroyed = false;
@@ -478,6 +479,8 @@ export class Game implements ZombieHost, DestinyHost {
   dispose(): void {
     this.destroyed = true;
     cancelAnimationFrame(this.raf);
+    if (this.resizeRaf) cancelAnimationFrame(this.resizeRaf);
+    this.resizeRaf = 0;
     for (const [target, type, listener] of this.boundListeners) {
       target.removeEventListener(type, listener);
     }
@@ -1395,6 +1398,10 @@ export class Game implements ZombieHost, DestinyHost {
       this.boundListeners.push([target, type, listener]);
     };
     add(window, 'resize', this.handleResize as EventListener);
+    add(window, 'orientationchange', this.handleResize as EventListener);
+    if (window.visualViewport) {
+      add(window.visualViewport, 'resize', this.handleResize as EventListener);
+    }
     add(window, 'keydown', this.handleDebugKey as EventListener);
     add(document, 'pointerlockchange', this.handlePointerLockChange as EventListener);
     add(document, 'pointerlockerror', this.handlePointerLockError as EventListener);
@@ -1402,7 +1409,11 @@ export class Game implements ZombieHost, DestinyHost {
   }
 
   private handleResize = (): void => {
-    this.resize();
+    if (this.resizeRaf) cancelAnimationFrame(this.resizeRaf);
+    this.resizeRaf = requestAnimationFrame(() => {
+      this.resizeRaf = 0;
+      this.resize();
+    });
   };
 
   private handleDebugKey = (event: KeyboardEvent): void => {
@@ -1503,8 +1514,21 @@ export class Game implements ZombieHost, DestinyHost {
   }
 
   resize(): void {
-    const width = Math.max(1, this.canvas.clientWidth || window.innerWidth);
-    const height = Math.max(1, this.canvas.clientHeight || window.innerHeight);
+    // Use the visible viewport rather than the layout box: iOS Safari's page/visual
+    // zoom can make canvas.clientWidth/Height disagree with the displayed aspect.
+    const vv = window.visualViewport;
+    const width = Math.max(
+      1,
+      (vv && vv.width > 0 ? vv.width : 0) || window.innerWidth || this.canvas.clientWidth || 1,
+    );
+    const height = Math.max(
+      1,
+      (vv && vv.height > 0 ? vv.height : 0) || window.innerHeight || this.canvas.clientHeight || 1,
+    );
+    // Pin the canvas CSS box to those exact viewport dimensions so the browser cannot
+    // non-uniformly stretch the rendered image on mobile Safari.
+    this.canvas.style.width = `${width}px`;
+    this.canvas.style.height = `${height}px`;
     const scale = this.gfx.resolutionScale;
     const pixelRatio = scale > 1 ? Math.min(2, scale) : Math.min(window.devicePixelRatio || 1, scale);
     this.renderer.setPixelRatio(pixelRatio);
