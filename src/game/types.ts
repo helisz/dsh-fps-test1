@@ -405,7 +405,7 @@ export type BannerTone = 'info' | 'danger' | 'win' | 'lose' | 'warn';
 export type DamageCause = 'bullet' | 'projectile' | 'melee' | 'explosion' | 'goo';
 
 export type GameEvent =
-  | { type: 'hitmarker'; kill: boolean; headshot: boolean }
+  | { type: 'hitmarker'; kill: boolean; headshot: boolean; shield?: boolean }
   | { type: 'immune' }
   | {
       type: 'player-hit';

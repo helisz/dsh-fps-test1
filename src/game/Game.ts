@@ -3737,10 +3737,11 @@ export class Game implements ZombieHost, DestinyHost {
         (actor as Bot).flinch(headshot);
       }
       if (shooter.isPlayer) {
-        if (result.healthDamage === 0 && result.shieldDamage > 0) this.audio.shieldHit();
+        const shieldOnlyHit = result.healthDamage === 0 && result.shieldDamage > 0;
+        if (shieldOnlyHit) this.audio.shieldHit();
         this.audio.hitmarker(headshot ? 'headshot' : 'hit');
         this.haptics.hit(headshot, false);
-        this.store.emit({ type: 'hitmarker', kill: false, headshot });
+        this.store.emit({ type: 'hitmarker', kill: false, headshot, shield: shieldOnlyHit });
       }
       return { hitCharacter: true, kill: false, headshot, endPoint: hit.point };
     }

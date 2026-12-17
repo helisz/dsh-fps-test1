@@ -4,7 +4,6 @@ import { createMuzzleFlash, type MuzzleFlashInstance } from './muzzleFlash.js';
 import { createFlashbang, createFragGrenade, type ThrowableModel } from './throwableModels.js';
 import type { ThrowableId, WeaponId } from './types';
 import { buildGunModel, type GunParts } from './weaponModels';
-import { ADS_OPTIC_RETICLE_START } from './ads';
 
 export interface ViewState {
   visible: boolean;
@@ -51,8 +50,6 @@ interface WeaponView {
   idleSeed: number;
   parts: GunParts;
   rest: PartRest;
-  /** 3D optic reticle on SMG/HMG, hidden once the HUD ADS reticle takes over. */
-  scopeReticle: THREE.Object3D | null;
 }
 
 interface ReloadMotion {
@@ -347,7 +344,6 @@ export class ViewModel {
         idleSeed: Math.random() * 10,
         parts,
         rest,
-        scopeReticle: (group.userData.opticReticle as THREE.Object3D | undefined) ?? null,
       });
     }
 
@@ -623,9 +619,6 @@ export class ViewModel {
       const sniperScoped = state.scoped && id === 'sniper';
       const isActive = state.visible && id === state.weaponId && !sniperScoped;
       w.group.visible = isActive;
-      if (w.scopeReticle) {
-        w.scopeReticle.visible = !(isActive && ads >= ADS_OPTIC_RETICLE_START);
-      }
 
       w.muzzleFlash.update(dt);
 

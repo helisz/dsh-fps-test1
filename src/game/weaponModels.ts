@@ -99,12 +99,12 @@ function getFpOpticAssets(): FpOpticAssets {
         toneMapped: false,
       }),
       smgGlass: markShared(new THREE.CircleGeometry(0.09, 40)),
-      smgDot: markShared(new THREE.CircleGeometry(0.011, 16)),
+      smgDot: markShared(new THREE.CircleGeometry(0.0016, 12)),
       smgMount: markShared(new THREE.BoxGeometry(0.045, 0.04, 0.08)),
       lmgGlass: markShared(new THREE.ShapeGeometry(roundedRectShape(0.22, 0.12, 0.014), 6)),
       lmgMount: markShared(new THREE.BoxGeometry(0.06, 0.05, 0.08)),
-      crossH: markShared(new THREE.PlaneGeometry(0.075, 0.008)),
-      crossV: markShared(new THREE.PlaneGeometry(0.008, 0.055)),
+      crossH: markShared(new THREE.PlaneGeometry(0.021, 0.0016)),
+      crossV: markShared(new THREE.PlaneGeometry(0.0016, 0.021)),
     };
   }
   return fpOpticAssets;
@@ -112,8 +112,8 @@ function getFpOpticAssets(): FpOpticAssets {
 
 /**
  * Frameless light-blue first-person optics for the SMG (round) and HMG (flat rectangle).
- * The glass is physical gun geometry; the red reticle is hidden in ADS where the HUD
- * draws a pixel-exact, screen-centered reticle instead.
+ * The glass and red reticle are physical gun geometry so both follow the weapon model
+ * through ADS, sway, recoil and reload animations.
  */
 function attachFirstPersonOptic(
   group: THREE.Group,
@@ -154,7 +154,6 @@ function attachFirstPersonOptic(
   }
 
   group.add(mount, glass, reticle);
-  group.userData.opticReticle = reticle;
 }
 
 function gunMaterials(): GunMaterials {

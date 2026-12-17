@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { formatTime, WEAPONS } from '../game/config';
 import { DEFAULT_TDM_CLASS, TDM_CLASSES, THROWABLES } from '../game/classes';
-import { ADS_OPTIC_RETICLE_START } from '../game/ads';
+import { ADS_OPTIC_HIDE_CROSSHAIR_AT } from '../game/ads';
 import { damageWorldBearing, normalizeRadians, relativeDamageAngle } from '../game/damageDirection';
 import type { GameStore } from '../game/store';
 import type { BannerTone, GameSnapshot, KillCause } from '../game/types';
@@ -248,6 +248,7 @@ export function Hud({
   const zombieRun = !!zombie || !!destiny;
   const [hitmarker, setHitmarker] = useState<HitmarkerState | null>(null);
   const [immuneNotice, setImmuneNotice] = useState<{ id: number } | null>(null);
+  const [shieldPing, setShieldPing] = useState<{ id: number } | null>(null);
   const [banner, setBanner] = useState<BannerState | null>(null);
   const [killPopup, setKillPopup] = useState<KillPopupState | null>(null);
   const [hitFlash, setHitFlash] = useState<HitFlashState | null>(null);
@@ -338,6 +339,10 @@ export function Hud({
         seq.current++;
         setHitmarker({ id: seq.current, kill: event.kill, headshot: event.headshot });
         schedule('hitmarker', () => setHitmarker(null), event.kill ? 420 : 220);
+        if (event.shield) {
+          setShieldPing({ id: seq.current });
+          schedule('shieldping', () => setShieldPing(null), 460);
+        }
       } else if (event.type === 'immune') {
         seq.current++;
         setImmuneNotice({ id: seq.current });
@@ -464,13 +469,8 @@ export function Hud({
     adsOpticWeapon &&
     !player.reloading &&
     !player.switching;
-  const adsOpticProgress = adsOpticActive
-    ? clamp01(
-        (player.adsProgress - ADS_OPTIC_RETICLE_START) /
-          Math.max(0.001, 1 - ADS_OPTIC_RETICLE_START),
-      )
-    : 0;
-  const adsOpticVisible = adsOpticProgress > 0;
+  const adsHideCrosshair =
+    adsOpticActive && player.adsProgress >= ADS_OPTIC_HIDE_CROSSHAIR_AT;
   const respawnProgress = clamp01(1 - player.respawnIn / 3);
   const crosshairStyle = { '--gap': `${player.spreadPx}px` } as CSSProperties;
 
@@ -681,30 +681,13 @@ export function Hud({
           ))}
       </div>
 
-      {!sniperScoped && player.alive && !adsOpticVisible && (
+      {!sniperScoped && player.alive && !adsHideCrosshair && (
         <div className={`crosshair${hitmarker ? ' has-hit' : ''}${ads ? ' is-ads' : ''}`} style={crosshairStyle} aria-hidden="true">
           <span className="crosshair-bar crosshair-bar--top" />
           <span className="crosshair-bar crosshair-bar--bottom" />
           <span className="crosshair-bar crosshair-bar--left" />
           <span className="crosshair-bar crosshair-bar--right" />
           <span className="crosshair-dot" />
-        </div>
-      )}
-
-      {adsOpticVisible && (
-        <div
-          className={`ads-optic-reticle ads-optic-reticle--${player.weaponId}`}
-          style={{ opacity: adsOpticProgress }}
-          aria-hidden="true"
-        >
-          {player.weaponId === 'lmg' ? (
-            <>
-              <span className="ads-optic-cross ads-optic-cross--h" />
-              <span className="ads-optic-cross ads-optic-cross--v" />
-            </>
-          ) : (
-            <span className="ads-optic-reddot" />
-          )}
         </div>
       )}
 
@@ -718,6 +701,20 @@ export function Hud({
           <span />
           <span />
           <span />
+        </div>
+      )}
+
+      {shieldPing && (
+        <div key={shieldPing.id} className="shield-hit-indicator" aria-hidden="true">
+          <svg viewBox="0 0 16 18" focusable="false">
+            <path
+              d="M8 1.2 14.4 3.7v5.1c0 3.9-2.7 6.8-6.4 8.4-3.7-1.6-6.4-4.5-6.4-8.4V3.7L8 1.2Z"
+              fill="currentColor"
+              stroke="rgba(6, 24, 42, 0.9)"
+              strokeWidth="1.1"
+              strokeLinejoin="round"
+            />
+          </svg>
         </div>
       )}
 

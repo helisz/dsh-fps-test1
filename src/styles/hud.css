@@ -409,59 +409,52 @@
   transform: translate(-50%, -50%);
 }
 
-/* ADS red reticle for SMG (dot) and HMG (cross); rendered in the HUD so it stays
-   exactly on the camera aim point while the physical optic sits on the gun model. */
-.ads-optic-reticle {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  z-index: 13;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-  transform: translate(-50%, -50%);
-}
-
-.ads-optic-reddot {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #ff4136;
-  box-shadow:
-    0 0 0 1px rgba(52, 6, 6, 0.78),
-    0 0 7px rgba(255, 65, 54, 0.5);
-  transform: translate(-50%, -50%);
-}
-
-.ads-optic-cross {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  background: #ff4136;
-  box-shadow: 0 0 0 1px rgba(52, 6, 6, 0.55);
-}
-
-.ads-optic-cross--h {
-  width: 24px;
-  height: 2px;
-  transform: translate(-50%, -50%);
-}
-
-.ads-optic-cross--v {
-  width: 2px;
-  height: 24px;
-  transform: translate(-50%, -50%);
-}
-
 .hitmarker {
   position: fixed;
   inset: 0;
   z-index: 14;
   pointer-events: none;
   animation: hitmarkerLife 0.22s ease-out;
+}
+
+/* Tiny shield badge under the crosshair when a shot is absorbed by enemy shield. */
+.shield-hit-indicator {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 14;
+  width: 12px;
+  height: 14px;
+  color: #9fe6ff;
+  pointer-events: none;
+  transform: translate(-50%, calc(-50% + 25px));
+  filter: drop-shadow(0 0 4px rgba(90, 200, 255, 0.55));
+  animation: shieldHitPop 0.46s ease-out forwards;
+}
+
+.shield-hit-indicator svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes shieldHitPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 21px)) scale(0.75);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, calc(-50% + 25px)) scale(1);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, calc(-50% + 26px)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 29px)) scale(0.94);
+  }
 }
 
 .hitmarker.is-kill {

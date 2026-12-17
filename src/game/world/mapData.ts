@@ -77,7 +77,7 @@ function makeObstacles(): ObstacleDef[] {
     add(x, 0, 1.0, 5.2, 2.2, 'ice');
   }
 
-  // Super-tall matte snow pillars in the side lanes (no glow/emissive).
+  // Uniform super-tall ice pillars in the side lanes (same ice material as the center bastion).
   for (const x of [-13.2, 13.2]) {
     for (const z of [5.8, -5.8]) {
       add(x, z, 2.4, 2.4, 18.0, 'pillar');

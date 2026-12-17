@@ -20,8 +20,8 @@ export const ADS_LOWER_TIME: Record<WeaponId, number> = {
 export const ADS_RAISE_SPREAD_WEAPONS: readonly WeaponId[] = ['lmg'];
 export const ADS_RAISE_SPREAD_MULT = 3;
 export const ADS_RAISE_SPREAD_ADD = 0.03;
-/** ADS progress after which the SMG/HMG HUD reticle replaces the 3D gun reticle. */
-export const ADS_OPTIC_RETICLE_START = 0.55;
+/** ADS progress after which the original HUD crosshair hides for SMG/HMG 3D optic reticles. */
+export const ADS_OPTIC_HIDE_CROSSHAIR_AT = 0.7;
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));

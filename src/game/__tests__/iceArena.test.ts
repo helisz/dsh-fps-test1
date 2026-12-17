@@ -14,7 +14,7 @@ describe('Ice Arena cover and collider geometry', () => {
     expect(HALF_COVER_HEIGHT).toBeLessThanOrEqual(1.05);
   });
 
-  it('replaces the four tall crate stacks with 18m snow pillars', () => {
+  it('replaces the four tall crate stacks with uniform 18m ice pillars', () => {
     const fullCrates = OBSTACLES.filter((o) => o.kind === 'crate' && o.h >= 1.65);
     expect(fullCrates).toHaveLength(0);
     const tallPillars = OBSTACLES.filter((o) => o.kind === 'pillar' && o.h >= 10);
@@ -23,6 +23,11 @@ describe('Ice Arena cover and collider geometry', () => {
       expect(o.h).toBe(18);
       expect(Math.abs(o.x)).toBeCloseTo(13.2, 5);
       expect(Math.abs(o.z)).toBeCloseTo(5.8, 5);
+      const layers = iceObstacleLayers(o);
+      expect(layers).toHaveLength(1);
+      expect(layers[0].w).toBe(o.w);
+      expect(layers[0].d).toBe(o.d);
+      expect(layers[0].h).toBe(o.h);
     }
   });
 
@@ -40,7 +45,7 @@ describe('Ice Arena cover and collider geometry', () => {
       const top = layers[layers.length - 1];
       expect(top.y0 + top.h).toBeCloseTo(def.h, 6);
       if (def.kind === 'snow') expect(layers).toHaveLength(2);
-      if (def.kind === 'pillar') expect(layers).toHaveLength(3);
+      if (def.kind === 'pillar') expect(layers).toHaveLength(def.h >= 10 ? 1 : 3);
     }
   });
 });
