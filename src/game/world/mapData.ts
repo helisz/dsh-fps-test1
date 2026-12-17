@@ -20,13 +20,15 @@ export interface SpawnDef {
 export const ARENA_HALF_X = 30;
 export const ARENA_HALF_Z = 20;
 export const WALL_THICKNESS = 2.4;
-export const WALL_HEIGHT = 7.2;
 
 export const PLATFORM_HALF = 4;
 export const PLATFORM_HEIGHT = 1;
 export const RAMP_HALF_WIDTH = 1.6;
 export const RAMP_OUTER = 8.6;
 export const RAMP_RUN = RAMP_OUTER - PLATFORM_HALF;
+
+/** Half cover stays in the 0.9–1.05 m band so a standing player can see and shoot over it. */
+export const HALF_COVER_HEIGHT = 1.0;
 
 export const NAV_CELL = 0.8;
 export const NAV_X_MIN = -29.6;
@@ -54,18 +56,18 @@ function makeObstacles(): ObstacleDef[] {
 
   // Snow bunkers just in front of each spawn, with a gap in the middle.
   for (const z of [14.0, -14.0]) {
-    add(-5.3, z, 5.4, 0.7, 1.3, 'snow');
-    add(5.3, z, 5.4, 0.7, 1.3, 'snow');
+    add(-5.3, z, 5.4, 0.7, HALF_COVER_HEIGHT, 'snow');
+    add(5.3, z, 5.4, 0.7, HALF_COVER_HEIGHT, 'snow');
   }
 
   // The central ice bastion sits on top of the plateau and breaks the direct spawn-to-spawn
   // sightline through the middle of the map.
   add(0, 0, 4.8, 2.4, 4.0, 'ice');
 
-  // Crates that frame the central lane without blocking the ramps.
+  // Low crates that frame the central lane without blocking the ramps.
   for (const z of [11.5, -11.5]) {
-    add(-4.8, z, 2.0, 2.0, 1.5, 'crate');
-    add(4.8, z, 2.0, 2.0, 1.5, 'crate');
+    add(-4.8, z, 2.0, 2.0, HALF_COVER_HEIGHT, 'crate');
+    add(4.8, z, 2.0, 2.0, HALF_COVER_HEIGHT, 'crate');
   }
 
   // Tall ice walls flanking the central platform.
@@ -73,7 +75,7 @@ function makeObstacles(): ObstacleDef[] {
     add(x, 0, 1.0, 5.2, 2.2, 'ice');
   }
 
-  // Big crate stacks in the side lanes.
+  // Big crate stacks in the side lanes: deliberate full cover above eye height.
   for (const x of [-13.2, 13.2]) {
     for (const z of [5.8, -5.8]) {
       add(x, z, 2.4, 2.4, 1.8, 'crate');
@@ -83,7 +85,7 @@ function makeObstacles(): ObstacleDef[] {
   // Low snow walls across the wide lanes, forcing decision points.
   for (const x of [-17.2, 17.2]) {
     for (const z of [12.4, -12.4]) {
-      add(x, z, 4.0, 0.8, 1.2, 'snow');
+      add(x, z, 4.0, 0.8, HALF_COVER_HEIGHT, 'snow');
     }
   }
 
@@ -92,17 +94,17 @@ function makeObstacles(): ObstacleDef[] {
     add(x, 0, 1.5, 1.5, 2.9, 'pillar');
   }
 
-  // Outer-lane crate cover.
+  // Outer-lane half cover.
   for (const x of [-26, 26]) {
     for (const z of [5.8, -5.8]) {
-      add(x, z, 2.0, 2.4, 1.6, 'crate');
+      add(x, z, 2.0, 2.4, HALF_COVER_HEIGHT, 'crate');
     }
   }
 
-  // Small stacks near the spawn-side corners.
+  // Small half-cover stacks near the spawn-side corners.
   for (const x of [-25.6, 25.6]) {
     for (const z of [14.6, -14.6]) {
-      add(x, z, 1.6, 1.6, 1.35, 'crate');
+      add(x, z, 1.6, 1.6, HALF_COVER_HEIGHT, 'crate');
     }
   }
 

@@ -152,6 +152,7 @@ Match, player and display settings live in the main menu and pause menu and are 
 - **Input**: `InputManager` merges keyboard/mouse events with virtual joystick, look-drag, mouse-button and key-press inputs. Touch mode is auto-detected (`pointer: coarse`, or hover-less touch screens) and can be overridden with `?touch=1`. It bypasses pointer lock entirely; pause/resume work without capture, and visibility loss auto-pauses.
 - **Touch UI**: `TouchControls` mounts only while alive and playing. nipplejs owns the left stick; pointer capture handles the look zone and hold buttons so multiple fingers can fire, aim and move at once. The centered fullscreen button uses the Fullscreen API (with a WebKit fallback) and toggles to EXIT.
 - **World**: the same obstacle definitions drive collision, bullet raycasts and nav-grid blockers. Platform tops and ramp planes are intersectable by rays; boundary walls, cover and the bastion block both movement and bullets.
+- **Ice Arena collision layers**: perimeter cliffs use one `OutOfBounds` collider per visible wall segment instead of four oversized boxes; snow banks and crystal pillars are stepped shapes whose stacked boxes match the visible blocks; each other crate/ice body has a matching `BulletHitbox`. Half cover is 1.0 m, while the four big crate stacks are deliberate 1.8 m full cover. Scenery, snow caps and decorative overlays are tagged `VisualOnly`. The F1 wireframe debugger draws red bullet hitboxes, green player colliders and ramp slopes, and yellow segmented boundaries.
 - **Zombie mode**: `ZombieMode` owns the wave queue, points/shop state, window vaults, enemy pathing, projectiles and boss entry. `Game` remains the single engine and branches its tick, damage, ammo/inventory and snapshot for zombie runs. `buildSpookyHouse` and `spookyHouseData` supply the interiors, graveyard, window links, stair heights and door-break visuals; interior doorways are wide enough for both zombie and brute nav paths. New weapons live in `WEAPONS` while the TDM weapon order stays unchanged.
 - **Combat**: hitscan rays against world AABBs/planes and character head spheres + body boxes. Damage, headshots, kills, feed entries, stats and win conditions all go through one resolver.
 - **Audio**: WebAudio synthesizers for all five weapons, reloads, footsteps, hit markers, kills, damage, countdown beeps, match start/end, ambient wind, zombie growls and attacks, goo projectiles, boss slams and wave stingers. The audio context unlocks on deploy/resume.
@@ -184,14 +185,14 @@ src/
     types.ts                 shared types
   ui/                        MainMenu, Hud, TouchControls, PauseMenu, ResultsScreen, ZombieShop, ZombieResultsScreen, Settings…
   styles/                    base, menu, HUD, overlays, touch (mobile HUD/controls/compact layouts)
-  game/__tests__/            Vitest tests for nav/config/physics/zombie data
+  game/__tests__/            Vitest tests for nav/config/physics/zombie data/ice-arena cover
 docs/                        requirements, iterations and screenshots
 .github/workflows/deploy.yml GitHub Pages deployment
 ```
 
 ## QA performed
 
-- `npm test`: **27 tests** across navigation connectivity, ramp access, map spawns, config sanitization, SMG default / ADS tighter than hip fire, weapon/difficulty invariants, hitscan math, movement collision and Zombie Survival wave/enemy/shop/map data.
+- `npm test`: **32 tests** across navigation connectivity, ramp access, map spawns, config sanitization, SMG default / ADS tighter than hip fire, weapon/difficulty invariants, hitscan math, movement collision, Zombie Survival wave/enemy/shop/map data and Ice Arena cover/collider geometry.
 - `npm run build`: type-check plus production Vite build (relative base).
 - **Zombie Survival smoke tests (headless Chrome, production bundle):** mode entry and four enemy models; real walker melee (health 100 → 90); spitter AoE (100 → 88); brute walk and front-door break; normal wave spawning with window approach → vault → chase pathing (all six zombies reached the player and dealt damage); shop purchases for all three weapons, ammo and health; wave 2 launch with all purchased weapons retained; death → results → retry; and a TDM startup regression. No page exceptions were raised. The cross-check bundle was produced with an equivalent TypeScript-transform Vite config because this sandbox denies esbuild's temporary-file cleanup.
 - Headless Chrome (Playwright) checks during development:

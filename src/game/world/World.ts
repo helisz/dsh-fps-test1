@@ -30,7 +30,6 @@ import {
   RAMP_OUTER,
   RAMP_RUN,
   TEAM_SPAWNS,
-  WALL_HEIGHT,
   WALL_THICKNESS,
   clampToArena,
   groundHeightAt,
@@ -51,7 +50,7 @@ import {
   italianGroundHeightAt,
   italianSpawnYaw,
 } from './italianTownData';
-import { buildItalianTown, type HealthPadVisual } from './buildItalianTown';
+import { buildItalianTown, type CollisionLayer, type HealthPadVisual } from './buildItalianTown';
 import { buildSpookyHouse } from './buildSpookyHouse';
 import { SPOOKY_STAIR, spookyGroundHeightAt } from './spookyHouseData';
 
@@ -67,6 +66,38 @@ export interface WorldRayHit {
 interface RaySolid {
   box: THREE.Box3;
   kind: SurfaceKind;
+}
+
+interface ObstacleLayer {
+  w: number;
+  h: number;
+  d: number;
+  y0: number;
+}
+
+/**
+ * Exact box layers for Ice Arena cover. Snow banks and crystal pillars are stepped
+ * shapes so movement, bullet rays and the F1 boxes all agree with the visible mesh.
+ */
+export function iceObstacleLayers(def: ObstacleDef): ObstacleLayer[] {
+  if (def.kind === 'snow') {
+    const capH = Math.min(0.24, Math.max(0.18, def.h * 0.24));
+    const baseH = def.h - capH;
+    return [
+      { w: def.w, h: baseH, d: def.d, y0: 0 },
+      { w: Math.max(0.6, def.w - 0.36), h: capH, d: Math.max(0.36, def.d - 0.16), y0: baseH },
+    ];
+  }
+  if (def.kind === 'pillar') {
+    const baseH = def.h * 0.28;
+    const midH = def.h * 0.42;
+    return [
+      { w: def.w, h: baseH, d: def.d, y0: 0 },
+      { w: def.w * 0.8, h: midH, d: def.d * 0.8, y0: baseH },
+      { w: def.w * 0.56, h: def.h - baseH - midH, d: def.d * 0.56, y0: baseH + midH },
+    ];
+  }
+  return [{ w: def.w, h: def.h, d: def.d, y0: 0 }];
 }
 
 interface SnowFlake {
@@ -171,8 +202,7 @@ export class World {
       this.buildSpawnPads();
       this.buildScenery();
       this.buildSnow();
-
-      this.addWallColliders();
+      this.tagRemainingIceMeshes();
       const blockers = this.interiorBoxes;
       this.nav = new NavGrid({ blockers });
     }
@@ -189,6 +219,19 @@ export class World {
   private track<T extends THREE.Material>(mat: T): T {
     this.materials.push(mat);
     return mat;
+  }
+
+  private tagLayer<T extends THREE.Object3D>(obj: T, layer: CollisionLayer): T {
+    obj.userData.collisionType = layer;
+    return obj;
+  }
+
+  /** Unlabelled scenery in the Ice Arena is decorative: bullets and walking ignore it. */
+  private tagRemainingIceMeshes(): void {
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh && !mesh.userData.collisionType) mesh.userData.collisionType = 'VisualOnly';
+    });
   }
 
   private setupLights(): void {
@@ -335,6 +378,10 @@ export class World {
       rock.castShadow = false;
       rock.receiveShadow = true;
       this.scene.add(rock);
+      this.tagLayer(rock, 'OutOfBounds');
+      const box = makeBox(x - sx / 2, x + sx / 2, 0, h, z - sz / 2, z + sz / 2);
+      this.boundaryBoxes.push(box);
+      this.raySolids.push({ box, kind: 'wall' });
 
       const cap = new THREE.Mesh(
         new THREE.BoxGeometry(sx * 1.015 + 0.08, 0.34, sz * 1.015 + 0.08),
@@ -397,6 +444,10 @@ export class World {
         );
         rock.position.set(sx * 31.8, h / 2, sz * 22.2);
         this.scene.add(rock);
+        this.tagLayer(rock, 'OutOfBounds');
+        const box = makeBox(sx * 31.8 - 2.2, sx * 31.8 + 2.2, 0, h, sz * 22.2 - 2.2, sz * 22.2 + 2.2);
+        this.boundaryBoxes.push(box);
+        this.raySolids.push({ box, kind: 'wall' });
         const cap = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.5, 4.6), capMat);
         cap.position.set(sx * 31.8, h + 0.2, sz * 22.2);
         this.scene.add(cap);
@@ -421,19 +472,6 @@ export class World {
         this.scene.add(crystal);
       }
     }
-  }
-
-  private addWallColliders(): void {
-    const add = (minX: number, maxX: number, minZ: number, maxZ: number) => {
-      const box = makeBox(minX, maxX, 0, WALL_HEIGHT + 1.5, minZ, maxZ);
-      this.boundaryBoxes.push(box);
-      this.raySolids.push({ box, kind: 'wall' });
-    };
-    const t = WALL_THICKNESS;
-    add(ARENA_HALF_X, ARENA_HALF_X + t, -ARENA_HALF_Z - t, ARENA_HALF_Z + t);
-    add(-ARENA_HALF_X - t, -ARENA_HALF_X, -ARENA_HALF_Z - t, ARENA_HALF_Z + t);
-    add(-ARENA_HALF_X - t, ARENA_HALF_X + t, ARENA_HALF_Z, ARENA_HALF_Z + t);
-    add(-ARENA_HALF_X - t, ARENA_HALF_X + t, -ARENA_HALF_Z - t, -ARENA_HALF_Z);
   }
 
   private buildPlatform(): void {
@@ -483,6 +521,7 @@ export class World {
     base.position.y = PLATFORM_HEIGHT / 2;
     base.castShadow = true;
     base.receiveShadow = true;
+    this.tagLayer(base, 'BulletHitbox');
     this.scene.add(base);
 
     const top = new THREE.Mesh(new THREE.PlaneGeometry(PLATFORM_HALF * 2, PLATFORM_HALF * 2), topIceMat);
@@ -522,6 +561,7 @@ export class World {
     const wedgeMesh = new THREE.Mesh(wedge, rampMat);
     wedgeMesh.castShadow = true;
     wedgeMesh.receiveShadow = true;
+    this.tagLayer(wedgeMesh, 'BulletHitbox');
     southRamp.add(wedgeMesh);
 
     const rampTopMat = this.track(
@@ -621,13 +661,18 @@ export class World {
 
     for (const def of OBSTACLES) {
       this.buildObstacle(def, { crateMat, snowMat, snowDim, iceMat, crystalMat });
-      this.interiorBoxes.push(
-        makeBox(def.x - def.w / 2, def.x + def.w / 2, 0, def.h, def.z - def.d / 2, def.z + def.d / 2),
-      );
-      this.raySolids.push({
-        box: makeBox(def.x - def.w / 2, def.x + def.w / 2, 0, def.h, def.z - def.d / 2, def.z + def.d / 2),
-        kind: def.kind,
-      });
+      for (const layer of iceObstacleLayers(def)) {
+        const box = makeBox(
+          def.x - layer.w / 2,
+          def.x + layer.w / 2,
+          layer.y0,
+          layer.y0 + layer.h,
+          def.z - layer.d / 2,
+          def.z + layer.d / 2,
+        );
+        this.interiorBoxes.push(box);
+        this.raySolids.push({ box, kind: def.kind });
+      }
     }
   }
 
@@ -649,6 +694,7 @@ export class World {
       body.position.y = def.h / 2;
       body.castShadow = true;
       body.receiveShadow = true;
+      this.tagLayer(body, 'BulletHitbox');
       g.add(body);
 
       const cap = new THREE.Mesh(
@@ -668,6 +714,7 @@ export class World {
       body.position.y = def.h / 2;
       body.castShadow = true;
       body.receiveShadow = true;
+      this.tagLayer(body, 'BulletHitbox');
       g.add(body);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(def.w * 1.06, 0.12, def.d * 1.02), mats.snowMat);
       cap.position.y = def.h - 0.02;
@@ -681,25 +728,21 @@ export class World {
         g.add(crystal);
       }
     } else if (def.kind === 'snow') {
-      const radius = def.d / 2;
-      const baseH = Math.max(0.2, def.h - radius);
-      const base = new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.97, baseH, def.d * 0.97), mats.snowMat);
-      base.position.y = baseH / 2;
-      base.castShadow = true;
-      base.receiveShadow = true;
-      g.add(base);
-
-      const ridge = new THREE.Mesh(
-        new THREE.CylinderGeometry(radius, radius, def.w * 1.01, 10, 1, false, 0, Math.PI * 2),
-        mats.snowMat,
-      );
-      ridge.rotation.z = Math.PI / 2;
-      ridge.position.y = def.h - radius;
-      ridge.castShadow = true;
-      ridge.receiveShadow = true;
-      g.add(ridge);
+      const layers = iceObstacleLayers(def);
+      layers.forEach((layer, index) => {
+        const block = new THREE.Mesh(
+          new THREE.BoxGeometry(layer.w, layer.h, layer.d),
+          index === layers.length - 1 ? mats.snowDim : mats.snowMat,
+        );
+        block.position.set(0, layer.y0 + layer.h / 2, 0);
+        block.castShadow = true;
+        block.receiveShadow = true;
+        this.tagLayer(block, 'BulletHitbox');
+        g.add(block);
+      });
 
       // Ice bricks pressed into the snow give the bank a colder, hand-built look.
+      const baseH = layers[0].h;
       for (let k = 0; k < 3; k++) {
         const block = new THREE.Mesh(
           new THREE.BoxGeometry(def.w * 0.17, 0.27, 0.05),
@@ -712,42 +755,25 @@ export class World {
         );
         g.add(block);
       }
-      // A little blue ice sparkle embedded on top.
-      const sparkle = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), mats.crystalMat);
-      sparkle.scale.set(1, 1, 0.7);
-      sparkle.position.set(def.w * 0.18, def.h + 0.03, 0);
-      g.add(sparkle);
     } else {
-      // Crystal pillar.
-      const radius = Math.min(def.w, def.d) * 0.42;
-      const crystal = new THREE.Mesh(
-        new THREE.CylinderGeometry(radius * 0.62, radius, def.h * 0.9, 6, 1),
-        mats.crystalMat,
-      );
-      crystal.position.y = def.h * 0.54;
-      crystal.castShadow = true;
-      crystal.receiveShadow = true;
-      g.add(crystal);
-
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.62, def.h * 0.18, 6), mats.crystalMat);
-      tip.position.y = def.h * 0.985;
-      g.add(tip);
-
-      const shard = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.3, radius * 0.45, def.h * 0.62, 5, 1), mats.crystalMat);
-      shard.position.set(radius * 0.55, def.h * 0.34, radius * 0.22);
-      shard.rotation.z = -0.25;
-      g.add(shard);
+      // Stepped crystal pillar: three exact hitboxes match the three visible blocks.
+      for (const layer of iceObstacleLayers(def)) {
+        const crystal = new THREE.Mesh(
+          new THREE.BoxGeometry(layer.w, layer.h, layer.d),
+          mats.crystalMat,
+        );
+        crystal.position.set(0, layer.y0 + layer.h / 2, 0);
+        crystal.castShadow = true;
+        crystal.receiveShadow = true;
+        this.tagLayer(crystal, 'BulletHitbox');
+        g.add(crystal);
+      }
 
       const base = new THREE.Mesh(new THREE.SphereGeometry(def.w * 0.48, 10, 6), mats.snowMat);
       base.scale.y = 0.34;
       base.position.y = 0.12;
       base.receiveShadow = true;
       g.add(base);
-
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.5, 8, 4), mats.snowMat);
-      cap.scale.y = 0.35;
-      cap.position.y = def.h * 0.93;
-      g.add(cap);
     }
 
     this.scene.add(g);
@@ -1253,6 +1279,17 @@ export class World {
       // 2. Green: PlayerCollider (interiorBoxes + ramp slope wireframes)
       for (const box of this.interiorBoxes) {
         addBoxEdges(box, greenMat, 0.024);
+      }
+      if (this.mapId === 'ice-arena') {
+        const rampGeo = makeRampGeometry(RAMP_HALF_WIDTH * 2, RAMP_RUN, PLATFORM_HEIGHT);
+        const edges = new THREE.EdgesGeometry(rampGeo);
+        rampGeo.dispose();
+        for (const s of [1, -1]) {
+          const line = new THREE.LineSegments(edges, greenMat);
+          line.position.set(0, PLATFORM_HEIGHT / 2 + 0.015, s * (PLATFORM_HALF + RAMP_RUN / 2));
+          if (s < 0) line.rotation.y = Math.PI;
+          group.add(line);
+        }
       }
       if (this.mapId === 'italian-town') {
         const ramps: Array<{ r: { minX: number; maxX: number; minZ: number; maxZ: number }; axis: 'x+' | 'z-' }> = [
