@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { PALETTE, addOutline, metalMaterial, toonMaterial } from './artKit';
 import { createCartoonSMG } from './smgModel';
+import { createCartoonPistol } from './pistolModel';
+import { createCartoonShotgun } from './shotgunModel';
+import { createCartoonSniper } from './sniperModel';
+import { createCartoonHmg } from './hmgModel';
 import type { Team, WeaponId } from './types';
 
 interface GunMaterials {
@@ -89,12 +93,6 @@ function part(
 }
 
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-const cylZ = (r: number, len: number, seg = 10) => {
-  const g = new THREE.CylinderGeometry(r, r, len, seg);
-  g.rotateX(Math.PI / 2);
-  return g;
-};
-
 /**
  * Arms are kept in their own groups so the reload animation can pull the
  * support hand back to the magazine well without disturbing the gun itself.
@@ -141,6 +139,8 @@ function addArm(
   arm.castShadow = false;
   if (side === 'left') arm.rotation.z += 0.1;
 
+  // Viewmodel reload code uses this anchor to keep the glove on the magazine/pump.
+  armGroup.userData.handPos = new THREE.Vector3(handPos[0], handPos[1], handPos[2]);
   group.add(armGroup);
   return armGroup;
 }
@@ -166,43 +166,19 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
   const parts: GunParts = {};
   const fp = !!options.firstPerson;
   const team = options.team ?? 'blue';
-  const accent = team === 'red' ? m.accentRed : m.accentBlue;
   const outline = fp ? 1.055 : 1.04;
 
   if (weapon === 'pistol') {
-    // Moving slide group: slide, accent strip, rear/front sights, rear glow and sticker.
-    const slide = new THREE.Group();
-    group.add(slide);
-    part(slide, box(0.112, 0.088, 0.3), m.metal, 0, 0.06, -0.04, { outline });
-    part(slide, box(0.118, 0.018, 0.17), accent, 0, 0.071, -0.05, { outline: 0 });
-    part(slide, box(0.118, 0.014, 0.012), m.glow, 0, 0.086, 0.075, { outline: 0 });
-    part(slide, box(0.018, 0.028, 0.035), m.dark, 0, 0.116, -0.195);
-    part(slide, box(0.014, 0.022, 0.028), m.dark, 0, 0.114, 0.075);
-    part(slide, box(0.05, 0.05, 0.006), m.glow, 0.0, 0.125, -0.15, { rx: Math.PI / 2, noShadow: true });
-    parts.slide = slide;
-
-    // Static frame, barrel and trigger guard.
-    part(group, box(0.103, 0.065, 0.23), m.dark, 0, 0.002, -0.015, { outline });
-    part(group, cylZ(0.031, 0.11), m.dark, 0, 0.06, -0.225);
-    part(group, box(0.065, 0.018, 0.055), m.dark, 0, -0.055, -0.02);
-    part(group, box(0.014, 0.06, 0.018), m.dark, 0, -0.08, 0.012);
-
-    // Grip magazine slides out of the frame during a reload.
-    const magazine = new THREE.Group();
-    group.add(magazine);
-    part(magazine, box(0.1, 0.2, 0.12), m.grip, 0, -0.11, 0.065, { rx: -0.22, outline });
-    part(magazine, box(0.103, 0.035, 0.125), m.dark, 0, -0.19, 0.082, { rx: -0.22 });
-    attachMagazine(group, parts, magazine, fp);
-
+    const pistol = createCartoonPistol(outline);
+    group.add(pistol.group);
+    parts.slide = pistol.reloadParts.slide;
+    attachMagazine(group, parts, pistol.reloadParts.magazine, fp);
     if (fp) {
-      parts.rightArm = addArm(group, m, 'right', team, [0.015, -0.095, 0.065], [0.2, -0.29, 0.31]);
-      parts.leftArm = addArm(group, m, 'left', team, [-0.055, -0.075, -0.01], [-0.16, -0.3, 0.26]);
+      parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.095, 0.13], [0.2, -0.29, 0.32]);
+      parts.leftArm = addArm(group, m, 'left', team, [-0.05, -0.085, 0.09], [-0.17, -0.3, 0.27]);
     }
-    const muzzle = new THREE.Object3D();
-    muzzle.position.set(0, 0.06, -0.285);
-    group.add(muzzle);
-    group.userData.muzzle = muzzle;
-  } else if (weapon === 'smg') {
+    group.userData.muzzle = pistol.muzzlePoint;
+    } else if (weapon === 'smg') {
     // The reusable cartoon SMG from the reference sheet: holo sight, orange
     // handguard, energy cell, PEW PEW receiver, taped grip and skeleton stock.
     const smg = createCartoonSMG({ outlineScale: outline });
@@ -217,124 +193,38 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
     // The muzzle anchor lives inside the SMG group; viewmodel and bots resolve it.
     group.userData.muzzle = smg.muzzlePoint;
   } else if (weapon === 'shotgun') {
-    // Receiver, barrel and under-barrel tube.
-    part(group, box(0.14, 0.15, 0.34), m.metal, 0, 0.035, -0.03, { outline });
-    part(group, box(0.15, 0.11, 0.2), m.dark, 0, 0.05, -0.24, { outline });
-    part(group, cylZ(0.026, 0.56), m.dark, 0, 0.075, -0.47);
-    part(group, cylZ(0.022, 0.48), m.light, 0, 0.018, -0.43);
-    part(group, box(0.13, 0.035, 0.14), accent, 0, 0.1, -0.23, { outline: 0 });
-    // Pump forend (moves during the rack animation).
-    const pump = new THREE.Group();
-    group.add(pump);
-    part(pump, box(0.14, 0.115, 0.28), m.wood, 0, 0.018, -0.44, { outline });
-    part(pump, box(0.145, 0.022, 0.2), m.dark, 0, -0.035, -0.44);
-    parts.bolt = pump;
-    // Wood stock and grip.
-    part(group, box(0.09, 0.14, 0.34), m.wood, 0, 0.005, 0.29, { outline });
-    part(group, box(0.1, 0.18, 0.04), m.dark, 0, -0.005, 0.48, { outline });
-    part(group, box(0.095, 0.17, 0.1), m.grip, 0, -0.095, 0.1, { rx: -0.25, outline });
-    part(group, box(0.07, 0.018, 0.09), m.dark, 0, -0.04, 0.04);
-    // Top rail and bead sight.
-    part(group, box(0.04, 0.024, 0.36), m.dark, 0, 0.132, -0.06);
-    part(group, box(0.022, 0.036, 0.024), m.dark, 0, 0.158, -0.28);
-    part(group, box(0.03, 0.03, 0.006), m.glow, 0, 0.16, -0.325, { noShadow: true });
+    // The reusable pump shotgun: twin tubes, orange pump, reflex sight and shell saddle.
+    const shotgun = createCartoonShotgun(outline);
+    group.add(shotgun.group);
+    parts.bolt = shotgun.reloadParts.pump;
     if (fp) {
-      parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.1, 0.08], [0.22, -0.32, 0.34]);
-      parts.leftArm = addArm(group, m, 'left', team, [-0.005, 0.005, -0.44], [-0.2, -0.3, 0.1]);
+      parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.1, 0.13], [0.22, -0.32, 0.35]);
+      parts.leftArm = addArm(group, m, 'left', team, [-0.005, 0.03, -0.48], [-0.2, -0.28, 0.12]);
     }
-    const muzzle = new THREE.Object3D();
-    muzzle.position.set(0, 0.075, -0.77);
-    group.add(muzzle);
-    group.userData.muzzle = muzzle;
-  } else if (weapon === 'lmg') {
-    // Heavy receiver and long barrel shroud.
-    part(group, box(0.18, 0.2, 0.44), m.metal, 0, 0.04, -0.04, { outline });
-    part(group, box(0.16, 0.14, 0.4), m.dark, 0, 0.045, -0.43, { outline });
-    part(group, box(0.16, 0.05, 0.26), m.light, 0, 0.125, -0.44, { outline });
-    part(group, cylZ(0.03, 0.46), m.dark, 0, 0.06, -0.83);
-    part(group, cylZ(0.045, 0.1, 8), m.light, 0, 0.06, -1.08);
-    part(group, box(0.04, 0.06, 0.2), m.dark, 0, 0.1, -0.95);
-    // Top rail, carry handle and sights.
-    part(group, box(0.06, 0.04, 0.4), m.dark, 0, 0.158, -0.09);
-    part(group, box(0.035, 0.04, 0.03), m.dark, 0, 0.198, -0.27);
-    part(group, box(0.04, 0.04, 0.025), m.dark, 0, 0.195, 0.08);
-    part(group, box(0.03, 0.03, 0.008), m.glow, 0, 0.205, -0.33, { noShadow: true });
-    part(group, box(0.045, 0.075, 0.48), m.dark, 0, 0.135, -0.27);
-    // Stock and grip.
-    part(group, box(0.09, 0.17, 0.32), m.dark, 0, 0.02, 0.32, { outline });
-    part(group, box(0.1, 0.2, 0.04), m.grip, 0, 0.02, 0.49, { outline });
-    part(group, box(0.1, 0.18, 0.11), m.grip, 0, -0.115, 0.17, { rx: -0.2, outline });
-    // Big box magazine.
-    const magazine = new THREE.Group();
-    group.add(magazine);
-    part(magazine, box(0.2, 0.22, 0.24), m.light, 0.02, -0.12, -0.04, { outline });
-    part(magazine, box(0.21, 0.035, 0.25), accent, 0.02, -0.235, -0.04);
-    attachMagazine(group, parts, magazine, fp);
-    // Charging handle.
-    parts.bolt = part(group, box(0.14, 0.03, 0.04), m.light, 0.06, 0.09, 0.09);
-    // Folded bipod.
-    part(group, box(0.018, 0.012, 0.34), m.dark, 0.09, -0.05, -0.69);
-    part(group, box(0.018, 0.012, 0.34), m.dark, -0.09, -0.05, -0.69);
+    group.userData.muzzle = shotgun.muzzlePoint;
+    } else if (weapon === 'lmg') {
+    // The reusable cartoon HMG: perforated shroud, carry handle, ammo box and belt.
+    const hmg = createCartoonHmg(outline);
+    group.add(hmg.group);
+    attachMagazine(group, parts, hmg.reloadParts.ammoBox, fp);
+    parts.bolt = hmg.reloadParts.chargingHandle;
     if (fp) {
-      parts.rightArm = addArm(group, m, 'right', team, [0.02, -0.11, 0.14], [0.23, -0.31, 0.36]);
-      parts.leftArm = addArm(group, m, 'left', team, [-0.005, -0.035, -0.38], [-0.2, -0.31, 0.06]);
+      parts.rightArm = addArm(group, m, 'right', team, [0.02, -0.11, 0.2], [0.23, -0.33, 0.39]);
+      parts.leftArm = addArm(group, m, 'left', team, [-0.005, -0.02, -0.32], [-0.2, -0.3, 0.08]);
     }
-    const muzzle = new THREE.Object3D();
-    muzzle.position.set(0, 0.06, -1.14);
-    group.add(muzzle);
-    group.userData.muzzle = muzzle;
-  } else {
-    // Sniper rifle: long body, wooden stock, scope, bolt, bipod.
-    part(group, box(0.12, 0.145, 0.42), m.metal, 0, 0.025, -0.07, { outline });
-    part(group, box(0.105, 0.1, 0.3), m.wood, 0, -0.005, -0.31, { outline });
-    part(group, box(0.118, 0.035, 0.18), accent, 0, 0.055, -0.28, { outline: 0 });
-    part(group, cylZ(0.025, 0.58), m.dark, 0, 0.06, -0.55);
-    part(group, cylZ(0.04, 0.13, 8), m.dark, 0, 0.06, -0.86);
-    part(group, box(0.02, 0.043, 0.065), m.light, 0, 0.06, -0.855);
-    // Stock with cheek rest and butt.
-    part(group, box(0.085, 0.16, 0.34), m.wood, 0, 0.005, 0.27, { outline });
-    part(group, box(0.09, 0.065, 0.23), m.wood, 0, 0.095, 0.2, { rx: -0.04 });
-    part(group, box(0.1, 0.19, 0.035), m.dark, 0, 0.0, 0.445, { outline });
-    part(group, box(0.06, 0.07, 0.08), m.wood, 0, 0.05, 0.39);
-    // Grip.
-    part(group, box(0.09, 0.17, 0.105), m.grip, 0, -0.11, 0.075, { rx: -0.22, outline });
-    // Scope: tube, rings, lenses, turret.
-    part(group, cylZ(0.05, 0.27, 12), m.dark, 0, 0.185, -0.11, { outline });
-    part(group, cylZ(0.063, 0.075, 12), m.metal, 0, 0.185, -0.245);
-    part(group, cylZ(0.058, 0.06, 12), m.metal, 0, 0.185, 0.025);
-    part(group, cylZ(0.048, 0.014, 12), m.lens, 0, 0.185, -0.284, { noShadow: true });
-    part(group, box(0.03, 0.06, 0.06), m.dark, 0, 0.185, -0.13);
-    part(group, box(0.04, 0.085, 0.055), m.dark, 0, 0.12, -0.13);
-    part(group, box(0.04, 0.085, 0.055), m.dark, 0, 0.12, 0.02);
-    part(group, box(0.036, 0.04, 0.04), m.light, 0.055, 0.185, -0.11);
-
-    // Bolt handle + knob move backwards together during the reload.
-    const bolt = new THREE.Group();
-    group.add(bolt);
-    part(bolt, box(0.13, 0.022, 0.022), m.light, 0.095, 0.1, 0.075, { rz: 0.14 });
-    part(bolt, new THREE.SphereGeometry(0.032, 8, 6), m.light, 0.165, 0.088, 0.075);
-    parts.bolt = bolt;
-
-    // Bipod.
-    part(group, box(0.016, 0.21, 0.016), m.dark, 0.06, -0.075, -0.64, { rz: -0.28 });
-    part(group, box(0.016, 0.21, 0.016), m.dark, -0.06, -0.075, -0.64, { rz: 0.28 });
-    part(group, box(0.16, 0.025, 0.03), m.dark, 0, 0.025, -0.64);
-
-    // Magazine.
-    const magazine = new THREE.Group();
-    group.add(magazine);
-    part(magazine, box(0.075, 0.13, 0.14), m.light, 0, -0.065, -0.035, { outline });
-    attachMagazine(group, parts, magazine, fp);
-
+    group.userData.muzzle = hmg.muzzlePoint;
+    } else {
+    // The reusable cartoon anti-materiel sniper: long barrel, big scope, box mag and thumbhole stock.
+    const sniper = createCartoonSniper(outline);
+    group.add(sniper.group);
+    attachMagazine(group, parts, sniper.reloadParts.magazine, fp);
+    parts.bolt = sniper.reloadParts.bolt;
     if (fp) {
-      parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.095, 0.07], [0.22, -0.3, 0.34]);
-      parts.leftArm = addArm(group, m, 'left', team, [-0.02, -0.035, -0.32], [-0.2, -0.31, 0.08]);
+      parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.1, 0.17], [0.22, -0.3, 0.35]);
+      parts.leftArm = addArm(group, m, 'left', team, [-0.015, 0.02, -0.34], [-0.2, -0.3, 0.1]);
     }
-    const muzzle = new THREE.Object3D();
-    muzzle.position.set(0, 0.06, -0.935);
-    group.add(muzzle);
-    group.userData.muzzle = muzzle;
-  }
+    group.userData.muzzle = sniper.muzzlePoint;
+    }
 
   group.userData.parts = parts;
   return group;

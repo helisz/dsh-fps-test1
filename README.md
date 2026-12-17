@@ -104,15 +104,23 @@ Both throwables use a three-second fuse, ballistic flight with floor/wall bounce
 
 TDM class loadouts are listed above; the TDM shotgun fires eight pellets per trigger. Zombie Survival starts with the P-9 and unlocks the other weapons in the shop.
 
-The Rattler SMG uses the cartoon wasteland model from the concept sheet: an orange handguard with hazard stripes and a ribbed vent block, an angled bandaged foregrip, an exposed toothed Picatinny rail with low-profile rear iron sights and a front sight ring, a glowing orange-to-cyan side cell, a `PEW PEW` receiver, a curved taped magazine with tally marks, a bandage-wrapped grip, and a triangular skeleton stock. Its muzzle brake, magazine, and charging handle are separate parts for the first-person animations. During a reload it cants to the right.
+All five weapons now use cartoon wasteland models built from Three.js primitives with toon materials, black ink outlines and `CanvasTexture` decals; the shared kit is `src/game/cartoonGunKit.ts`.
+
+- **P-9 pistol:** dark serrated slide with front/rear iron sights, orange front rail with hazard stripes and picatinny teeth, orange-to-cyan slide energy cell, khaki frame with warning/tally marks, bandage-wrapped grip with lanyard ring and key charm, and an extended dark magazine.
+- **Rattler SMG:** orange handguard with hazard stripes and a ribbed vent block, angled bandaged foregrip, exposed toothed Picatinny rail with low-profile rear iron sights and a front sight ring, orange-to-cyan side cell, `PEW PEW` receiver, curved taped magazine with tally marks, bandage-wrapped grip, and a triangular skeleton stock. During a reload it cants to the right.
+- **Rustbore 12 shotgun:** twin-tube barrel and under-barrel tube, slotted muzzle brake, orange ribbed pump with hazard stripes, top rail with a compact reflex sight, skull-marked khaki receiver, four-shell side saddle, bandaged grip and khaki cut-out stock.
+- **Longshot 90 sniper:** fluted heavy barrel with a boxy brake, orange handguard with hazard stripes and an angled foregrip, large khaki scope with a glowing cyan objective, side energy cell, warning marks, wide taped magazine with tally marks, and a bandaged thumbhole stock with a skull mark.
+- **M250 Butcher HMG:** long perforated barrel shroud (dark plus orange sections), box brake, carry handle, hazard-striped handguard, exposed brass belt feeding a hanging khaki ammo box, energy cell, `05` markings and wiring, bandaged grip and heavy taped stock.
+
+Each gun returns separate muzzle and reload parts (`slide`/`magazine`, `pump`, `bolt`/`magazine`, or `ammoBox`/`chargingHandle`) so the first-person recoil, reload and bot muzzle anchors work with the existing game logic.
 
 Reserve ammo is counted as exact bullets. Zombie Survival doubles reserve capacity compared with the table's TDM values; magazine sizes are unchanged. The HUD and shop display `magazine / reserve` counts.
 
 When the active magazine is empty, the weapon reloads automatically if reserve ammo remains. Only when a weapon has no magazine rounds and no reserve ammo does the game switch to another weapon with ammunition. Manual reload with R is also available whenever the magazine is not full and reserve ammo remains.
 
-Reloading loads only the rounds needed to fill the current magazine and subtracts exactly that number from reserve. Rounds left in the magazine are never discarded. The reload choreography is CS2-inspired: magazine release, fresh magazine, slide or bolt rack, and settle.
+Reloading loads only the rounds needed to fill the current magazine and subtracts exactly that number from reserve. Rounds left in the magazine are never discarded. The reload choreography is CS2-inspired: magazine release, fresh magazine, slide or bolt rack, and settle. The support hand is anchored to the live magazine (or pump) while it is thrown out, caught and seated, instead of following a fixed screen-space offset, so the glove stays attached to the magazine throughout the swap.
 
-All non-sniper weapons use iron sights and pull the gun in toward the body while aiming; the Longshot uses a full scope overlay. Aiming tightens spread and slows movement. Gore effects are enabled by default and can be turned off in Settings.
+All non-sniper weapons aim down their own iron or reflex sights and pull the gun in toward the body while aiming; the Longshot uses a full scope overlay. Aiming tightens spread and slows movement. Gore effects are enabled by default and can be turned off in Settings.
 
 ## Minimap
 
@@ -198,7 +206,12 @@ src/
   game/
     Game.ts                  match loop, countdown, classes, throwables, flash, skills, marks, combat, ammo
     bot.ts                   bot state machine, classes, delayed class actions, blind state, navigation, firing
+    cartoonGunKit.ts         shared toon materials, canvas decals, outline/decal helpers for the cartoon weapons
+    pistolModel.ts           reusable cartoon pistol: serrated slide, hazard rail, energy cell, bandage grip, extended mag
     smgModel.ts              reusable cartoon SMG: exposed rail + iron sights, orange handguard, energy cell, decals, reload parts
+    shotgunModel.ts          reusable cartoon shotgun: twin tubes, orange pump, reflex sight, shell saddle, khaki stock
+    sniperModel.ts           reusable cartoon sniper: long barrel, orange handguard, khaki scope, box mag, thumbhole stock
+    hmgModel.ts              reusable cartoon HMG: perforated shroud, carry handle, ammo box/belt, 05 decals, heavy stock
     classes.ts               TDM classes, loadouts, throwables, skill and blast constants/helpers
     config.ts                weapons, maps, difficulty, settings, reserve helpers
     zombieData.ts            waves, enemy stats, shop prices, Zombie difficulty
@@ -218,7 +231,7 @@ docs/                        older design notes and earlier screenshots
 - `npm run typecheck` passes.
 - `npm test` runs 37 logic tests across navigation, physics, configuration, TDM class/ability helpers, Zombie data, and Ice Arena collision geometry.
 - `npm run build` succeeds with the relative Vite base.
-- Headless Chromium checks cover the pre-countdown and in-game class menus, Desktop/Mobile HUDs, 320×568, 568×320, 844×390, and 1280×800 layouts, desktop keys 3/4, mobile SWAP/skill/throw buttons, minimap enemy hiding/reveal, through-wall red dots, the SMG's first-person/ADS/reload/bot views, flash whiteout, grenade falloff/self-kill/cover blocking, flash cover/facing/self-half, all three skills, the killer-tracking TDM death camera and first-person respawn, the results MAP SELECT flow, per-respawn bot class rerolls and delayed bot class actions, and Zombie regression.
+- Headless Chromium checks cover the pre-countdown and in-game class menus, Desktop/Mobile HUDs, 320×568, 568×320, 844×390, and 1280×800 layouts, desktop keys 3/4, mobile SWAP/skill/throw buttons, minimap enemy hiding/reveal, through-wall red dots, all five cartoon weapons in first-person hip/ADS/reload views (including support-hand/magazine alignment and the SMG's right-canted reload), flash whiteout, grenade falloff/self-kill/cover blocking, flash cover/facing/self-half, all three skills, the killer-tracking TDM death camera and first-person respawn, the results MAP SELECT flow, per-respawn bot class rerolls and delayed bot class actions, and Zombie regression.
 
 ## Known limits
 

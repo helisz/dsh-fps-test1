@@ -59,6 +59,8 @@ interface ReloadMotion {
   swingSpin: [number, number, number];
   /** Where the support hand goes to meet the magazine. */
   reachOffset: [number, number, number];
+  /** Grab point on the magazine/pump, relative to its own origin. */
+  handOnMag: [number, number, number];
   drop: [number, number];
   insert: [number, number];
   reach: [number, number];
@@ -111,6 +113,7 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
     swingStart: [-0.36, -0.44, 0.14],
     swingSpin: [0.9, -0.8, -1.3],
     reachOffset: [0.075, -0.04, 0.1],
+    handOnMag: [0.005, -0.13, 0.06],
     drop: [0.1, 0.34],
     insert: [0.38, 0.6],
     reach: [0.05, 0.16],
@@ -128,6 +131,7 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
     swingStart: [-0.46, -0.48, -0.12],
     swingSpin: [-1.1, 0.7, -1.5],
     reachOffset: [-0.02, -0.18, 0.14],
+    handOnMag: [0, -0.2, -0.09],
     drop: [0.12, 0.36],
     insert: [0.4, 0.62],
     reach: [0.06, 0.18],
@@ -144,6 +148,7 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
     swingStart: [-0.34, -0.52, 0.12],
     swingSpin: [0.8, -0.6, -1.1],
     reachOffset: [0.03, -0.1, 0.28],
+    handOnMag: [0, -0.09, -0.04],
     drop: [0.12, 0.34],
     insert: [0.38, 0.6],
     reach: [0.05, 0.16],
@@ -160,6 +165,7 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
     swingStart: [-0.46, -0.48, -0.12],
     swingSpin: [-1.1, 0.7, -1.5],
     reachOffset: [-0.02, -0.1, 0.1],
+    handOnMag: [0, 0.015, -0.48],
     drop: [0.12, 0.36],
     insert: [0.4, 0.62],
     reach: [0.06, 0.18],
@@ -176,6 +182,7 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
     swingStart: [-0.48, -0.52, -0.1],
     swingSpin: [-0.9, 0.6, -1.2],
     reachOffset: [-0.03, -0.16, 0.08],
+    handOnMag: [0, -0.17, -0.02],
     drop: [0.1, 0.34],
     insert: [0.42, 0.66],
     reach: [0.05, 0.17],
@@ -388,16 +395,44 @@ export class ViewModel {
       }
     }
 
-    // Support hand follows the toss-and-swing motion dramatically, then returns to the handguard.
+    // Support hand: stay glued to the actual magazine (or pump) so the glove and
+    // mag never separate during the drop/swing/insert, then ease back to the foregrip.
     if (w.parts.leftArm && w.rest.leftArm) {
-      const handTrack = p < motion.insert[0]
-        ? toss.clone().multiplyScalar(dropT * 0.45)
-        : swing.clone().multiplyScalar((1 - insertT) * 0.85);
-      const offset = reach
-        .clone()
-        .multiplyScalar(reachT * (1 - returnT))
-        .add(handTrack.multiplyScalar(1 - returnT));
-      w.parts.leftArm.position.copy(w.rest.leftArm).add(offset);
+      const handPos =
+        (w.parts.leftArm.userData.handPos as THREE.Vector3 | undefined) ?? new THREE.Vector3(0, 0, 0);
+      const grab = new THREE.Vector3(...motion.handOnMag);
+      let target: THREE.Vector3 | null = null;
+      if (id === 'shotgun' && w.rest.bolt) {
+        // The pump's rest position plus the current rack travel.
+        target = w.rest.bolt.position.clone();
+        target.z += rack * motion.rackTravel;
+        target.add(grab);
+      } else if (w.parts.magazine && w.rest.magazine && w.parts.magazine.visible) {
+        // Old magazine being pulled out and tossed.
+        target = w.parts.magazine.position.clone().add(grab);
+      } else if (w.parts.magazineSpare && w.rest.magazineSpare && w.parts.magazineSpare.visible) {
+        // Fresh magazine swinging back into the well.
+        target = w.parts.magazineSpare.position.clone().add(grab);
+      } else if (w.rest.magazineSpare) {
+        // Between drop and insert: meet the fresh magazine at its swing start.
+        target = w.rest.magazineSpare.position.clone().add(new THREE.Vector3(...motion.swingStart)).add(grab);
+      }
+
+      if (target) {
+        const bind = reachT * (1 - returnT);
+        const handTarget = handPos.clone().lerp(target, bind);
+        w.parts.leftArm.position.copy(w.rest.leftArm).add(handTarget.sub(handPos));
+      } else {
+        // Fallback for any gun without a modelled magazine or pump.
+        const handTrack = p < motion.insert[0]
+          ? toss.clone().multiplyScalar(dropT * 0.45)
+          : swing.clone().multiplyScalar((1 - insertT) * 0.85);
+        const offset = reach
+          .clone()
+          .multiplyScalar(reachT * (1 - returnT))
+          .add(handTrack.multiplyScalar(1 - returnT));
+        w.parts.leftArm.position.copy(w.rest.leftArm).add(offset);
+      }
     }
 
     // Rack the slide (pistol), charging handle (SMG) or bolt handle (sniper).
