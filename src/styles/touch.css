@@ -473,53 +473,24 @@
   top: calc(52px + env(safe-area-inset-top, 0px));
 }
 
-.app.is-touch .health-icon {
-  width: 22px;
-  height: 22px;
-}
-
 .app.is-touch .health-main {
-  gap: 0;
-}
-
-.app.is-touch .hud-health .hud-label {
-  font-size: 7px;
-  letter-spacing: 0.1em;
-}
-
-.app.is-touch .health-number {
-  font-size: clamp(25px, 5.6vmin, 32px);
-}
-
-.app.is-touch .health-max {
-  font-size: 9px;
-}
-
-.app.is-touch .shield-number {
-  font-size: 17px;
+  /* Touch HUD places the class / Survivor label below the bars. */
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 2px;
 }
 
 .app.is-touch .vitals-bars {
   width: 96px;
   gap: 2px;
-  margin-top: 2px;
 }
 
-.app.is-touch .segmented-bar {
-  gap: 1px;
+.app.is-touch .vitals-frame--shield {
+  height: 11px;
 }
 
-.app.is-touch .segmented-bar--shield {
-  height: 7px;
-}
-
-.app.is-touch .segmented-bar--health {
-  height: 9px;
-}
-
-.app.is-touch .segmented-seg,
-.app.is-touch .segmented-seg i {
-  border-radius: 1px;
+.app.is-touch .vitals-frame--health {
+  height: 13px;
 }
 
 .app.is-touch .hud-minimap {

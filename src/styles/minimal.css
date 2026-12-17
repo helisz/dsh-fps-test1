@@ -3232,10 +3232,10 @@
 }
 
 .weapon-slot--skill .slot-name {
-  max-width: 96px;
-  overflow: hidden;
+  max-width: none;
+  overflow: visible;
   white-space: nowrap;
-  text-overflow: ellipsis;
+  text-overflow: clip;
 }
 
 .weapon-slot--skill .slot-mag {

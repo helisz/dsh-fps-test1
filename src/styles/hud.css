@@ -788,67 +788,33 @@
     0 3px 8px rgba(0, 0, 0, 0.72);
 }
 
-.health-icon {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  color: #ff7a73;
-  filter:
-    drop-shadow(0 2px 0 rgba(2, 10, 22, 0.72))
-    drop-shadow(0 5px 12px rgba(0, 0, 0, 0.5));
-}
-
 .health-main {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 1px;
+  align-items: flex-start;
+  gap: 4px;
   min-width: 0;
 }
 
-.health-readout {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-}
-
-.health-number {
-  color: #fff;
+.vitals-label {
+  color: #effaff;
   font-family: var(--display);
-  font-size: 38px;
+  font-size: 14px;
   font-weight: 400;
-  line-height: 0.95;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  white-space: nowrap;
   text-shadow:
-    0 3px 0 rgba(2, 10, 22, 0.74),
-    0 7px 16px rgba(0, 0, 0, 0.55);
+    0 1px 0 rgba(2, 10, 22, 0.95),
+    0 3px 8px rgba(0, 0, 0, 0.72);
 }
 
-.hud-health.is-danger .health-number {
+.hud-health.is-danger .vitals-label {
   color: #ff8a72;
   text-shadow:
-    0 3px 0 rgba(58, 8, 4, 0.8),
-    0 7px 16px rgba(0, 0, 0, 0.55);
-}
-
-.shield-number {
-  color: #9be9ff;
-  font-family: var(--display);
-  font-size: 22px;
-  font-weight: 400;
-  line-height: 0.95;
-  text-shadow:
-    0 2px 0 rgba(2, 26, 42, 0.82),
-    0 5px 12px rgba(0, 0, 0, 0.55),
-    0 0 10px rgba(110, 222, 255, 0.28);
-}
-
-.health-max {
-  color: #cfe6f7;
-  font-size: 11px;
-  font-weight: 800;
-  text-shadow:
-    0 1px 0 rgba(2, 10, 22, 0.92),
-    0 3px 8px rgba(0, 0, 0, 0.65);
+    0 1px 0 rgba(58, 8, 4, 0.85),
+    0 3px 8px rgba(0, 0, 0, 0.72);
 }
 
 .vitals-bars {
@@ -856,45 +822,69 @@
   flex-direction: column;
   gap: 3px;
   width: 150px;
-  margin-top: 4px;
+}
+
+.vitals-frame {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 1px;
+  overflow: hidden;
+  border: 1px solid rgba(173, 228, 255, 0.42);
+  border-radius: 4px;
+  background: rgba(2, 10, 22, 0.52);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+.vitals-frame--shield {
+  height: 14px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.vitals-frame--health {
+  height: 18px;
+}
+
+.vitals-fill {
+  display: block;
+  height: 100%;
+  transition: width 0.16s ease;
+}
+
+.vitals-fill--shield {
+  border-radius: 2px;
+  background: linear-gradient(180deg, #c3f6ff, #62d0ff 55%, #2f9be0);
+  box-shadow: 0 0 6px rgba(110, 222, 255, 0.35);
 }
 
 .segmented-bar {
   display: grid;
   grid-template-columns: repeat(10, minmax(0, 1fr));
-  gap: 2px;
+  gap: 1px;
   width: 100%;
-}
-
-.segmented-bar--shield {
-  height: 10px;
-}
-
-.segmented-bar--health {
-  height: 14px;
+  height: 100%;
 }
 
 .segmented-seg {
   display: block;
   overflow: hidden;
   height: 100%;
-  border-radius: 2px;
   background: rgba(255, 255, 255, 0.16);
-  box-shadow:
-    0 0 0 1px rgba(3, 13, 26, 0.4),
-    inset 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.segmented-bar--health .segmented-seg:first-child {
+  border-top-left-radius: 2px;
+  border-bottom-left-radius: 2px;
+}
+
+.segmented-bar--health .segmented-seg:last-child {
+  border-top-right-radius: 2px;
+  border-bottom-right-radius: 2px;
 }
 
 .segmented-seg i {
   display: block;
   height: 100%;
-  border-radius: 2px;
   transition: width 0.16s ease;
-}
-
-.segmented-bar--shield .segmented-seg i {
-  background: linear-gradient(180deg, #c3f6ff, #62d0ff 55%, #2f9be0);
-  box-shadow: 0 0 6px rgba(110, 222, 255, 0.35);
 }
 
 .segmented-bar--health .segmented-seg i {
@@ -1105,10 +1095,22 @@
   color: #211408;
 }
 
+.weapon-slot .slot-weapon-icon {
+  flex: none;
+  width: 30px;
+  height: 10px;
+  color: currentColor;
+}
+
+.weapon-slot.is-active .slot-weapon-icon {
+  color: #fff;
+}
+
 .slot-name {
   font-size: 8px;
   font-weight: 900;
   letter-spacing: 0.06em;
+  white-space: nowrap;
   opacity: 0.85;
 }
 
@@ -1776,13 +1778,6 @@
   }
   .hud-hint {
     display: none;
-  }
-  .health-icon {
-    width: 26px;
-    height: 26px;
-  }
-  .health-number {
-    font-size: 31px;
   }
   .ammo-mag {
     font-size: 37px;

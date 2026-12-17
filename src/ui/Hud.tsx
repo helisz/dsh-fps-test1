@@ -7,7 +7,6 @@ import { Minimap } from './Minimap';
 import { ScoreboardTable } from './ScoreboardTable';
 import {
   HeadshotIcon,
-  HeartIcon,
   SkullIcon,
   SkillIcon,
   SnowflakeIcon,
@@ -127,19 +126,11 @@ function KillSkullBadge({ headshot }: { headshot: boolean; streak: number }) {
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
-function SegmentedVitalsBar({
-  value,
-  max,
-  variant,
-}: {
-  value: number;
-  max: number;
-  variant: 'shield' | 'health';
-}) {
+function SegmentedHealthBar({ value, max }: { value: number; max: number }) {
   const safeMax = Math.max(1, max);
   const segmentMax = safeMax / 10;
   return (
-    <div className={`segmented-bar segmented-bar--${variant}`} aria-hidden="true">
+    <div className="segmented-bar segmented-bar--health" aria-hidden="true">
       {Array.from({ length: 10 }, (_, index) => {
         const fill = clamp01((value - index * segmentMax) / segmentMax);
         return (
@@ -344,6 +335,7 @@ export function Hud({
   const nextLifeClass = TDM_CLASSES[player.pendingClassId] ?? tdmClass;
   const throwableDef = !zombieRun && player.throwableId ? THROWABLES[player.throwableId] : null;
   const skillCooling = !zombieRun && player.skillCooldown > 0;
+  const healthLabel = zombieRun ? 'SURVIVOR' : tdmClass.name.toUpperCase();
   const dangerThreshold = player.maxHealth * 0.25;
   const lowHealth =
     player.alive && player.danger
@@ -554,20 +546,18 @@ export function Hud({
       )}
 
       <div className={`hud-health${player.danger ? ' is-danger' : ''}`}>
-        <HeartIcon className="health-icon" size={28} />
         <div className="health-main">
-          <div className="health-readout">
-            <span className="health-number">{Math.ceil(player.health)}</span>
-            <span
-              className="shield-number"
-              aria-label={`Shield ${Math.ceil(player.shield)} of ${Math.ceil(player.maxShield)}`}
-            >
-              {Math.ceil(player.shield)}
-            </span>
-          </div>
+          <div className="vitals-label">{healthLabel}</div>
           <div className="vitals-bars">
-            <SegmentedVitalsBar value={player.shield} max={player.maxShield} variant="shield" />
-            <SegmentedVitalsBar value={player.health} max={player.maxHealth} variant="health" />
+            <div className="vitals-frame vitals-frame--shield">
+              <div
+                className="vitals-fill vitals-fill--shield"
+                style={{ width: `${clamp01(player.shield / Math.max(1, player.maxShield)) * 100}%` }}
+              />
+            </div>
+            <div className="vitals-frame vitals-frame--health">
+              <SegmentedHealthBar value={player.health} max={player.maxHealth} />
+            </div>
           </div>
         </div>
         {pendingClass && (
@@ -605,12 +595,15 @@ export function Hud({
 
         <div className={`weapon-slots${zombieRun ? '' : ' weapon-slots--tdm'}`} aria-label="Weapon loadout">
           {weapons.map((w, i) => (
-            <div key={w.id} className={`weapon-slot${w.active ? ' is-active' : ''}`} title={w.name}>
+            <div
+              key={w.id}
+              className={`weapon-slot weapon-slot--weapon${w.active ? ' is-active' : ''}`}
+              title={w.name}
+            >
               <span className={'slot-key' + (gamepadMode ? ' slot-key--pad' : '')}>
                 {gamepadMode ? 'Y' : i + 1}
               </span>
-              <span className="slot-name">{w.shortName}</span>
-              <span className="slot-mag">{w.mag}</span>
+              <WeaponIcon weapon={w.id} size={30} className="slot-icon slot-weapon-icon" />
             </div>
           ))}
           {!zombieRun && (
@@ -625,8 +618,6 @@ export function Hud({
                 {player.throwableId && (
                   <ThrowableIcon throwable={player.throwableId} size={14} className="slot-icon" />
                 )}
-                <span className="slot-name">{throwableDef?.shortName ?? 'THROW'}</span>
-                <span className="slot-mag">×{player.throwableCount}</span>
               </div>
               <div
                 className={`weapon-slot weapon-slot--skill${skillCooling ? ' is-cooling' : ' is-ready'}`}
@@ -637,7 +628,6 @@ export function Hud({
                 </span>
                 {player.skillId && <SkillIcon skill={player.skillId} size={14} className="slot-icon" />}
                 <span className="slot-name">{tdmClass.skillName}</span>
-                <span className="slot-mag">{skillCooling ? `${Math.ceil(player.skillCooldown)}s` : 'READY'}</span>
               </div>
             </>
           )}
