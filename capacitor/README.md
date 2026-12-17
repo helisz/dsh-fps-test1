@@ -73,28 +73,28 @@ The release build keeps R8/minification off (`minifyEnabled false`): it is a tin
 
 ## Signing
 
-The release APK is signed with a dedicated RSA 4096 key (`CN=FROSTBITE, OU=Android, O=helisz`). The keystore and passwords are intentionally **not in git**:
+The release APK is signed with a dedicated RSA 2048 key (`CN=FROSTBITE, OU=Android, O=helisz, L=Unknown, ST=Unknown, C=US`). For reproducible builds, the keystore and its `keystore.properties` are committed to the repository:
 
 - `android/keystore/frostbite-release.jks`
 - `android/keystore.properties`
 
-Both paths are ignored, along with `*.jks`, `*.keystore` and `android/local.properties`. Back the keystore and its passwords up somewhere safe. Installed Android apps only accept an update signed by the same certificate: losing this key means future builds cannot upgrade the existing app, and generating a new key requires users to uninstall first. Never attach the keystore or `keystore.properties` to an issue, PR, release or workflow artifact.
+Because this is a public repository, the committed password is public and provides build continuity rather than secrecy. Installed Android apps only accept an update signed by the same certificate: keep this key unchanged for future builds. Replacing it changes the signing certificate and requires users to uninstall the existing app before installing an update.
 
 `app/build.gradle` reads `keystore.properties` when present (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) and wires it into `signingConfigs.release`. The current public release certificate's SHA-256 fingerprint is:
 
 ```text
-51:BE:45:15:56:AA:E8:06:6E:D2:20:B1:8C:EF:57:36:CF:10:AC:EE:DB:F1:4D:00:C1:9F:29:08:7A:FF:0C:56
+95:8D:4F:36:37:BC:DE:CA:29:22:B9:DB:D4:40:35:18:23:9C:1C:42:2C:FA:09:46:EA:1A:8F:BF:4F:49:95:F2
 ```
 
-On a fresh checkout without the key, restore those two local files, or generate a new key and expect a different signer fingerprint:
+A fresh checkout already includes both files, so `npm ci && npm run build:apk` rebuilds the APK with the same certificate. If the key ever has to be replaced intentionally, generate a new one and expect a different signer fingerprint:
 
 ```bash
 keytool -genkeypair -v -storetype PKCS12 -alias frostbite \
   -keystore android/keystore/frostbite-release.jks \
-  -keyalg RSA -keysize 4096 -validity 10000
+  -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-Then write `android/keystore.properties` (same directory as `gradlew`):
+Then update `android/keystore.properties` (same directory as `gradlew`):
 
 ```properties
 storeFile=keystore/frostbite-release.jks
@@ -117,7 +117,7 @@ The README link is `https://helisz.github.io/dsh-fps-test1/capacitor/frostbite-a
 ## Updating
 
 - **Game-only changes:** build and push the site as usual. The APK loads that URL, so it picks up the new build with no APK update.
-- **Shell, icon, URL or version changes:** update `capacitor.config.ts`, bump `versionCode` and `versionName` in `android/app/build.gradle`, regenerate assets if needed, run `npm run build:apk`, and commit the APK plus checksum. Keep the release key safe.
+- **Shell, icon, URL or version changes:** update `capacitor.config.ts`, bump `versionCode` and `versionName` in `android/app/build.gradle`, regenerate assets if needed, run `npm run build:apk`, and commit the APK plus checksum. Keep the committed release key unchanged.
 - **Fixed URL:** defined in `capacitor.config.ts` and mirrored in the tiny local fallback pages (`www/index.html` and `www/error.html`) and in `SITE_ORIGIN` in `android/app/src/main/java/io/github/helisz/frostbite/MainActivity.java` (the origin allowlist for the document-start fullscreen script). If the host changes, update all four places and rebuild; if only the path changes, update the config and both fallback pages. There is intentionally no in-app URL bar or user-configurable endpoint.
 - **Brand assets:** `npx capacitor-assets generate --android` uses the sources in `assets/` (see `assets/README.md`).
 
