@@ -19,7 +19,6 @@ import { ZombieResultsScreen } from './ui/ZombieResultsScreen';
 import { WaveTransition } from './ui/WaveTransition';
 import { useFullscreen } from './ui/fullscreen';
 import { SnowflakeIcon } from './ui/icons';
-import { useGamepadStatus } from './ui/useGamepadStatus';
 
 const STORAGE_KEY = 'frostbite:prefs:v1';
 
@@ -82,11 +81,12 @@ export default function App() {
   const gameRef = useRef<Game | null>(null);
   const touchMode = useMemo(() => detectTouchMode(), []);
   const fullscreen = useFullscreen();
-  const gamepad = useGamepadStatus();
 
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences());
-  const gamepadUiActive = preferences.settings.gamepadEnabled && gamepad.connected;
-  // A connected controller switches even touch devices to the desktop HUD layout.
+  // Enabling Gamepad support is the single source of truth for the gamepad UI:
+  // touch devices switch to the desktop HUD layout + Xbox prompts immediately,
+  // without waiting for the browser to expose a connected pad.
+  const gamepadUiActive = preferences.settings.gamepadEnabled;
   const isTouchUi = touchMode && !gamepadUiActive;
   const [ready, setReady] = useState(false);
   const [fatal, setFatal] = useState<string | null>(null);
