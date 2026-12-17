@@ -148,14 +148,12 @@ kbd {
 
 /* Global UI scale layer: fixed UI children stay pinned to the viewport edges and
    center while their sizes scale with --ui-scale; the WebGL canvas is untouched.
-   Uses transform (not CSS zoom) for consistent iOS Safari / WebKit behavior. */
+   Uses zoom (not transform) so text re-rasterizes crisply on iOS Safari. */
 .ui-layer {
   position: fixed;
-  top: 0;
-  left: 0;
+  inset: 0;
   z-index: 10;
-  transform: scale(var(--ui-scale, 1));
-  transform-origin: top left;
+  zoom: var(--ui-scale, 1);
   pointer-events: none;
 }
 

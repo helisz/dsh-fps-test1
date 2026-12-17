@@ -532,11 +532,7 @@ export default function App() {
 
       <div
         className="ui-layer"
-        style={{
-          '--ui-scale': effectiveUiScale,
-          width: `${100 / effectiveUiScale}%`,
-          height: `${100 / effectiveUiScale}%`,
-        } as CSSProperties}
+        style={{ '--ui-scale': effectiveUiScale } as CSSProperties}
       >
       {!fatal && (
         <div className={`boot-curtain${ready ? ' is-hidden' : ''}`} aria-hidden={ready}>
