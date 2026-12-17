@@ -124,6 +124,27 @@ export class VitalsSystem {
     this.resetFull();
   }
 
+  /**
+   * Update limits/regen while keeping current health/shield.
+   * `addedHealth`/`addedShield` fill the newly gained capacity (used by upgrade cards).
+   */
+  reconfigure(
+    mode: VitalsModeConfig,
+    regen: VitalsRegenConfig,
+    addedHealth = 0,
+    addedShield = 0,
+  ): void {
+    this._maxHealth = Math.max(1, mode.maxHealth);
+    this._maxShield = Math.max(0, mode.maxShield);
+    this.regen = regen;
+    if (addedHealth > 0) this._health = Math.min(this._maxHealth, this._health + addedHealth);
+    if (addedShield > 0) this._shield = Math.min(this._maxShield, this._shield + addedShield);
+    this._health = Math.min(this._health, this._maxHealth);
+    this._shield = Math.min(this._shield, this._maxShield);
+    if (this._shield >= this._maxShield) this.shieldRegenActive = false;
+    this.updateDanger();
+  }
+
   /** Restores both pools to full and clears combat/regeneration timers. */
   resetFull(): void {
     this._health = this._maxHealth;

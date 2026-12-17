@@ -12,7 +12,7 @@ export type WeaponMode = 'semi' | 'auto' | 'bolt';
 export type GamePhase = 'menu' | 'playing' | 'paused' | 'ended';
 export type BotLane = 'west' | 'mid' | 'east';
 export type MatchOutcome = 'victory' | 'defeat' | 'draw';
-export type MapId = 'ice-arena' | 'italian-town' | 'spooky-house';
+export type MapId = 'ice-arena' | 'italian-town' | 'spooky-house' | 'destiny-arena';
 export type GraphicsQuality = 'auto' | 'high' | 'balanced' | 'low';
 export type ResolvedGraphicsQuality = Exclude<GraphicsQuality, 'auto'>;
 export type ShadowQuality = 'auto' | 'off' | 'low' | 'high';
@@ -245,6 +245,8 @@ export interface PlayerHud {
   ammo: number;
   magSize: number;
   reserveAmmo: number;
+  /** Destiny mode: reserve ammunition is infinite. */
+  reserveInfinite?: boolean;
   reloading: boolean;
   reloadProgress: number;
   scoped: boolean;
@@ -315,6 +317,54 @@ export interface GameSnapshot {
   zombie?: ZombieStateHud;
   /** Present after a Zombie Survival run ends. */
   zombieResult?: ZombieRunResult;
+  /** Present only while a Destiny run is active. */
+  destiny?: DestinyStateHud;
+  /** Present after a Destiny run ends. */
+  destinyResult?: DestinyRunResult;
+}
+
+export type DestinyStage = 'weaponSelect' | 'approach' | 'combat' | 'levelClear' | 'portal';
+
+export interface DestinyBossHud {
+  name: string;
+  health: number;
+  maxHealth: number;
+  kind: 'mini' | 'big';
+}
+
+export interface DestinyCardChoiceHud {
+  id: string;
+  name: string;
+  description: string;
+  stacks: number;
+  maxStacks: number;
+}
+
+export interface DestinyStateHud {
+  stage: DestinyStage;
+  level: number;
+  wave: number;
+  totalWaves: number;
+  /** Enemies still alive or waiting to spawn in this wave (including bosses). */
+  remaining: number;
+  alive: number;
+  kills: number;
+  boss: DestinyBossHud | null;
+  /** Current weapon choice cards on the first-level weapon select screen. */
+  weaponChoices: WeaponId[] | null;
+  /** Three random upgrade cards offered at the end of a level. */
+  cards: DestinyCardChoiceHud[] | null;
+  portalActive: boolean;
+  /** Small summary of current upgrade stacks for the HUD. */
+  upgradeCount: number;
+}
+
+export interface DestinyRunResult {
+  level: number;
+  wave: number;
+  kills: number;
+  headshots: number;
+  durationSeconds: number;
 }
 
 export type ZombieStage = 'combat' | 'intermission';

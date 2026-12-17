@@ -24,10 +24,12 @@ export function PauseMenu({
   onOpenClass,
 }: PauseMenuProps) {
   const zombie = snapshot.zombie;
+  const destiny = snapshot.destiny;
+  const pve = !!zombie || !!destiny;
   const player = snapshot.player;
-  const tdmClass = zombie ? null : TDM_CLASSES[player.classId];
+  const tdmClass = pve ? null : TDM_CLASSES[player.classId];
   const tdmPending =
-    !zombie && player.pendingClassId !== player.classId ? TDM_CLASSES[player.pendingClassId] : null;
+    !pve && player.pendingClassId !== player.classId ? TDM_CLASSES[player.pendingClassId] : null;
 
   return (
     <div className="ui-overlay ui-overlay--pause" role="dialog" aria-modal="true" aria-label="Game paused">
@@ -45,6 +47,17 @@ export function PauseMenu({
                 <span className="ui-stat-pill">
                   <CoinIcon size={14} />
                   {zombie.points}
+                </span>
+              </>
+            ) : destiny ? (
+              <>
+                <span className="ui-stat-pill">{'L' + destiny.level}</span>
+                <span className="ui-stat-pill">
+                  {'W' + destiny.wave + '/' + destiny.totalWaves}
+                </span>
+                <span className="ui-stat-pill">
+                  <SkullIcon size={14} />
+                  {destiny.kills}
                 </span>
               </>
             ) : (

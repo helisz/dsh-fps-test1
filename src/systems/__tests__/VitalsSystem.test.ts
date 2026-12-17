@@ -161,4 +161,14 @@ describe('VitalsSystem', () => {
     expect(vitals.shield).toBe(100);
     expect(vitals.danger).toBe(false);
   });
+
+  it('reconfigure keeps current pools and fills only newly gained capacity', () => {
+    const vitals = makeVitals('zombie');
+    vitals.applyDamage(130); // shield 0, health 70
+    vitals.reconfigure({ maxHealth: 125, maxShield: 125 }, VITALS_CONFIG.regen, 25, 25);
+    expect(vitals.maxHealth).toBe(125);
+    expect(vitals.maxShield).toBe(125);
+    expect(vitals.health).toBe(95);
+    expect(vitals.shield).toBe(25);
+  });
 });

@@ -26,7 +26,7 @@ export interface MapMeta {
   tag: string;
   blurb: string;
   size: string;
-  mode: 'tdm' | 'zombie';
+  mode: 'tdm' | 'zombie' | 'destiny';
 }
 
 export const MAPS: readonly MapMeta[] = [
@@ -53,6 +53,14 @@ export const MAPS: readonly MapMeta[] = [
     blurb: 'A dark manor hides narrow rooms, boarded windows and blind corners.',
     size: '24×18m',
     mode: 'zombie',
+  },
+  {
+    id: 'destiny-arena',
+    name: 'Starfall Sanctum',
+    tag: 'Destiny · Endless waves',
+    blurb: 'A floating voxel ruin where every third level summons a colossus.',
+    size: '32×32m',
+    mode: 'destiny',
   },
 ];
 
@@ -555,7 +563,11 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
 export function sanitizeConfig(input: Partial<MatchConfig> | null | undefined): MatchConfig {
   const raw = input ?? {};
   const mapId: MapId =
-    raw.mapId === 'italian-town' || raw.mapId === 'spooky-house' ? raw.mapId : 'ice-arena';
+    raw.mapId === 'italian-town' ||
+    raw.mapId === 'spooky-house' ||
+    raw.mapId === 'destiny-arena'
+      ? raw.mapId
+      : 'ice-arena';
   const clampTeam = (v: unknown, fallback: number) =>
     Math.round(clamp(typeof v === 'number' && Number.isFinite(v) ? v : fallback, TEAM_SIZE_MIN, TEAM_SIZE_MAX));
   const difficulty: Difficulty =

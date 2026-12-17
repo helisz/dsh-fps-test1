@@ -13,7 +13,7 @@ import type { Difficulty, GameSettings, MapId, MatchConfig } from '../game/types
 import { HowToPlay } from './HowToPlay';
 import { SettingsFields } from './SettingsFields';
 import { useFullscreen } from './fullscreen';
-import { FullscreenIcon, SkullIcon, SnowflakeIcon } from './icons';
+import { CrownIcon, FullscreenIcon, SkullIcon, SnowflakeIcon } from './icons';
 import { BackIcon, CloseIcon, QuestionIcon, SettingsIcon } from './uiIcons';
 
 interface MainMenuProps {
@@ -35,6 +35,7 @@ const PRESETS = [1, 3, 5, 10];
 const DIFFICULTY_ORDER: Difficulty[] = ['easy', 'normal', 'hard'];
 const TDM_MAPS = MAPS.filter((m) => m.mode === 'tdm');
 const ZOMBIE_MAPS = MAPS.filter((m) => m.mode === 'zombie');
+const DESTINY_MAPS = MAPS.filter((m) => m.mode === 'destiny');
 const TITLE_LINE = 'Winter does not forgive.';
 
 export function MainMenu({
@@ -82,14 +83,23 @@ export function MainMenu({
       timeLimit: DEFAULT_MATCH_CONFIG.timeLimit,
     });
   };
-  const chooseMode = (mode: 'tdm' | 'zombie') => {
-    setConfig({ mapId: mode === 'zombie' ? ZOMBIE_MAPS[0].id : lastTdmMapRef.current });
+  const chooseMode = (mode: 'tdm' | 'zombie' | 'destiny') => {
+    setConfig({
+      mapId:
+        mode === 'destiny'
+          ? DESTINY_MAPS[0].id
+          : mode === 'zombie'
+            ? ZOMBIE_MAPS[0].id
+            : lastTdmMapRef.current,
+    });
     setModal(null);
     setView('deploy');
   };
 
-  const visibleMaps = activeMode === 'zombie' ? ZOMBIE_MAPS : TDM_MAPS;
+  const visibleMaps =
+    activeMode === 'zombie' ? ZOMBIE_MAPS : activeMode === 'destiny' ? DESTINY_MAPS : TDM_MAPS;
   const isZombie = activeMode === 'zombie';
+  const isDestiny = activeMode === 'destiny';
 
   const fullscreenButton =
     fullscreen.supported && !fullscreen.isFullscreen ? (
@@ -196,6 +206,18 @@ export function MainMenu({
             <strong className="ui-mode-title">ZOMBIE</strong>
             <span className="ui-mode-sub">Zombie Survival Night</span>
           </button>
+          <button
+            type="button"
+            className={'ui-mode-card ui-mode-card--destiny' + (activeMode === 'destiny' ? ' is-current' : '')}
+            aria-label="Destiny, Endless Roguelite Arena"
+            onClick={() => chooseMode('destiny')}
+          >
+            <span className="ui-mode-icon">
+              <CrownIcon size={72} />
+            </span>
+            <strong className="ui-mode-title">DESTINY</strong>
+            <span className="ui-mode-sub">Endless Roguelite Arena</span>
+          </button>
         </div>
         {modalOverlay}
       </div>
@@ -215,9 +237,20 @@ export function MainMenu({
           >
             <BackIcon size={20} />
           </button>
-          <div className={'ui-mode-chip' + (isZombie ? ' ui-mode-chip--zombie' : '')}>
-            {isZombie ? <SkullIcon size={14} /> : <SnowflakeIcon size={14} />}
-            <span>{isZombie ? 'ZOMBIE' : 'TDM'}</span>
+          <div
+            className={
+              'ui-mode-chip' +
+              (isZombie ? ' ui-mode-chip--zombie' : isDestiny ? ' ui-mode-chip--destiny' : '')
+            }
+          >
+            {isDestiny ? (
+              <CrownIcon size={14} />
+            ) : isZombie ? (
+              <SkullIcon size={14} />
+            ) : (
+              <SnowflakeIcon size={14} />
+            )}
+            <span>{isDestiny ? 'DESTINY' : isZombie ? 'ZOMBIE' : 'TDM'}</span>
           </div>
           {helpButton}
         </div>
@@ -267,7 +300,7 @@ export function MainMenu({
               </div>
             </div>
 
-            {!isZombie && (
+            {!isZombie && !isDestiny && (
               <div className="ui-config" role="group" aria-label="Match configuration">
                 <div className="ui-form-row">
                   <span className="ui-form-label ui-form-label--blue">BLUE TEAM</span>
@@ -363,7 +396,7 @@ export function MainMenu({
                 </div>
               </div>
             )}
-            {!isZombie && (
+            {!isZombie && !isDestiny && (
               <div className="ui-options-reset">
                 <button
                   type="button"

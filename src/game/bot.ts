@@ -49,6 +49,7 @@ export class Bot implements Combatant {
   readonly name: string;
   readonly team: Team;
   readonly isPlayer = false;
+  readonly destinyEnemy: boolean;
   weaponId: WeaponId;
   def: WeaponDef;
   classId: TdmClassId;
@@ -144,6 +145,7 @@ export class Bot implements Combatant {
     spawn: { x: number; z: number },
     yaw: number,
     classId: TdmClassId,
+    destinyEnemy = false,
   ) {
     this.game = game;
     this.id = id;
@@ -152,9 +154,10 @@ export class Bot implements Combatant {
     this.weaponId = weaponId;
     this.def = WEAPONS[weaponId];
     this.classId = classId;
+    this.destinyEnemy = destinyEnemy;
     const classDef = TDM_CLASSES[classId];
     this.throwableId = classDef.throwableId;
-    this.throwableCount = classDef.throwableCount;
+    this.throwableCount = destinyEnemy ? 0 : classDef.throwableCount;
     this.skillId = classDef.skillId;
     this.lane = lane;
     this.mag = this.def.magSize;
@@ -173,7 +176,24 @@ export class Bot implements Combatant {
     game.world.scene.add(this.rig.root);
     this.nextThinkAt = game.time + 0.05 + Math.random() * 0.12;
     this.protectedUntil = game.time + SPAWN_PROTECTION_TIME;
-    this.scheduleClassAction(game.time);
+    if (!destinyEnemy) this.scheduleClassAction(game.time);
+  }
+
+  /** Destiny mode: red-side grunts have level-scaled health, no shield and no regeneration. */
+  configureDestinyHealth(maxHealth: number): void {
+    this.vitals.configure(
+      { maxHealth: Math.max(1, Math.round(maxHealth)), maxShield: 0 },
+      {
+        outOfCombatDelay: 999,
+        shieldExtraDelay: 999,
+        healthRegenPerSecond: 0,
+        shieldRegenPerSecond: 0,
+        dangerHealthRatio: 0.25,
+      },
+    );
+    this.protectedUntil = 0;
+    this.mag = this.def.magSize;
+    this.reloading = false;
   }
 
   /** Enemy (red) bots scale with the selected match difficulty; friendly (blue) bots stay balanced at Normal. */
@@ -287,7 +307,7 @@ export class Bot implements Combatant {
   /** Called by the game once health reaches zero. */
   die(fromDirection?: { x: number; z: number }): void {
     this.alive = false;
-    this.respawnAt = this.game.time + RESPAWN_TIME;
+    this.respawnAt = this.game.time + (this.destinyEnemy ? 2.6 : RESPAWN_TIME);
     this.targetVisible = false;
     this.burstRemaining = 0;
     this.blindUntil = 0;
@@ -784,7 +804,7 @@ export class Bot implements Combatant {
     }
     this.vitals.update(dt);
 
-    if (this.classActionKind && now >= this.classActionAt) {
+    if (!this.destinyEnemy && this.classActionKind && now >= this.classActionAt) {
       if (now < this.blindUntil) {
         this.classActionAt = Math.max(this.classActionAt, this.blindUntil + 0.5);
       } else {

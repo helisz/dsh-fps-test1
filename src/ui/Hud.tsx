@@ -6,6 +6,7 @@ import type { BannerTone, GameSnapshot, KillCause } from '../game/types';
 import { Minimap } from './Minimap';
 import { ScoreboardTable } from './ScoreboardTable';
 import {
+  CrownIcon,
   HeadshotIcon,
   SkullIcon,
   SkillIcon,
@@ -213,8 +214,8 @@ export function Hud({
   touchMode = false,
   gamepadMode = false,
 }: HudProps) {
-  const { player, blueScore, redScore, timeLeft, scoreLimit, feed, weapons, scoreRows, zombie } = snapshot;
-  const zombieRun = !!zombie;
+  const { player, blueScore, redScore, timeLeft, scoreLimit, feed, weapons, scoreRows, zombie, destiny } = snapshot;
+  const zombieRun = !!zombie || !!destiny;
   const [hitmarker, setHitmarker] = useState<HitmarkerState | null>(null);
   const [immuneNotice, setImmuneNotice] = useState<{ id: number } | null>(null);
   const [banner, setBanner] = useState<BannerState | null>(null);
@@ -335,13 +336,13 @@ export function Hud({
   const nextLifeClass = TDM_CLASSES[player.pendingClassId] ?? tdmClass;
   const throwableDef = !zombieRun && player.throwableId ? THROWABLES[player.throwableId] : null;
   const skillCooling = !zombieRun && player.skillCooldown > 0;
-  const healthLabel = zombieRun ? 'SURVIVOR' : tdmClass.name.toUpperCase();
+  const healthLabel = destiny ? 'DESTINED' : zombieRun ? 'SURVIVOR' : tdmClass.name.toUpperCase();
   const activeWeaponIndex = Math.max(
     0,
     weapons.findIndex((w) => w.active),
   );
   const switchWeapon =
-    weapons.length > 0 ? weapons[(activeWeaponIndex + 1) % weapons.length] : null;
+    weapons.length > 1 ? weapons[(activeWeaponIndex + 1) % weapons.length] : null;
   const dangerThreshold = player.maxHealth * 0.25;
   const lowHealth =
     player.alive && player.danger
@@ -433,6 +434,48 @@ export function Hud({
               </div>
               <div className="zombie-boss-track">
                 <span style={{ width: `${clamp01(zombie.boss.health / zombie.boss.maxHealth) * 100}%` }} />
+              </div>
+            </div>
+          )}
+        </header>
+      ) : destiny ? (
+        <header className="hud-top hud-top--zombie">
+          <div
+            className="zombie-wave-pill"
+            aria-label={
+              'Level ' +
+              destiny.level +
+              ', wave ' +
+              destiny.wave +
+              ' of ' +
+              destiny.totalWaves +
+              ', ' +
+              destiny.remaining +
+              ' left, ' +
+              destiny.kills +
+              ' kills'
+            }
+          >
+            <strong className="zombie-wave-number">{'L' + destiny.level}</strong>
+            <div className="zombie-wave-right">
+              <span title="Wave"><b>{'W' + destiny.wave + '/' + destiny.totalWaves}</b></span>
+              <span title="Remaining"><SkullIcon size={14} /><b>{destiny.remaining}</b></span>
+              <span title="Kills"><TargetIcon size={14} /><b>{destiny.kills}</b></span>
+              <span title="Upgrades"><CrownIcon size={14} /><b>{destiny.upgradeCount}</b></span>
+            </div>
+          </div>
+          {destiny.boss && (
+            <div
+              className={'zombie-boss-panel destiny-boss-panel destiny-boss-panel--' + destiny.boss.kind}
+              role="group"
+              aria-label={`${destiny.boss.name} health`}
+            >
+              <div className="zombie-boss-head">
+                <span>{destiny.boss.name.toUpperCase()}</span>
+                <b>{Math.ceil(destiny.boss.health)} / {destiny.boss.maxHealth}</b>
+              </div>
+              <div className="zombie-boss-track">
+                <span style={{ width: `${clamp01(destiny.boss.health / destiny.boss.maxHealth) * 100}%` }} />
               </div>
             </div>
           )}
@@ -579,8 +622,8 @@ export function Hud({
           <div className="ammo-line">
             <span className={`ammo-mag${player.ammo === 0 ? ' is-empty' : ''}`}>{player.ammo}</span>
             <span className="ammo-slash">/</span>
-            <span className={`ammo-reserve${player.reserveAmmo === 0 ? ' is-empty' : ''}`}>
-              {player.reserveAmmo}
+            <span className={`ammo-reserve${player.reserveAmmo === 0 && !player.reserveInfinite ? ' is-empty' : ''}`}>
+              {player.reserveInfinite ? '∞' : player.reserveAmmo}
             </span>
           </div>
           <div className="weapon-status">
@@ -593,7 +636,7 @@ export function Hud({
               </>
             ) : player.switching ? (
               <span className="status-text">SWITCHING</span>
-            ) : player.ammo === 0 && player.reserveAmmo === 0 ? (
+            ) : player.ammo === 0 && player.reserveAmmo === 0 && !player.reserveInfinite ? (
               <span className="status-text status-text--warn">NO AMMO</span>
             ) : null}
           </div>
@@ -660,14 +703,21 @@ export function Hud({
       {touchMode && (
         <div
           className="hud-mobile-ammo"
-          aria-label={def.shortName + ' ammunition, ' + player.ammo + ' in magazine, ' + player.reserveAmmo + ' in reserve'}
+          aria-label={
+            def.shortName +
+            ' ammunition, ' +
+            player.ammo +
+            ' in magazine, ' +
+            (player.reserveInfinite ? 'infinite' : player.reserveAmmo) +
+            ' in reserve'
+          }
         >
           <span className="hud-mobile-weapon">{def.shortName}</span>
           <span className="hud-mobile-ammo-line">
             <span className={'hud-mobile-mag' + (player.ammo === 0 ? ' is-empty' : '')}>{player.ammo}</span>
             <span className="hud-mobile-slash">/</span>
-            <span className={'hud-mobile-reserve' + (player.reserveAmmo === 0 ? ' is-empty' : '')}>
-              {player.reserveAmmo}
+            <span className={'hud-mobile-reserve' + (player.reserveAmmo === 0 && !player.reserveInfinite ? ' is-empty' : '')}>
+              {player.reserveInfinite ? '∞' : player.reserveAmmo}
             </span>
           </span>
         </div>

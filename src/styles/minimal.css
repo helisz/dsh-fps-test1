@@ -3928,3 +3928,260 @@
 .aim-assist-presets button {
   font-size: 10px;
 }
+
+/* --------------------------------------------------------------------------
+   Destiny mode
+   -------------------------------------------------------------------------- */
+.ui-mode-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(780px, 100%);
+}
+
+.ui-mode-card--destiny {
+  --mode-accent: #ffd36b;
+  --mode-soft: rgba(255, 187, 71, 0.17);
+}
+
+.ui-mode-card--destiny.is-current {
+  border-color: rgba(255, 211, 107, 0.62);
+}
+
+.ui-mode-chip--destiny svg {
+  color: #ffd36b;
+}
+
+.destiny-weapon-overlay,
+.destiny-upgrade-overlay {
+  z-index: 46;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(110, 69, 196, 0.35), transparent 58%),
+    rgba(4, 6, 18, 0.68);
+}
+
+.destiny-panel {
+  width: min(1040px, 96vw);
+  padding: clamp(18px, 3.4vh, 30px) clamp(16px, 3vw, 30px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  border-color: rgba(255, 211, 107, 0.3);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 190, 74, 0.12), transparent 55%),
+    rgba(8, 12, 30, 0.84);
+}
+
+.destiny-panel-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.destiny-eyebrow {
+  color: #ffd36b;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.destiny-title {
+  margin: 0;
+  color: #fff;
+  font-family: var(--display);
+  font-size: clamp(28px, 5.4vmin, 46px);
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  text-shadow: 0 3px 0 rgba(1, 8, 18, 0.45);
+}
+
+.destiny-sub {
+  margin: 0;
+  max-width: 70ch;
+  color: var(--ice-200);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.destiny-weapon-grid,
+.destiny-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.destiny-weapon-card,
+.destiny-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 18px 14px;
+  border: 1px solid rgba(255, 211, 107, 0.25);
+  border-radius: 18px;
+  background:
+    linear-gradient(165deg, rgba(44, 30, 84, 0.85), rgba(9, 12, 30, 0.9));
+  color: var(--ice-100);
+  text-align: center;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.12s ease,
+    border-color 0.14s ease,
+    filter 0.14s ease;
+}
+
+.destiny-weapon-card:hover,
+.destiny-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 211, 107, 0.7);
+  filter: brightness(1.08);
+}
+
+.destiny-weapon-card:active,
+.destiny-card:active {
+  transform: translateY(1px);
+}
+
+.destiny-weapon-icon {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 82px;
+  color: #ffd36b;
+}
+
+.destiny-card-name {
+  color: #fff;
+  font-family: var(--display);
+  font-size: clamp(18px, 3.4vmin, 26px);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+}
+
+.destiny-card-sub {
+  color: var(--ice-300);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.destiny-weapon-blurb,
+.destiny-card-desc {
+  color: var(--ice-200);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.destiny-weapon-stats {
+  display: flex;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.destiny-weapon-stats span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 48px;
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 9px;
+  background: rgba(3, 8, 18, 0.45);
+}
+
+.destiny-weapon-stats b {
+  color: #ffd36b;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.destiny-weapon-stats em {
+  color: var(--ice-200);
+  font-size: 8.5px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.destiny-card {
+  padding: 20px 16px;
+}
+
+.destiny-card-rune {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgba(255, 211, 107, 0.45);
+  border-radius: 50%;
+  background: rgba(255, 190, 74, 0.12);
+  color: #ffd36b;
+  font-family: var(--display);
+  font-size: 20px;
+}
+
+.destiny-card-stack {
+  margin-top: auto;
+  padding-top: 8px;
+  color: #ffd36b;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.destiny-boss-panel--big .zombie-boss-track span {
+  background: linear-gradient(90deg, #ffb347, #ff5e5e);
+}
+
+.destiny-boss-panel--mini .zombie-boss-track span {
+  background: linear-gradient(90deg, #ffd36b, #ff8f5e);
+}
+
+.zombie-boss-head b {
+  color: var(--ice-200);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+@media (max-width: 720px) {
+  .ui-mode-grid {
+    grid-template-columns: 1fr;
+    width: min(420px, 100%);
+  }
+
+  .ui-mode-card {
+    min-height: 118px;
+  }
+
+  .destiny-weapon-grid,
+  .destiny-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .destiny-weapon-card {
+    flex-direction: row;
+    flex-wrap: wrap;
+    text-align: left;
+    align-items: center;
+  }
+
+  .destiny-weapon-icon {
+    width: 110px;
+    min-height: 60px;
+  }
+
+  .destiny-weapon-blurb {
+    flex-basis: 100%;
+  }
+}

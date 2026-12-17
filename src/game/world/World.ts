@@ -53,7 +53,16 @@ import {
 } from './italianTownData';
 import { buildItalianTown, type CollisionLayer, type HealthPadVisual } from './buildItalianTown';
 import { buildSpookyHouse } from './buildSpookyHouse';
+import { buildDestinyArena } from './buildDestinyArena';
 import { SPOOKY_STAIR, spookyGroundHeightAt } from './spookyHouseData';
+import {
+  DESTINY_GATE,
+  DESTINY_RAISED_HEIGHT,
+  DESTINY_RAISED_PLATFORMS,
+  destinyBotGoalRect,
+  destinyGroundHeightAt,
+  destinyIsOnMap,
+} from './destinyArenaData';
 
 export type SurfaceKind = ObstacleKind | 'wall' | 'platform' | 'floor' | 'ramp';
 
@@ -154,6 +163,10 @@ export class World {
   private fountainWater: THREE.Mesh | null = null;
   private spookyDoorIntact: THREE.Group | null = null;
   private spookyDoorBroken: THREE.Group | null = null;
+  private destinyDebris: THREE.Group | null = null;
+  private destinyPrisms: THREE.Group[] = [];
+  private destinyLights: THREE.PointLight[] = [];
+  private destinyGateBarrier: THREE.Mesh | null = null;
   private debugGroup: THREE.Group | null = null;
   private elapsed = 0;
 
@@ -191,6 +204,25 @@ export class World {
       this.nav = new NavGrid({
         blockers: this.interiorBoxes,
         groundHeight: spookyGroundHeightAt,
+      });
+    } else if (mapId === 'destiny-arena') {
+      this.spawns = { blue: [{ x: DESTINY_GATE.spawn.x, z: DESTINY_GATE.spawn.z }], red: [] };
+      const built = buildDestinyArena(
+        this.scene,
+        this.interiorBoxes,
+        this.raySolids,
+        this.boundaryBoxes,
+        (mat) => this.track(mat),
+        makeRampGeometry,
+      );
+      this.destinyGateBarrier = built.gateBarrier;
+      this.destinyPrisms = built.prismGroups;
+      this.destinyDebris = built.debrisGroup;
+      this.destinyLights = built.brazierLights;
+      this.nav = new NavGrid({
+        blockers: this.interiorBoxes,
+        groundHeight: destinyGroundHeightAt,
+        extraBlocked: (x, z) => !destinyIsOnMap(x, z),
       });
     } else {
       this.spawns = TEAM_SPAWNS;
@@ -1024,6 +1056,32 @@ export class World {
         pad.floatingGroup.rotation.y = t * 1.7;
       }
     }
+
+    if (this.destinyPrisms.length > 0) {
+      for (let i = 0; i < this.destinyPrisms.length; i++) {
+        const prism = this.destinyPrisms[i];
+        prism.position.y = 1.5 + Math.sin(t * 2.1 + i * 1.4) * 0.14;
+        prism.rotation.y = t * 1.35 + i * 0.7;
+      }
+    }
+    if (this.destinyDebris) {
+      const data = this.destinyDebris.userData.debris as
+        | Array<{ mesh: THREE.Mesh; baseY: number; phase: number; spin: number }>
+        | undefined;
+      if (data) {
+        for (const item of data) {
+          item.mesh.position.y = item.baseY + Math.sin(t * 0.35 + item.phase) * 0.55;
+          item.mesh.rotation.y += dt * item.spin;
+          item.mesh.rotation.x += dt * item.spin * 0.35;
+        }
+      }
+    }
+    if (this.destinyLights.length > 0) {
+      for (let i = 0; i < this.destinyLights.length; i++) {
+        const light = this.destinyLights[i];
+        light.intensity = 11 + Math.sin(t * 8.5 + i * 2.1) * 1.8 + Math.sin(t * 13.2 + i) * 0.8;
+      }
+    }
   }
 
   resetPickups(): void {
@@ -1032,6 +1090,27 @@ export class World {
       pad.floatingGroup.visible = true;
       pad.ringMesh.visible = true;
     }
+  }
+
+  /** Toggles the golden energy barrier across the Destiny entrance gate. */
+  setDestinyGateLocked(locked: boolean): void {
+    if (!this.destinyGateBarrier) return;
+    this.destinyGateBarrier.visible = locked;
+  }
+
+  /** Switches the golden conduit / prism emissive look between combat and cleared states. */
+  setDestinyConduitCleared(cleared: boolean): void {
+    const color = cleared ? '#65f6d2' : '#ffca55';
+    const emissive = cleared ? '#2ee6b5' : '#ffae28';
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+      if (!mat || !mat.emissive) return;
+      if (mat.userData?.destinyConduit) {
+        mat.color.set(color);
+        mat.emissive.set(emissive);
+      }
+    });
   }
 
   /** If a ready health pad is within pickup range, consume it and return healed HP. */
@@ -1051,6 +1130,7 @@ export class World {
   spawnYaw(team: Team): number {
     if (this.mapId === 'italian-town') return italianSpawnYaw(team);
     if (this.mapId === 'spooky-house') return 0;
+    if (this.mapId === 'destiny-arena') return 0;
     return iceSpawnYaw(team);
   }
 
@@ -1081,6 +1161,9 @@ export class World {
     if (this.mapId === 'italian-town') {
       return italianBotGoalRect(team, lane, isSniper);
     }
+    if (this.mapId === 'destiny-arena') {
+      return destinyBotGoalRect(team, lane, isSniper);
+    }
     const teamSign = team === 'blue' ? 1 : -1;
     const [minX, maxX] = BOT_LANE_X[lane];
     let z1: number;
@@ -1106,7 +1189,9 @@ export class World {
         ? italianGroundHeightAt(x, z)
         : this.mapId === 'spooky-house'
           ? spookyGroundHeightAt(x, z)
-          : groundHeightAt(x, z);
+          : this.mapId === 'destiny-arena'
+            ? destinyGroundHeightAt(x, z)
+            : groundHeightAt(x, z);
     if (!this.jumpableCover || feetY === undefined) return best;
     const limit = feetY + JUMPABLE_COVER_STEP_TOLERANCE + 0.001;
     const eps = 0.001;
@@ -1162,7 +1247,11 @@ export class World {
   /** Footstep/impact material under a point (uses the highest reachable cover top). */
   surfaceAt(x: number, z: number, feetY?: number): SoundSurface {
     let surface: SoundSurface =
-      this.mapId === 'spooky-house' ? 'wood' : this.mapId === 'italian-town' ? 'stone' : 'ice';
+      this.mapId === 'spooky-house'
+        ? 'wood'
+        : this.mapId === 'italian-town' || this.mapId === 'destiny-arena'
+          ? 'stone'
+          : 'ice';
     if (feetY === undefined || this.surfaceBoxes.length === 0) return surface;
     const limit = feetY + JUMPABLE_COVER_STEP_TOLERANCE + 0.001;
     let best = -Infinity;
@@ -1273,6 +1362,41 @@ export class World {
           if (t >= 0 && t <= maxDistance) {
             const point = origin.clone().addScaledVector(direction, t);
             if (point.x >= east.minX && point.x <= east.maxX && point.z >= east.minZ - 0.01 && point.z <= east.maxZ + 0.01) {
+              consider({ distance: t, point, normal: n.clone().normalize() }, 'ramp');
+            }
+          }
+        }
+      }
+      return best;
+    }
+
+    if (this.mapId === 'destiny-arena') {
+      for (const platform of DESTINY_RAISED_PLATFORMS) {
+        const topHit = rayPlaneY(origin, direction, DESTINY_RAISED_HEIGHT, maxDistance);
+        if (
+          topHit &&
+          topHit.point.x >= platform.minX - 0.01 &&
+          topHit.point.x <= platform.maxX + 0.01 &&
+          topHit.point.z >= platform.minZ - 0.01 &&
+          topHit.point.z <= platform.maxZ + 0.01
+        ) {
+          consider(topHit, 'platform');
+        }
+        const ramp = platform.ramp;
+        const run = ramp.maxZ - ramp.minZ;
+        const slope = DESTINY_RAISED_HEIGHT / run;
+        const n = new THREE.Vector3(0, 1, slope);
+        const denom = n.dot(direction);
+        if (Math.abs(denom) > 1e-6) {
+          const t = (slope * ramp.maxZ - n.dot(origin)) / denom;
+          if (t >= 0 && t <= maxDistance) {
+            const point = origin.clone().addScaledVector(direction, t);
+            if (
+              point.x >= ramp.minX - 0.01 &&
+              point.x <= ramp.maxX + 0.01 &&
+              point.z >= ramp.minZ &&
+              point.z <= ramp.maxZ + 0.01
+            ) {
               consider({ distance: t, point, normal: n.clone().normalize() }, 'ramp');
             }
           }

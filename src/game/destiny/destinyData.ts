@@ -1,0 +1,243 @@
+import type { DestinyCardChoiceHud, Difficulty, WeaponId } from '../types';
+
+export const DESTINY_WEAPON_CHOICES: readonly WeaponId[] = ['smg', 'shotgun', 'lmg'];
+export const DESTINY_WAVES_PER_LEVEL = 3;
+export const DESTINY_BIG_BOSS_EVERY = 3;
+
+export const DESTINY_BASE_VITALS = { maxHealth: 100, maxShield: 100 };
+export const DESTINY_BASE_REGEN = {
+  outOfCombatDelay: 4.0,
+  shieldExtraDelay: 1.5,
+  healthRegenPerSecond: 20,
+  shieldRegenPerSecond: 25,
+  dangerHealthRatio: 0.25,
+};
+
+export interface DestinyDifficultyMods {
+  enemyHpMult: number;
+  enemyDamageMult: number;
+  /** Extra multiplier applied to damage the player receives in Destiny. */
+  damageTakenMult: number;
+}
+
+export const DESTINY_DIFFICULTY: Record<Difficulty, DestinyDifficultyMods> = {
+  easy: { enemyHpMult: 0.85, enemyDamageMult: 0.8, damageTakenMult: 0.85 },
+  normal: { enemyHpMult: 1, enemyDamageMult: 1, damageTakenMult: 1 },
+  hard: { enemyHpMult: 1.2, enemyDamageMult: 1.2, damageTakenMult: 1.2 },
+};
+
+/** Red-side grunt base health before level/difficulty scaling. */
+export const DESTINY_GRUNT_BASE_HP = 100;
+export const DESTINY_MINI_BOSS_BASE_HP = 900;
+export const DESTINY_BIG_BOSS_BASE_HP = 3000;
+export const DESTINY_MINI_BOSS_SCALE = 2;
+export const DESTINY_BIG_BOSS_SCALE = 3;
+export const DESTINY_MINI_BOSS_DAMAGE = 22;
+export const DESTINY_BIG_BOSS_DAMAGE = 35;
+
+export function destinyGruntHealth(level: number, difficulty: Difficulty): number {
+  const mods = DESTINY_DIFFICULTY[difficulty];
+  return Math.round(DESTINY_GRUNT_BASE_HP * (1 + 0.2 * (level - 1)) * mods.enemyHpMult);
+}
+
+export function destinyMiniBossHealth(level: number, difficulty: Difficulty): number {
+  const mods = DESTINY_DIFFICULTY[difficulty];
+  return Math.round(DESTINY_MINI_BOSS_BASE_HP * (1 + 0.25 * (level - 1)) * mods.enemyHpMult);
+}
+
+export function destinyBigBossHealth(level: number, difficulty: Difficulty): number {
+  const mods = DESTINY_DIFFICULTY[difficulty];
+  return Math.round(DESTINY_BIG_BOSS_BASE_HP * (1 + 0.3 * (level - 1)) * mods.enemyHpMult);
+}
+
+export function destinyEnemyDamage(level: number, difficulty: Difficulty, base: number): number {
+  const mods = DESTINY_DIFFICULTY[difficulty];
+  return base * (1 + 0.1 * (level - 1)) * mods.enemyDamageMult;
+}
+
+export type DestinyCardId =
+  | 'fleetFeet'
+  | 'reinforcedPlating'
+  | 'vitality'
+  | 'shieldRecharge'
+  | 'healthRegen'
+  | 'hollowPoints'
+  | 'rapidFire'
+  | 'extendedMags'
+  | 'fastHands'
+  | 'headhunter'
+  | 'steadyAim';
+
+export interface DestinyCardDef {
+  id: DestinyCardId;
+  name: string;
+  description: string;
+  maxStacks: number;
+}
+
+export const DESTINY_CARD_ORDER: readonly DestinyCardId[] = [
+  'fleetFeet',
+  'reinforcedPlating',
+  'vitality',
+  'shieldRecharge',
+  'healthRegen',
+  'hollowPoints',
+  'rapidFire',
+  'extendedMags',
+  'fastHands',
+  'headhunter',
+  'steadyAim',
+];
+
+export const DESTINY_CARDS: Record<DestinyCardId, DestinyCardDef> = {
+  fleetFeet: {
+    id: 'fleetFeet',
+    name: 'Fleet Feet',
+    description: 'Move 10% faster per stack.',
+    maxStacks: 5,
+  },
+  reinforcedPlating: {
+    id: 'reinforcedPlating',
+    name: 'Reinforced Plating',
+    description: '+25 max shield per stack and instantly fill the new shield.',
+    maxStacks: 5,
+  },
+  vitality: {
+    id: 'vitality',
+    name: 'Vitality',
+    description: '+25 max health per stack and instantly heal the new health.',
+    maxStacks: 5,
+  },
+  shieldRecharge: {
+    id: 'shieldRecharge',
+    name: 'Shield Recharge',
+    description: 'Shield regeneration 25% faster per stack.',
+    maxStacks: 4,
+  },
+  healthRegen: {
+    id: 'healthRegen',
+    name: 'Health Regeneration',
+    description: 'Health regeneration 25% faster per stack.',
+    maxStacks: 4,
+  },
+  hollowPoints: {
+    id: 'hollowPoints',
+    name: 'Hollow Points',
+    description: 'Weapon damage +15% per stack.',
+    maxStacks: 6,
+  },
+  rapidFire: {
+    id: 'rapidFire',
+    name: 'Rapid Fire',
+    description: 'Fire rate +10% per stack.',
+    maxStacks: 5,
+  },
+  extendedMags: {
+    id: 'extendedMags',
+    name: 'Extended Mags',
+    description: 'Magazine capacity +20% per stack (at least +1 round).',
+    maxStacks: 4,
+  },
+  fastHands: {
+    id: 'fastHands',
+    name: 'Fast Hands',
+    description: 'Reload speed +18% per stack.',
+    maxStacks: 4,
+  },
+  headhunter: {
+    id: 'headhunter',
+    name: 'Headhunter',
+    description: 'Headshot damage multiplier +0.2 per stack.',
+    maxStacks: 3,
+  },
+  steadyAim: {
+    id: 'steadyAim',
+    name: 'Steady Aim',
+    description: 'Spread and recoil reduced by 15% per stack.',
+    maxStacks: 3,
+  },
+};
+
+export type DestinyCardStacks = Record<DestinyCardId, number>;
+
+export function emptyDestinyStacks(): DestinyCardStacks {
+  return {
+    fleetFeet: 0,
+    reinforcedPlating: 0,
+    vitality: 0,
+    shieldRecharge: 0,
+    healthRegen: 0,
+    hollowPoints: 0,
+    rapidFire: 0,
+    extendedMags: 0,
+    fastHands: 0,
+    headhunter: 0,
+    steadyAim: 0,
+  };
+}
+
+export interface DestinyModifiers {
+  moveSpeedMult: number;
+  damageMult: number;
+  fireRateMult: number;
+  spreadMult: number;
+  recoilMult: number;
+  reloadSpeedMult: number;
+  magSizeMult: number;
+  headshotBonus: number;
+  bonusMaxHealth: number;
+  bonusMaxShield: number;
+  healthRegenMult: number;
+  shieldRegenMult: number;
+}
+
+export function destinyModifiersFor(stacks: DestinyCardStacks): DestinyModifiers {
+  return {
+    moveSpeedMult: 1 + 0.1 * stacks.fleetFeet,
+    damageMult: 1 + 0.15 * stacks.hollowPoints,
+    fireRateMult: 1 + 0.1 * stacks.rapidFire,
+    spreadMult: Math.max(0.25, 1 - 0.15 * stacks.steadyAim),
+    recoilMult: Math.max(0.25, 1 - 0.15 * stacks.steadyAim),
+    reloadSpeedMult: 1 + 0.18 * stacks.fastHands,
+    magSizeMult: 1 + 0.2 * stacks.extendedMags,
+    headshotBonus: 0.2 * stacks.headhunter,
+    bonusMaxHealth: 25 * stacks.vitality,
+    bonusMaxShield: 25 * stacks.reinforcedPlating,
+    healthRegenMult: 1 + 0.25 * stacks.healthRegen,
+    shieldRegenMult: 1 + 0.25 * stacks.shieldRecharge,
+  };
+}
+
+export function rollDestinyCards(
+  stacks: DestinyCardStacks,
+  count = 3,
+  rng: () => number = Math.random,
+): DestinyCardId[] {
+  const eligible = DESTINY_CARD_ORDER.filter((id) => stacks[id] < DESTINY_CARDS[id].maxStacks);
+  const pool = eligible.slice();
+  const out: DestinyCardId[] = [];
+  while (out.length < count && pool.length > 0) {
+    const index = Math.floor(rng() * pool.length);
+    out.push(pool.splice(index, 1)[0]);
+  }
+  return out;
+}
+
+export function destinyCardHud(id: DestinyCardId, stacks: DestinyCardStacks): DestinyCardChoiceHud {
+  const def = DESTINY_CARDS[id];
+  return {
+    id,
+    name: def.name,
+    description: def.description,
+    stacks: stacks[id],
+    maxStacks: def.maxStacks,
+  };
+}
+
+export function rollDestinyGruntCount(rng: () => number = Math.random): number {
+  return 3 + Math.floor(rng() * 3);
+}
+
+export function destinyLevelScale(level: number): number {
+  return 1 + 0.2 * Math.max(0, level - 1);
+}

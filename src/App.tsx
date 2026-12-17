@@ -8,6 +8,9 @@ import type { AppPreferences, GameSettings, MatchConfig, TdmClassId, WeaponId, Z
 import { autoFireModeForMap, readAutoFireByMode, writeAutoFireByMode } from './game/autoFirePrefs';
 import { ClassMenu } from './ui/ClassMenu';
 import { DeployIntro } from './ui/DeployIntro';
+import { DestinyResultsScreen } from './ui/DestinyResultsScreen';
+import { DestinyUpgradeCards } from './ui/DestinyUpgradeCards';
+import { DestinyWeaponSelect } from './ui/DestinyWeaponSelect';
 import { FlashOverlay } from './ui/FlashOverlay';
 import { Hud } from './ui/Hud';
 import { MainMenu } from './ui/MainMenu';
@@ -101,6 +104,12 @@ export default function App() {
 
   const phase = snapshot.phase;
   const isZombie = snapshot.mapId === 'spooky-house' || !!snapshot.zombie || !!snapshot.zombieResult;
+  const isDestiny =
+    snapshot.mapId === 'destiny-arena' || !!snapshot.destiny || !!snapshot.destinyResult;
+  const pveMode = isZombie || isDestiny;
+  const destinyOverlayOpen =
+    !!snapshot.destiny &&
+    (snapshot.destiny.stage === 'weaponSelect' || snapshot.destiny.stage === 'levelClear');
   const zombieIntermission = isZombie && snapshot.zombie?.stage === 'intermission';
   const zombieShopOpen = phase === 'playing' && zombieIntermission && shopReady;
   const countdownIntro = phase === 'playing' && snapshot.countdown > 0;
@@ -163,6 +172,9 @@ export default function App() {
       if (button.disabled) return;
       const aria = (button.getAttribute('aria-label') ?? '').toLowerCase();
       if (button.classList.contains('ui-buy')) return; // explicit success/error sound in handlers
+      if (button.classList.contains('destiny-weapon-card') || button.classList.contains('destiny-card')) {
+        return; // explicit confirm sound in Destiny handlers
+      }
       if (button.classList.contains('toggle')) audioEngine.uiToggle();
       else if (button.classList.contains('settings-tab')) audioEngine.uiTab();
       else if (button.classList.contains('ui-class-card')) audioEngine.uiSelect();
@@ -332,7 +344,7 @@ export default function App() {
   const openLiveClass = useCallback((): boolean => {
     if (classMenu) return false;
     if (phase !== 'playing' && phase !== 'paused') return false;
-    if (isZombie || zombieShopOpen || snapshot.countdown > 0) return false;
+    if (isZombie || isDestiny || zombieShopOpen || snapshot.countdown > 0) return false;
     setClassMenu({
       mode: 'live',
       source: phase === 'paused' ? 'pause' : 'play',
@@ -350,7 +362,7 @@ export default function App() {
       }
     }
     return true;
-  }, [classMenu, phase, isZombie, zombieShopOpen, snapshot.countdown, pendingClassId, currentClassId, touchMode]);
+  }, [classMenu, phase, isZombie, isDestiny, zombieShopOpen, snapshot.countdown, pendingClassId, currentClassId, touchMode]);
 
   const handleClassSelect = useCallback((id: TdmClassId) => {
     setClassMenu((prev) => (prev ? { ...prev, selected: id } : prev));
@@ -419,6 +431,15 @@ export default function App() {
     gameRef.current?.startNextZombieWave();
   }, []);
 
+  const handleDestinyWeapon = useCallback((id: WeaponId) => {
+    audioEngine.uiConfirm();
+    gameRef.current?.chooseDestinyWeapon(id);
+  }, []);
+
+  const handleDestinyCard = useCallback((id: string) => {
+    if (!gameRef.current?.chooseDestinyCard(id)) audioEngine.uiError();
+  }, []);
+
   const handleVirtualMove = useCallback((x: number, y: number, force: number) => {
     gameRef.current?.input.setVirtualMove(x, y, force);
   }, []);
@@ -441,7 +462,7 @@ export default function App() {
   }, []);
 
   const showTdmTouchLayer =
-    gameVisible && phase === 'playing' && isTouchUi && !isZombie && !countdownIntro && !zombieShopOpen && !classMenu;
+    gameVisible && phase === 'playing' && isTouchUi && !isZombie && !isDestiny && !countdownIntro && !zombieShopOpen && !classMenu;
 
   return (
     <div
@@ -480,7 +501,7 @@ export default function App() {
 
       {gameVisible && countdownIntro && <DeployIntro snapshot={snapshot} />}
 
-      {gameVisible && phase !== 'menu' && !countdownIntro && !(isZombie && phase === 'ended') && (
+      {gameVisible && phase !== 'menu' && !countdownIntro && !(pveMode && phase === 'ended') && (
         <Hud
           store={store}
           snapshot={snapshot}
@@ -500,7 +521,15 @@ export default function App() {
         />
       )}
 
-      {gameVisible && phase === 'playing' && isTouchUi && snapshot.player.alive && !zombieIntermission && !countdownIntro && (
+      {gameVisible && phase === 'playing' && snapshot.destiny?.stage === 'weaponSelect' && (
+        <DestinyWeaponSelect snapshot={snapshot} onChoose={handleDestinyWeapon} />
+      )}
+
+      {gameVisible && phase === 'playing' && snapshot.destiny?.stage === 'levelClear' && (
+        <DestinyUpgradeCards snapshot={snapshot} onChoose={handleDestinyCard} />
+      )}
+
+      {gameVisible && phase === 'playing' && isTouchUi && snapshot.player.alive && !zombieIntermission && !countdownIntro && !destinyOverlayOpen && (
         <TouchControls
           snapshot={snapshot}
           onMove={handleVirtualMove}
@@ -546,7 +575,15 @@ export default function App() {
         />
       )}
 
-      {gameVisible && phase === 'ended' && !snapshot.zombieResult && snapshot.result && (
+      {gameVisible && phase === 'ended' && snapshot.destinyResult && (
+        <DestinyResultsScreen
+          result={snapshot.destinyResult}
+          onPlayAgain={handlePlayAgain}
+          onMenu={handleQuit}
+        />
+      )}
+
+      {gameVisible && phase === 'ended' && !snapshot.zombieResult && !snapshot.destinyResult && snapshot.result && (
         <ResultsScreen
           result={snapshot.result}
           onPlayAgain={handlePlayAgain}
@@ -568,7 +605,7 @@ export default function App() {
         />
       )}
 
-      {!(phase === 'menu' || phase === 'paused' || phase === 'ended' || zombieShopOpen || countdownIntro) && (
+      {!(phase === 'menu' || phase === 'paused' || phase === 'ended' || zombieShopOpen || countdownIntro || destinyOverlayOpen) && (
         <div className="rotate-device" role="status">
           <SnowflakeIcon size={38} />
           <strong>ROTATE</strong>
