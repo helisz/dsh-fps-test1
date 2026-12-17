@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from 'react';
 import { DEFAULT_PREFERENCES, GAME_TITLE, MAPS, sanitizeConfig, sanitizePreferences, sanitizeSettings } from './game/config';
 import { DEFAULT_TDM_CLASS } from './game/classes';
 import { Game } from './game/Game';
@@ -470,6 +478,10 @@ export default function App() {
     >
       <canvas ref={canvasRef} className="game-canvas" aria-label="FROSTBITE game world" />
 
+      <div
+        className="ui-layer"
+        style={{ '--ui-scale': preferences.settings.uiScale } as CSSProperties}
+      >
       {!fatal && (
         <div className={`boot-curtain${ready ? ' is-hidden' : ''}`} aria-hidden={ready}>
           <SnowflakeIcon size={46} className="boot-flake" />
@@ -611,6 +623,7 @@ export default function App() {
           <strong>ROTATE</strong>
         </div>
       )}
+      </div>
     </div>
   );
 }

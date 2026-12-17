@@ -218,6 +218,45 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
       </div>
 
       <div className="setting-row">
+        <label className="setting-label" htmlFor={prefix + '-ui-scale'}>
+          UI scale
+        </label>
+        <div className="setting-control">
+          <div className="setting-inline">
+            <input
+              id={prefix + '-ui-scale'}
+              className="range-input"
+              type="range"
+              min={0.75}
+              max={1.25}
+              step={0.05}
+              value={settings.uiScale}
+              style={fill(settings.uiScale, 0.75, 1.25)}
+              onChange={(e) => set('uiScale', Number(e.target.value))}
+            />
+            <output htmlFor={prefix + '-ui-scale'}>{Math.round(settings.uiScale * 100)}%</output>
+          </div>
+          <div className="fov-presets" role="group" aria-label="UI scale presets">
+            {[
+              { value: 0.8, label: '80%' },
+              { value: 1, label: '100%' },
+              { value: 1.2, label: '120%' },
+            ].map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                aria-pressed={Math.abs(settings.uiScale - preset.value) < 0.01}
+                className={Math.abs(settings.uiScale - preset.value) < 0.01 ? 'is-active' : ''}
+                onClick={() => set('uiScale', preset.value)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="setting-row">
         <span className="setting-label">Quality</span>
         <div className="fov-presets quality-presets" role="group" aria-label="Graphics quality">
           {qualityPresets.map((quality) => (

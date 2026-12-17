@@ -144,6 +144,20 @@ kbd {
   isolation: isolate;
 }
 
+/* Global UI scale layer: fixed UI children stay pinned to the viewport edges and
+   center while their sizes scale with --ui-scale; the WebGL canvas is untouched. */
+.ui-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  zoom: var(--ui-scale, 1);
+  pointer-events: none;
+}
+
+:where(.ui-layer) > * {
+  pointer-events: auto;
+}
+
 .game-canvas {
   position: fixed;
   inset: 0;

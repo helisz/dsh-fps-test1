@@ -34,6 +34,8 @@ export interface ResolvedGraphicsOptions {
 export interface GameSettings {
   sensitivity: number;
   fov: number;
+  /** Global DOM UI scale (menus, HUD, overlays). */
+  uiScale: number;
   volume: number;
   gore: boolean;
   graphics: GraphicsQuality;
