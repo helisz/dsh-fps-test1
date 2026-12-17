@@ -38,6 +38,16 @@ if (!debug && !existsSync(keystoreProperties)) {
       '  npm run build:apk -- --debug',
   );
 }
+if (!debug) {
+  const properties = readFileSync(keystoreProperties, 'utf8');
+  const storeFile = properties.match(/^\s*storeFile\s*=\s*(.+?)\s*$/m)?.[1];
+  if (!storeFile || !existsSync(resolve(androidDir, storeFile))) {
+    fail(
+      'Release keystore file not found. Check storeFile in android/keystore.properties ' +
+        'and restore the FROSTBITE release keystore before building.',
+    );
+  }
+}
 
 // Gradle needs a JDK and an Android SDK. Prefer the caller's environment, then
 // common per-user SDK locations so a fresh checkout works without Android Studio.

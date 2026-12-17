@@ -55,7 +55,7 @@ npm ci
 npm run build:apk
 ```
 
-`build:apk` runs `cap sync android`, then `assembleRelease`, copies the signed APK to `frostbite-android.apk` and writes the matching `.sha256`. The release key must exist first (see [Signing](#signing)); otherwise the script stops before Gradle. A debug smoke build needs no release key and does not replace the public artifact:
+`build:apk` runs `cap sync android`, then `assembleRelease`, copies the signed APK to `frostbite-android.apk` and writes the matching `.sha256`. The release key must exist first (see [Signing](#signing)); the script checks both `keystore.properties` and the keystore file it references, and stops before Gradle if either is missing. A debug smoke build needs no release key and does not replace the public artifact:
 
 ```bash
 npm run build:apk -- --debug   # writes frostbite-android-debug.apk
@@ -118,7 +118,7 @@ The README link is `https://helisz.github.io/dsh-fps-test1/capacitor/frostbite-a
 
 - **Game-only changes:** build and push the site as usual. The APK loads that URL, so it picks up the new build with no APK update.
 - **Shell, icon, URL or version changes:** update `capacitor.config.ts`, bump `versionCode` and `versionName` in `android/app/build.gradle`, regenerate assets if needed, run `npm run build:apk`, and commit the APK plus checksum. Keep the release key safe.
-- **Fixed URL:** defined in `capacitor.config.ts` and duplicated in the tiny local fallback pages (`www/index.html` and `www/error.html`). If it ever changes, update all three and rebuild. There is intentionally no in-app URL bar or user-configurable endpoint.
+- **Fixed URL:** defined in `capacitor.config.ts` and mirrored in the tiny local fallback pages (`www/index.html` and `www/error.html`) and in `SITE_ORIGIN` in `android/app/src/main/java/io/github/helisz/frostbite/MainActivity.java` (the origin allowlist for the document-start fullscreen script). If the host changes, update all four places and rebuild; if only the path changes, update the config and both fallback pages. There is intentionally no in-app URL bar or user-configurable endpoint.
 - **Brand assets:** `npx capacitor-assets generate --android` uses the sources in `assets/` (see `assets/README.md`).
 
 ## Verification and limits
