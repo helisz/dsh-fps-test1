@@ -1,4 +1,4 @@
-import { reserveAmmoFor } from './config';
+import { ZOMBIE_WEAPON_ORDER, reserveAmmoFor } from './config';
 import type { Difficulty, WeaponId } from './types';
 
 export type ZombieKind = 'walker' | 'runner' | 'spitter' | 'brute';
@@ -180,8 +180,8 @@ export function getZombieReserveAmmo(id: WeaponId): number {
 
 export const ZOMBIE_SHOP = {
   weaponPrices: {
+    shotgun: 500,
     smg: 800,
-    shotgun: 1000,
     lmg: 1800,
   } as const,
   ammoPrices: {
@@ -197,4 +197,8 @@ export const ZOMBIE_SHOP = {
 } as const;
 
 export const ZOMBIE_START_WEAPON = 'pistol' as const;
+/** Weapons sold in the between-wave shop, in display order; the starting pistol is excluded. */
+export const ZOMBIE_SHOP_WEAPON_ORDER: readonly WeaponId[] = ZOMBIE_WEAPON_ORDER.filter(
+  (id) => id !== ZOMBIE_START_WEAPON,
+);
 export const ZOMBIE_WAVE_SPAWN_INTERVAL = 0.9;

@@ -23,7 +23,7 @@ export function ResultsScreen({ result, onPlayAgain, onMenu, onChangeMap }: Resu
 
   return (
     <div
-      className={'ui-overlay ui-overlay--results ui-overlay--' + result.outcome}
+      className={'ui-overlay ui-overlay--results ui-results--tdm ui-overlay--' + result.outcome}
       role="dialog"
       aria-modal="true"
       aria-label="Match results"
@@ -86,14 +86,14 @@ export function ResultsScreen({ result, onPlayAgain, onMenu, onChangeMap }: Resu
           <button type="button" className="ui-btn" onClick={onMenu}>
             MENU
           </button>
+          <button type="button" className="ui-cta" onClick={onPlayAgain}>
+            PLAY AGAIN
+          </button>
         </div>
         <div className="ui-result-board">
           <ScoreboardTable rows={result.scoreboard} />
         </div>
       </div>
-      <button type="button" className="ui-cta" onClick={onPlayAgain}>
-        PLAY AGAIN
-      </button>
     </div>
   );
 }

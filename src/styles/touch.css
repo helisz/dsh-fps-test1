@@ -99,7 +99,7 @@
   bottom: calc(14px + var(--safe-bottom));
   z-index: 3;
   display: grid;
-  grid-template-columns: var(--btn-size) var(--btn-size) var(--fire-size);
+  grid-template-columns: var(--btn-size) var(--fire-size);
   grid-template-rows: var(--btn-size) var(--fire-size);
   gap: var(--btn-gap);
   align-items: end;
@@ -176,33 +176,49 @@
   opacity: 0.55;
 }
 
+/* SWAP lives outside the 2x2 action cluster, immediately right of the centred
+   ammo pill (50% + 68px: the widest pill is 128px, so this leaves a 4px gap).
+   It is z-index 3 inside TouchControls, i.e. above the look zone (z 0) so drags
+   on the look area never swallow the tap. */
 .touch-btn--swap {
+  position: absolute;
+  left: calc(50% + 68px);
+  bottom: calc(12px + var(--safe-bottom));
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  gap: 1px;
+  border-radius: 12px;
+  touch-action: none;
+}
+
+.touch-btn--swap svg {
+  width: 28px;
+  height: 14px;
+}
+
+.touch-btn--swap .touch-btn-label {
+  font-size: 8px;
+  letter-spacing: 0.05em;
+}
+
+.touch-btn--reload {
   grid-column: 1;
   grid-row: 1;
 }
 
-.touch-btn--swap svg {
-  width: 36px;
-  height: 17px;
-}
-
-.touch-btn--reload {
-  grid-column: 2;
-  grid-row: 1;
-}
-
 .touch-btn--aim {
-  grid-column: 3;
+  grid-column: 2;
   grid-row: 1;
 }
 
 .touch-btn--jump {
-  grid-column: 2;
+  grid-column: 1;
   grid-row: 2;
 }
 
 .touch-btn--fire {
-  grid-column: 3;
+  grid-column: 2;
   grid-row: 2;
   width: var(--fire-size);
   height: var(--fire-size);
@@ -1340,5 +1356,41 @@
 @media (prefers-reduced-motion: reduce) {
   .rotate-device svg {
     animation: none;
+  }
+}
+
+/* --- SWAP next to the mobile ammo pill: compact + portrait placement ----- */
+
+/* 568x320 / 640x360: 34px SWAP sits between the widest ammo pill (ends x348)
+   and the shrunken 2x2 cluster (starts x408) without touching either. */
+@media (max-height: 360px), (max-width: 640px) {
+  .touch-btn--swap {
+    left: calc(50% + 68px);
+    bottom: calc(10px + var(--safe-bottom));
+    width: 34px;
+    height: 34px;
+    gap: 0;
+    border-radius: 10px;
+  }
+
+  .touch-btn--swap svg {
+    width: 22px;
+    height: 11px;
+  }
+
+  .touch-btn--swap .touch-btn-label {
+    font-size: 7px;
+    letter-spacing: 0.02em;
+  }
+}
+
+/* Portrait is covered by the ROTATE curtain; still keep the landscape offsets
+   from colliding with the cluster/stick underneath it by parking SWAP above
+   the centred ammo pill at 390x844. */
+@media (orientation: portrait) {
+  .app.is-touch .touch-btn--swap {
+    left: 50%;
+    bottom: calc(54px + var(--safe-bottom));
+    transform: translateX(-50%);
   }
 }

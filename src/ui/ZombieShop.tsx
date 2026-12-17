@@ -1,4 +1,4 @@
-import { PLAYER_MAX_HEALTH, WEAPONS } from '../game/config';
+import { PLAYER_MAX_HEALTH, WEAPONS, ZOMBIE_WEAPON_ORDER } from '../game/config';
 import type { GameSnapshot, WeaponId } from '../game/types';
 import { ZOMBIE_SHOP, getZombieReserveAmmo } from '../game/zombieData';
 import { HeartIcon, WeaponIcon } from './icons';
@@ -12,7 +12,8 @@ interface ZombieShopProps {
   onStartNextWave: () => void;
 }
 
-const SHOP_WEAPONS: WeaponId[] = ['smg', 'shotgun', 'lmg'];
+// Shop display follows the configurable Zombie order; the starting pistol is not sold.
+const SHOP_WEAPONS: WeaponId[] = ZOMBIE_WEAPON_ORDER.filter((id) => id !== 'pistol');
 
 function weaponPrice(id: WeaponId): number | null {
   if (id === 'smg' || id === 'shotgun' || id === 'lmg') return ZOMBIE_SHOP.weaponPrices[id];

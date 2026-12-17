@@ -9,6 +9,8 @@ export interface ViewState {
   weaponId: WeaponId;
   /** True while the right mouse button / touch AIM button is held. */
   scoped: boolean;
+  /** 0..1 aim blend supplied by the game so the HMG can take 0.8s to raise. */
+  adsProgress: number;
   moveAmount: number;
   sprintAmount: number;
   grounded: boolean;
@@ -86,10 +88,11 @@ const BASE_POSE: Record<WeaponId, { pos: [number, number, number]; rot: [number,
  * toward the body, while the sniper keeps its own scope overlay.
  */
 const ADS_POSE: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
-  pistol: { pos: [0.0, -0.085, -0.56], rot: [0.012, 0.0, 0.0] },
-  smg: { pos: [0.0, -0.102, -0.54], rot: [0.02, 0.0, 0.0] },
-  shotgun: { pos: [0.012, -0.12, -0.54], rot: [0.02, 0.015, 0.005] },
-  lmg: { pos: [0.02, -0.18, -0.56], rot: [0.02, 0.02, 0.008] },
+  // The top of the gun/sights sits on the crosshair line, never above it.
+  pistol: { pos: [0.0, -0.078, -0.56], rot: [0.012, 0.0, 0.0] },
+  smg: { pos: [0.0, -0.124, -0.54], rot: [0.02, 0.0, 0.0] },
+  shotgun: { pos: [0.0, -0.129, -0.54], rot: [0.02, 0.0, 0.0] },
+  lmg: { pos: [0.0, -0.133, -0.56], rot: [0.02, 0.0, 0.0] },
 };
 
 /** ADS support-hand offsets from the hip pose: pistol wraps the magazine, SMG stays on the foregrip. */
@@ -107,7 +110,8 @@ const ADS_SUPPORT_OFFSET: Partial<Record<WeaponId, { x: number; y: number; z: nu
  */
 const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
   pistol: {
-    pose: { x: -0.14, y: 0.11, z: 0.06, rx: 0.14, ry: 0.36, rz: 0.88 },
+    // Cant outward/right during the reload.
+    pose: { x: 0.0, y: 0.11, z: 0.06, rx: 0.14, ry: -0.36, rz: -0.88 },
     tossOffset: [-0.42, -0.52, -0.18],
     tossSpin: [-3.2, 2.4, 5.2],
     swingStart: [-0.36, -0.44, 0.14],
@@ -142,7 +146,7 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
     slapImpulse: 0.058,
   },
   sniper: {
-    pose: { x: -0.18, y: 0.16, z: 0.14, rx: 0.78, ry: 0.24, rz: 0.52 },
+    pose: { x: 0.0, y: 0.16, z: 0.14, rx: 0.78, ry: -0.24, rz: -0.52 },
     tossOffset: [-0.32, -0.58, -0.22],
     tossSpin: [-3.8, 2.1, 4.4],
     swingStart: [-0.34, -0.52, 0.12],
@@ -159,7 +163,7 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
     slapImpulse: 0.064,
   },
   shotgun: {
-    pose: { x: -0.16, y: 0.14, z: 0.08, rx: 0.3, ry: 0.32, rz: 0.72 },
+    pose: { x: -0.02, y: 0.14, z: 0.08, rx: 0.3, ry: -0.32, rz: -0.72 },
     tossOffset: [-0.38, -0.62, -0.35],
     tossSpin: [-4.5, 1.8, 3.8],
     swingStart: [-0.46, -0.48, -0.12],
@@ -176,7 +180,7 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
     slapImpulse: 0.06,
   },
   lmg: {
-    pose: { x: -0.17, y: 0.15, z: 0.1, rx: 0.26, ry: 0.3, rz: 0.66 },
+    pose: { x: -0.03, y: 0.15, z: 0.1, rx: 0.26, ry: -0.3, rz: -0.66 },
     tossOffset: [-0.42, -0.68, -0.28],
     tossSpin: [-3.8, 1.7, 3.2],
     swingStart: [-0.48, -0.52, -0.1],
@@ -223,7 +227,6 @@ export class ViewModel {
   private swayX = 0;
   private swayY = 0;
   private elapsed = 0;
-  private adsBlend = 0;
 
   constructor() {
     this.scene.add(new THREE.HemisphereLight('#f4fbff', '#6f8fb8', 1.55));
@@ -318,7 +321,6 @@ export class ViewModel {
     }
     this.swayX = 0;
     this.swayY = 0;
-    this.adsBlend = 0;
   }
 
   private resetParts(w: WeaponView): void {
@@ -408,14 +410,23 @@ export class ViewModel {
         target.z += rack * motion.rackTravel;
         target.add(grab);
       } else if (w.parts.magazine && w.rest.magazine && w.parts.magazine.visible) {
-        // Old magazine being pulled out and tossed.
-        target = w.parts.magazine.position.clone().add(grab);
+        // Old magazine being pulled out and tossed: follow the same point on the rotating mag.
+        target = grab.clone().applyEuler(w.parts.magazine.rotation).add(w.parts.magazine.position);
       } else if (w.parts.magazineSpare && w.rest.magazineSpare && w.parts.magazineSpare.visible) {
         // Fresh magazine swinging back into the well.
-        target = w.parts.magazineSpare.position.clone().add(grab);
+        target = grab.clone().applyEuler(w.parts.magazineSpare.rotation).add(w.parts.magazineSpare.position);
       } else if (w.rest.magazineSpare) {
-        // Between drop and insert: meet the fresh magazine at its swing start.
-        target = w.rest.magazineSpare.position.clone().add(new THREE.Vector3(...motion.swingStart)).add(grab);
+        // Between drop and insert: meet the fresh magazine at its rotated swing start.
+        const startRot = new THREE.Euler(
+          w.rest.magazineSpare.rotation.x + motion.swingSpin[0],
+          w.rest.magazineSpare.rotation.y + motion.swingSpin[1],
+          w.rest.magazineSpare.rotation.z + motion.swingSpin[2],
+        );
+        target = grab
+          .clone()
+          .applyEuler(startRot)
+          .add(w.rest.magazineSpare.position)
+          .add(new THREE.Vector3(...motion.swingStart));
       }
 
       if (target) {
@@ -457,9 +468,7 @@ export class ViewModel {
     this.elapsed += dt;
     this.active = state.weaponId;
 
-    const adsTarget = state.visible && state.scoped && state.weaponId !== 'sniper' ? 1 : 0;
-    this.adsBlend += (adsTarget - this.adsBlend) * (1 - Math.exp(-26 * dt));
-    const ads = this.adsBlend;
+    const ads = state.weaponId === 'sniper' ? 0 : clamp01(state.adsProgress);
 
     const swayTargetX = THREE.MathUtils.clamp(state.lookDeltaX * 4.5, -1.2, 1.2);
     const swayTargetY = THREE.MathUtils.clamp(state.lookDeltaY * 4.5, -1.2, 1.2);

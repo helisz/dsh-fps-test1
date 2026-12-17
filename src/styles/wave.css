@@ -1,0 +1,136 @@
+/* 1.5s wave curtain: complete fades to black before the shop, start fades back in. */
+.wave-transition {
+  position: fixed;
+  inset: 0;
+  z-index: 320;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.wave-transition__dim {
+  position: absolute;
+  inset: 0;
+  background: #04070c;
+}
+
+.wave-transition--complete .wave-transition__dim {
+  animation: wave-dim-in 1500ms ease-in-out forwards;
+}
+
+.wave-transition--start .wave-transition__dim {
+  animation: wave-dim-out 1500ms ease-out forwards;
+}
+
+.wave-transition__content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 32px;
+  text-align: center;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.75);
+}
+
+.wave-transition--complete .wave-transition__content {
+  animation: wave-content-in 700ms ease-out 160ms both;
+}
+
+.wave-transition--start .wave-transition__content {
+  animation: wave-content-start 1500ms ease-out both;
+}
+
+.wave-transition__kicker {
+  color: var(--orange, #d96b27);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+.wave-transition__title {
+  color: #f6f2e8;
+  font-family: var(--display, 'Lilita One', sans-serif);
+  font-size: clamp(34px, 7vw, 74px);
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.wave-transition--complete .wave-transition__title {
+  color: #ffd77a;
+}
+
+.wave-transition--start .wave-transition__title {
+  color: #ff9f5a;
+}
+
+.wave-transition__rule {
+  width: min(260px, 42vw);
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(255, 209, 122, 0.75), transparent);
+}
+
+.wave-transition__sub {
+  color: rgba(233, 242, 255, 0.72);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+@keyframes wave-dim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes wave-dim-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes wave-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes wave-content-start {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wave-transition--complete .wave-transition__dim,
+  .wave-transition--start .wave-transition__dim {
+    animation-duration: 1ms;
+  }
+}

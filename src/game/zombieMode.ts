@@ -4,6 +4,14 @@ import type { Effects } from './effects';
 import type { GameStore } from './store';
 import type { Combatant, Difficulty, NavPoint, WeaponId, ZombieRunResult } from './types';
 import { rayCharacter, type CharacterBox } from './physics';
+import {
+  GOO_AOE_RADIUS,
+  firstGooImpact,
+  gooArcHeight,
+  gooImpactHitsPlayer,
+  gooPositionAt,
+  type GooImpact,
+} from './zombieGoo';
 import type { World } from './world/World';
 import { SPOOKY_BOSS_SPAWN, SPOOKY_WINDOWS } from './world/spookyHouseData';
 import {
@@ -93,6 +101,8 @@ interface GooProjectile {
   mesh: THREE.Mesh;
   start: THREE.Vector3;
   target: THREE.Vector3;
+  /** Apex height of the lobbed arc above the straight start -> target chord. */
+  arcHeight: number;
   t: number;
   duration: number;
   damage: number;
@@ -111,7 +121,6 @@ interface GooParticle {
 const VAULT_TIME = 0.95;
 const BOSS_BREAK_TIME = 1.15;
 const DEATH_LINGER = 2.1;
-const GOO_AOE_RADIUS = 2.0;
 
 function clamp(v: number, a: number, b: number): number {
   return Math.max(a, Math.min(b, v));
@@ -739,7 +748,8 @@ export class ZombieMode {
     this.host.world.scene.add(mesh);
     const distance = start.distanceTo(target);
     const duration = clamp(0.65 + distance * 0.035, 0.7, 1.55);
-    this.projectiles.push({ mesh, start, target, t: 0, duration, damage: a.damage, radius: GOO_AOE_RADIUS });
+    const arcHeight = gooArcHeight(start, target);
+    this.projectiles.push({ mesh, start, target, arcHeight, t: 0, duration, damage: a.damage, radius: GOO_AOE_RADIUS });
     this.host.audio.zombieThrow({ x: a.x, y: a.y + 1.2, z: a.z });
   }
 
@@ -747,25 +757,30 @@ export class ZombieMode {
     const player = this.host.player;
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
+      const prevT = clamp(p.t / p.duration, 0, 1);
       p.t += dt;
       const t = clamp(p.t / p.duration, 0, 1);
-      const x = lerp(p.start.x, p.target.x, t);
-      const z = lerp(p.start.z, p.target.z, t);
-      const y = lerp(p.start.y, p.target.y, t) + Math.sin(t * Math.PI) * clamp(0.9 + p.start.distanceTo(p.target) * 0.04, 0.9, 2.2);
-      p.mesh.position.set(x, y, z);
+      const from = gooPositionAt(p.start, p.target, p.arcHeight, prevT);
+      const to = gooPositionAt(p.start, p.target, p.arcHeight, t);
       p.mesh.rotation.x += dt * 7;
       p.mesh.rotation.y += dt * 5;
-      if (t >= 1) {
-        const hit =
-          player.alive &&
-          Math.hypot(player.x - p.target.x, player.z - p.target.z) <= p.radius &&
-          Math.abs(player.y - (p.target.y - 0.12)) < 1.45;
+
+      // The goo is a physical projectile: the first wall/obstacle it touches stops it.
+      // Raycast the whole traveled segment so fast goo cannot tunnel through thin cover.
+      let impact: GooImpact | null = firstGooImpact(this.host.world, from, to);
+      if (!impact && t >= 1) impact = { point: p.target.clone(), normal: null };
+      if (impact) {
+        // Splash only when the impact is in range, on the player's floor, and has line of
+        // sight. A wall between the impact and the player blocks the damage entirely.
+        const hit = gooImpactHitsPlayer(impact, player, this.host.world, p.radius);
         if (hit) this.host.zombieDamagePlayer(p.damage, 'Spitter');
-        this.spawnGooSplash(p.target, !!hit);
-        this.host.audio.gooSplat({ x: p.target.x, y: p.target.y, z: p.target.z });
+        this.spawnGooSplash(impact.point, hit);
+        this.host.audio.gooSplat({ x: impact.point.x, y: impact.point.y, z: impact.point.z });
         this.host.world.scene.remove(p.mesh);
         this.projectiles.splice(i, 1);
+        continue;
       }
+      p.mesh.position.copy(to);
     }
   }
 

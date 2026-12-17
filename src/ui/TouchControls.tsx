@@ -196,17 +196,18 @@ export function TouchControls({
         </button>
       )}
 
-      <div className="touch-action-cluster">
-        <button
-          type="button"
-          className={`touch-btn touch-btn--swap${player.switching ? ' is-busy' : ''}`}
-          aria-label={`Switch to ${nextWeapon}`}
-          onPointerDown={tap(() => onVirtualKey(`Digit${weaponOrder.indexOf(nextWeapon) + 1}`))}
-        >
-          <WeaponIcon weapon={player.weaponId} size={44} />
-          <span className="touch-btn-label">SWAP</span>
-        </button>
+      {/* SWAP sits just right of the centred ammo pill (outside the 2x2 action cluster). */}
+      <button
+        type="button"
+        className={`touch-btn touch-btn--swap${player.switching ? ' is-busy' : ''}`}
+        aria-label={`Switch to ${nextWeapon}`}
+        onPointerDown={tap(() => onVirtualKey(`Digit${weaponOrder.indexOf(nextWeapon) + 1}`))}
+      >
+        <WeaponIcon weapon={player.weaponId} size={44} />
+        <span className="touch-btn-label">SWAP</span>
+      </button>
 
+      <div className="touch-action-cluster">
         <button
           type="button"
           className={`touch-btn touch-btn--reload${player.reloading ? ' is-busy' : ''}`}

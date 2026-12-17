@@ -3,7 +3,8 @@ import { DEFAULT_PREFERENCES, GAME_TITLE, MAPS, sanitizeConfig, sanitizePreferen
 import { DEFAULT_TDM_CLASS } from './game/classes';
 import { Game } from './game/Game';
 import { GameStore } from './game/store';
-import type { AppPreferences, GameSettings, MatchConfig, TdmClassId, WeaponId } from './game/types';
+import type { AppPreferences, GameSettings, MatchConfig, TdmClassId, WeaponId, ZombieStage } from './game/types';
+import { autoFireModeForMap, readAutoFireByMode, writeAutoFireByMode } from './game/autoFirePrefs';
 import { ClassMenu } from './ui/ClassMenu';
 import { DeployIntro } from './ui/DeployIntro';
 import { FlashOverlay } from './ui/FlashOverlay';
@@ -15,12 +16,17 @@ import { TdmTouchLayer } from './ui/TdmTouchLayer';
 import { TouchControls } from './ui/TouchControls';
 import { ZombieShop } from './ui/ZombieShop';
 import { ZombieResultsScreen } from './ui/ZombieResultsScreen';
+import { WaveTransition } from './ui/WaveTransition';
 import { useFullscreen } from './ui/fullscreen';
 import { SnowflakeIcon } from './ui/icons';
 
 const STORAGE_KEY = 'frostbite:prefs:v1';
 
 type PreClassSource = 'deploy' | 'restart' | 'again';
+interface WaveCurtainState {
+  kind: 'complete' | 'start';
+  wave: number;
+}
 type ClassMenuState =
   | { mode: 'pre'; source: PreClassSource; selected: TdmClassId }
   | { mode: 'live'; source: 'pause' | 'play'; selected: TdmClassId };
@@ -28,8 +34,11 @@ type ClassMenuState =
 function loadPreferences(): AppPreferences {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_PREFERENCES;
-    return sanitizePreferences(JSON.parse(raw));
+    const base = raw ? sanitizePreferences(JSON.parse(raw)) : DEFAULT_PREFERENCES;
+    // Auto-fire is remembered separately for TDM and Zombie Survival.
+    const mode = autoFireModeForMap(base.config.mapId);
+    const byMode = readAutoFireByMode(window.localStorage, base.settings.autoFire);
+    return { ...base, settings: { ...base.settings, autoFire: byMode[mode] } };
   } catch {
     return DEFAULT_PREFERENCES;
   }
@@ -79,10 +88,15 @@ export default function App() {
   const [classMenu, setClassMenu] = useState<ClassMenuState | null>(null);
   // Landing screen when the next MainMenu mounts; MAP SELECT on results opens 'deploy'.
   const [menuLandingView, setMenuLandingView] = useState<'home' | 'deploy'>('home');
+  // 1.5s wave curtain: complete fades to dark before the shop, start fades back in.
+  const [waveCurtain, setWaveCurtain] = useState<WaveCurtainState | null>(null);
+  const [shopReady, setShopReady] = useState(false);
+  const prevZombieRef = useRef<{ stage?: ZombieStage; wave: number }>({ wave: 0 });
 
   const phase = snapshot.phase;
   const isZombie = snapshot.mapId === 'spooky-house' || !!snapshot.zombie || !!snapshot.zombieResult;
-  const zombieShopOpen = phase === 'playing' && snapshot.zombie?.stage === 'intermission';
+  const zombieIntermission = isZombie && snapshot.zombie?.stage === 'intermission';
+  const zombieShopOpen = phase === 'playing' && zombieIntermission && shopReady;
   const countdownIntro = phase === 'playing' && snapshot.countdown > 0;
   const gameVisible = ready && !fatal;
   const showFullscreenBtn = fullscreen.supported && !fullscreen.isFullscreen;
@@ -139,12 +153,65 @@ export default function App() {
     }
   }, [preferences.config.mapId, snapshot.phase]);
 
+  // Wave curtains: 1.5s fade to dark + WAVE X COMPLETE before the shop opens;
+  // 1.5s fade from dark + WAVE X START when the next wave begins.
+  useEffect(() => {
+    const z = snapshot.zombie;
+    if (phase !== 'playing' || !z) {
+      prevZombieRef.current = { stage: undefined, wave: 0 };
+      setWaveCurtain(null);
+      setShopReady(false);
+      return;
+    }
+    const prev = prevZombieRef.current;
+    prevZombieRef.current = { stage: z.stage, wave: z.wave };
+    if (z.stage === 'intermission' && prev.stage !== 'intermission') {
+      setShopReady(false);
+      setWaveCurtain({ kind: 'complete', wave: z.wave });
+      const timer = window.setTimeout(() => {
+        setShopReady(true);
+        setWaveCurtain(null);
+      }, 1500);
+      return () => window.clearTimeout(timer);
+    }
+    if (z.stage === 'combat' && prev.stage === 'intermission') {
+      setShopReady(false);
+      setWaveCurtain({ kind: 'start', wave: z.wave });
+      const timer = window.setTimeout(() => setWaveCurtain(null), 1500);
+      return () => window.clearTimeout(timer);
+    }
+    return;
+  }, [phase, snapshot.zombie?.stage, snapshot.zombie?.wave]);
+
   const updateConfig = useCallback((config: MatchConfig) => {
-    setPreferences((prev) => ({ ...prev, config: sanitizeConfig(config) }));
+    setPreferences((prev) => {
+      const nextConfig = sanitizeConfig(config);
+      const prevMode = autoFireModeForMap(prev.config.mapId);
+      const nextMode = autoFireModeForMap(nextConfig.mapId);
+      if (prevMode === nextMode) return { ...prev, config: nextConfig };
+      // Remember the outgoing mode's choice and restore the incoming mode's.
+      const byMode = readAutoFireByMode(window.localStorage, prev.settings.autoFire);
+      byMode[prevMode] = prev.settings.autoFire;
+      writeAutoFireByMode(window.localStorage, byMode);
+      return {
+        ...prev,
+        config: nextConfig,
+        settings: { ...prev.settings, autoFire: byMode[nextMode] },
+      };
+    });
   }, []);
 
   const updateSettings = useCallback((settings: GameSettings) => {
-    setPreferences((prev) => ({ ...prev, settings: sanitizeSettings(settings) }));
+    setPreferences((prev) => {
+      const next = sanitizeSettings(settings);
+      if (next.autoFire !== prev.settings.autoFire) {
+        const mode = autoFireModeForMap(prev.config.mapId);
+        const byMode = readAutoFireByMode(window.localStorage, prev.settings.autoFire);
+        byMode[mode] = next.autoFire;
+        writeAutoFireByMode(window.localStorage, byMode);
+      }
+      return { ...prev, settings: next };
+    });
   }, []);
 
   // --- Class selection flow -------------------------------------------------
@@ -361,7 +428,7 @@ export default function App() {
         />
       )}
 
-      {gameVisible && phase === 'playing' && touchMode && snapshot.player.alive && !zombieShopOpen && !countdownIntro && (
+      {gameVisible && phase === 'playing' && touchMode && snapshot.player.alive && !zombieIntermission && !countdownIntro && (
         <TouchControls
           snapshot={snapshot}
           onMove={handleVirtualMove}
@@ -382,6 +449,10 @@ export default function App() {
       )}
 
       {gameVisible && phase === 'playing' && snapshot.flash && <FlashOverlay flash={snapshot.flash} />}
+
+      {gameVisible && phase === 'playing' && waveCurtain && (
+        <WaveTransition kind={waveCurtain.kind} wave={waveCurtain.wave} />
+      )}
 
       {gameVisible && phase === 'paused' && !classMenu && (
         <PauseMenu

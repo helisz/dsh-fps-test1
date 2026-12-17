@@ -38,7 +38,7 @@ The production site is deployed by `.github/workflows/deploy.yml` on pushes to `
 - **In-game class change:** TDM has a class button just left of the pause button on touch, a `B` shortcut on desktop, and **CHANGE CLASS** in the pause menu. Opening the picker pauses the match. The selection is pending and only takes effect on the next respawn; the current life keeps its guns, throwable, and skill. The HUD shows **NEXT LIFE: CLASS** while a change is pending.
 - **TDM death camera:** while down, the camera moves to a collision-safe third-person view behind the bot that scored the kill and follows that bot as it moves. Self-kills and Zombie deaths keep the body-fall camera. Respawning restores the first-person view.
 - **Pause:** **RESUME** sits in the same action row as **RESTART** and **QUIT**, right-aligned. The pause panel also shows the current class and a **CHANGE CLASS** button. Settings are always visible.
-- **Results:** TDM always shows the full scoreboard; Zombie runs show their run summary. **PLAY AGAIN** for TDM and **RETRY** for Zombie stay fixed at the bottom-right; **MENU** returns to the title screen. TDM results also include **MAP SELECT**, which reopens the map-selection/DEPLOY screen with the current mode, map, and match options still selected; Back goes to mode selection.
+- **Results:** TDM always shows the full scoreboard; Zombie runs show their run summary. TDM results put **MAP SELECT**, **MENU**, and **PLAY AGAIN** in one right-aligned row, with **PLAY AGAIN** rightmost; **RETRY** for Zombie stays fixed at the bottom-right, and **MENU** returns to the title screen. **MAP SELECT** reopens the map-selection/DEPLOY screen with the current mode, map, and match options still selected; Back goes to mode selection.
 
 ## Modes and maps
 
@@ -66,9 +66,9 @@ Difficulty changes bot behaviour, not player health or damage. Bots are assigned
 
 You are the only survivor in Spooky House and have one life. Eight windows and the boarded front entrance are entry points. Walkers, runners, spitters, and a brute every fifth wave attack the house, and the exterior graveyard is out of bounds.
 
-Between waves, the shop opens automatically. Spend points on weapons, reserve ammo, and health, then start the next wave. Kills and wave clears pay points; the wave-clear bonus is 50 + 25 × wave.
+Between waves, a 1.5-second fade to dark shows **WAVE X COMPLETE**, then the shop opens. Spend points on weapons, reserve ammo, and health, then start the next wave; starting it plays a 1.5-second fade back in showing **WAVE X START**. Kills and wave clears pay points; the wave-clear bonus is 50 + 25 × wave. Spitter goo collides with walls and furniture along its arc, splashes there, and cannot damage the player through cover; the splash also checks line of sight to the player.
 
-- Shop weapons: Rattler SMG 800, Rustbore 12 1000, M250 Butcher 1800.
+- Shop order and prices: Rustbore 12 500, Rattler SMG 800, M250 Butcher 1800.
 - Ammo refills: P-9 50, Rattler 90, Rustbore 125, Butcher 200.
 - Health refill: +100 for 100 points.
 - Zombie difficulty scales wave size, enemy health, damage, and speed.
@@ -108,11 +108,11 @@ All five weapons now use cartoon wasteland models built from Three.js primitives
 
 - **P-9 pistol:** dark serrated slide with front/rear iron sights, orange front rail with hazard stripes and picatinny teeth, orange-to-cyan slide energy cell, khaki frame with warning/tally marks, bandage-wrapped grip with lanyard ring and key charm, and an extended dark magazine.
 - **Rattler SMG:** orange handguard with hazard stripes and a ribbed vent block, angled bandaged foregrip, exposed toothed Picatinny rail with low-profile rear iron sights and a front sight ring, orange-to-cyan side cell, `PEW PEW` receiver, curved taped magazine with tally marks, bandage-wrapped grip, and a triangular skeleton stock. During a reload it cants to the right.
-- **Rustbore 12 shotgun:** twin-tube barrel and under-barrel tube, slotted muzzle brake, orange ribbed pump with hazard stripes, top rail with a compact reflex sight, skull-marked khaki receiver, four-shell side saddle, bandaged grip and khaki cut-out stock.
+- **Rustbore 12 shotgun:** twin-tube barrel and under-barrel tube, slotted muzzle brake, orange ribbed pump with hazard stripes, exposed top rail with low-profile iron sights, skull-marked khaki receiver, four-shell side saddle, bandaged grip and khaki cut-out stock.
 - **Longshot 90 sniper:** fluted heavy barrel with a boxy brake, orange handguard with hazard stripes and an angled foregrip, large khaki scope with a glowing cyan objective, side energy cell, warning marks, wide taped magazine with tally marks, and a bandaged thumbhole stock with a skull mark.
-- **M250 Butcher HMG:** long perforated barrel shroud (dark plus orange sections), box brake, carry handle, hazard-striped handguard, exposed brass belt feeding a hanging khaki ammo box, energy cell, `05` markings and wiring, bandaged grip and heavy taped stock.
+- **M250 Butcher HMG:** long perforated barrel shroud (dark plus orange sections), box brake, hazard-striped handguard, exposed brass belt feeding a hanging khaki ammo box, energy cell, `05` markings and wiring, iron sights, bandaged grip and heavy taped stock.
 
-Each gun returns separate muzzle and reload parts (`slide`/`magazine`, `pump`, `bolt`/`magazine`, or `ammoBox`/`chargingHandle`) so the first-person recoil, reload and bot muzzle anchors work with the existing game logic.
+Each gun returns separate muzzle and reload parts (`slide`/`magazine`, `pump`, `bolt`/`magazine`, or `ammoBox`/`chargingHandle`) so the first-person recoil, reload and bot muzzle anchors work with the existing game logic. Every reload cants the gun outward to the right.
 
 Reserve ammo is counted as exact bullets. Zombie Survival doubles reserve capacity compared with the table's TDM values; magazine sizes are unchanged. The HUD and shop display `magazine / reserve` counts.
 
@@ -120,7 +120,7 @@ When the active magazine is empty, the weapon reloads automatically if reserve a
 
 Reloading loads only the rounds needed to fill the current magazine and subtracts exactly that number from reserve. Rounds left in the magazine are never discarded. The reload choreography is CS2-inspired: magazine release, fresh magazine, slide or bolt rack, and settle. The support hand is anchored to the live magazine (or pump) while it is thrown out, caught and seated, instead of following a fixed screen-space offset, so the glove stays attached to the magazine throughout the swap.
 
-All non-sniper weapons aim down their own iron or reflex sights and pull the gun in toward the body while aiming; the Longshot uses a full scope overlay. Aiming tightens spread and slows movement. Gore effects are enabled by default and can be turned off in Settings.
+All non-sniper weapons aim down iron sights and pull the gun in toward the body; in ADS the top of the gun rests on the crosshair line and never rises above it. The Longshot uses a full scope overlay. Aiming tightens spread and slows movement, with one exception: the HMG takes 0.8s to raise, and while it is still coming up its shots are heavily inaccurate (starting around 4–5× hip-fire spread and converging only at full aim). Gore effects are enabled by default and can be turned off in Settings.
 
 ## Minimap
 
@@ -157,7 +157,7 @@ All non-sniper weapons aim down their own iron or reflex sights and pull the gun
 | Drag the right side of the screen | Look |
 | **FIRE** | Fire |
 | **AIM / SCOPE** | Iron sights or scope |
-| **SWAP** | Cycle the current guns: TDM 1→2→1→2; Zombie cycles all owned guns |
+| **SWAP** | Cycle the current guns: TDM 1→2→1→2; Zombie cycles all owned guns. In touch mode it sits just right of the centred ammo readout |
 | **RELOAD** | Reload |
 | **JUMP** | Jump |
 | **FRAG / FLASH** | Throw the class throwable (TDM only; disabled at zero) |
@@ -166,7 +166,7 @@ All non-sniper weapons aim down their own iron or reflex sights and pull the gun
 | Pause button (top-right) | Pause |
 | Fullscreen icon (top-left) | Toggle browser fullscreen when supported |
 
-Touch controls are hidden until the deploy fade finishes. The top-right weapon readout and minimap are removed on touch. The bottom-center strip shows the current weapon name plus magazine and reserve bullets; the throwable and skill buttons sit immediately to its left in the same row. Touch mode has no pointer lock. Portrait phones show a rotate prompt; the class picker is scrollable in portrait.
+Touch controls are hidden until the deploy fade finishes. The top-right weapon readout and minimap are removed on touch. The bottom-center strip shows the current weapon name plus magazine and reserve bullets; the throwable and skill buttons sit immediately to its left in the same row, and **SWAP** sits immediately to its right. The right-hand action cluster is a 2×2 pad: RELOAD/AIM on top, JUMP/FIRE below. Touch mode has no pointer lock. Portrait phones show a rotate prompt; the class picker is scrollable in portrait.
 
 ## HUD
 
@@ -174,7 +174,7 @@ Touch controls are hidden until the deploy fade finishes. The top-right weapon r
 - **Touch:** health sits at top-left with the FPS counter below it. The bottom-center weapon/ammo strip has the throwable and skill buttons attached on its left. The class button sits left of the pause button at top-right. The minimap, kill feed, and top-right weapon readout are hidden.
 - **Pending class:** when an in-game class change is queued, the health area shows **NEXT LIFE: CLASS**, and the death card shows the respawn class.
 - **Flashbang:** a full-screen white layer covers the world, HUD, and touch controls while the player is blinded; pause and class menus sit above it. The timeline is driven by game time, so pausing freezes it.
-- **Actions:** the title **PLAY** button is centered. **DEPLOY**, **PLAY AGAIN**, **RETRY**, and **NEXT WAVE** stay fixed at the bottom-right; **RESUME** is in the pause action row. Pause settings are always visible, and the results screen always includes the scoreboard.
+- **Actions:** the title **PLAY** button is centered. **DEPLOY**, **RETRY**, and **NEXT WAVE** stay fixed at the bottom-right; TDM results place **MAP SELECT**, **MENU**, and **PLAY AGAIN** in one right-aligned row inside the panel; **RESUME** is in the pause action row. Pause settings are always visible, and the results screen always includes the scoreboard.
 
 ## Settings
 
@@ -182,7 +182,7 @@ Open settings from the title screen gear icon, or find them permanently expanded
 
 - Sensitivity, FOV (60–120°, with 75/90/105/120 presets), volume.
 - Graphics quality: Auto, High, Balanced, or Low. Auto chooses a tier for the device. High enables post-processing.
-- Auto fire and gore toggles.
+- Auto fire and gore toggles. Auto fire is remembered separately for TDM and Zombie Survival under `frostbite:autofire:v1`, so switching modes restores that mode's own choice instead of sharing one switch.
 
 Preferences and match setup choices (mode, map, class, difficulty, team sizes, squad preset, kill limit, and time limit) persist in `localStorage` under `frostbite:prefs:v1`.
 
@@ -208,6 +208,8 @@ src/
     bot.ts                   bot state machine, classes, delayed class actions, blind state, navigation, firing
     cartoonGunKit.ts         shared toon materials, canvas decals, outline/decal helpers for the cartoon weapons
     pistolModel.ts           reusable cartoon pistol: serrated slide, hazard rail, energy cell, bandage grip, extended mag
+    ads.ts                   per-weapon ADS raise times plus the HMG raise-accuracy penalty helpers
+    autoFirePrefs.ts         per-mode auto-fire localStorage helpers (TDM vs Zombie)
     smgModel.ts              reusable cartoon SMG: exposed rail + iron sights, orange handguard, energy cell, decals, reload parts
     shotgunModel.ts          reusable cartoon shotgun: twin tubes, orange pump, reflex sight, shell saddle, khaki stock
     sniperModel.ts           reusable cartoon sniper: long barrel, orange handguard, khaki scope, box mag, thumbhole stock
@@ -215,12 +217,14 @@ src/
     classes.ts               TDM classes, loadouts, throwables, skill and blast constants/helpers
     config.ts                weapons, maps, difficulty, settings, reserve helpers
     zombieData.ts            waves, enemy stats, shop prices, Zombie difficulty
+    zombieGoo.ts             spitter goo arc, wall collision, and splash line-of-sight helpers
     zombieMode.ts            waves, enemy AI, doors, projectiles, scoring
     store.ts                 external snapshot and event store
     world/                   arena, Spooky House, collision geometry
     __tests__/               Vitest logic tests
   ui/                        MainMenu, ClassMenu, DeployIntro, Hud, FlashOverlay, TdmTouchLayer,
-                             PauseMenu, ResultsScreen, ZombieShop, TouchControls, SettingsFields, HowToPlay
+                             PauseMenu, ResultsScreen, ZombieShop, TouchControls, SettingsFields, HowToPlay,
+                             WaveTransition
   styles/                    base, HUD, overlays, touch, zombie, legacy menu, minimal UI
 docs/                        older design notes and earlier screenshots
 .github/workflows/deploy.yml GitHub Pages deployment
@@ -229,9 +233,9 @@ docs/                        older design notes and earlier screenshots
 ## Verification
 
 - `npm run typecheck` passes.
-- `npm test` runs 37 logic tests across navigation, physics, configuration, TDM class/ability helpers, Zombie data, and Ice Arena collision geometry.
+- `npm test` runs 54 logic tests across navigation, physics, configuration, TDM class/ability helpers, per-mode auto-fire storage, ADS raise timing/spread, Zombie data, spitter goo wall/LOS collision, and Ice Arena collision geometry.
 - `npm run build` succeeds with the relative Vite base.
-- Headless Chromium checks cover the pre-countdown and in-game class menus, Desktop/Mobile HUDs, 320×568, 568×320, 844×390, and 1280×800 layouts, desktop keys 3/4, mobile SWAP/skill/throw buttons, minimap enemy hiding/reveal, through-wall red dots, all five cartoon weapons in first-person hip/ADS/reload views (including support-hand/magazine alignment and the SMG's right-canted reload), flash whiteout, grenade falloff/self-kill/cover blocking, flash cover/facing/self-half, all three skills, the killer-tracking TDM death camera and first-person respawn, the results MAP SELECT flow, per-respawn bot class rerolls and delayed bot class actions, and Zombie regression.
+- Headless Chromium checks cover the pre-countdown and in-game class menus, Desktop/Mobile HUDs, 320×568, 568×320, 844×390, and 1280×800 layouts, desktop keys 3/4, mobile SWAP/skill/throw buttons (SWAP measured beside the ammo pill with no overlaps), minimap enemy hiding/reveal, through-wall red dots, all five cartoon weapons in first-person hip/ADS/reload views (ADS tops measured on the crosshair line, outward reload cant, and hand grab points matched to the rotating magazine/pump), the HMG 0.8s raise with 4–5× spread while raising, per-mode auto-fire memory across mode switches and reloads, the 1.5s WAVE COMPLETE/WAVE START curtains and delayed shop, the new shop order/prices, the results MAP SELECT flow and right-aligned action row, per-respawn bot class rerolls and delayed bot class actions, and Zombie regression.
 
 ## Known limits
 

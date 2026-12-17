@@ -68,19 +68,6 @@ export function createCartoonHmg(outlineScale = 1.045): CartoonHmg {
   }
 
   // -------------------------------------------------------------------------
-  // Carry handle arched over the receiver
-  // -------------------------------------------------------------------------
-  add(box(0.1, 0.05, 0.07), mats.metalDark, 0, 0.235, -0.3, { outline: 1.05 });
-  add(box(0.1, 0.05, 0.07), mats.metalDark, 0, 0.235, 0.08, { outline: 1.05 });
-  add(box(0.07, 0.2, 0.06), mats.khakiDark, 0, 0.33, -0.3, { rx: -0.16, outline: 1.06 });
-  add(box(0.07, 0.2, 0.06), mats.khakiDark, 0, 0.33, 0.08, { rx: 0.16, outline: 1.06 });
-  add(box(0.095, 0.075, 0.42), mats.khaki, 0, 0.435, -0.11, { outline: 1.065 });
-  for (let i = 0; i < 5; i++) {
-    add(box(0.098, 0.02, 0.05), mats.bandageDark, 0, 0.46, -0.29 + i * 0.09, { outline: false });
-  }
-  add(box(0.06, 0.025, 0.36), mats.metalDark, 0, 0.478, -0.11, { outline: 1.04 });
-
-  // -------------------------------------------------------------------------
   // Wide two-tone receiver, energy cell, 05 markings, wires and rail
   // -------------------------------------------------------------------------
   add(box(0.18, 0.19, 0.44), mats.metal, 0, 0.095, -0.04, { outline: 1.065 });
@@ -95,9 +82,8 @@ export function createCartoonHmg(outlineScale = 1.045): CartoonHmg {
     sideDecal(group, tex.code, 0.06, 0.06, 0.085, -0.02, 0.1, side, 6);
     sideDecal(group, tex.warning, 0.042, 0.042, 0.16, 0.08, 0.1, side, 6);
   }
-  // Exposed wire looping from the receiver up to the carry handle.
+  // Exposed wire running along the receiver side.
   add(box(0.014, 0.014, 0.24), mats.rubber, 0.075, 0.2, 0.12, { rx: 0.28, outline: false });
-  add(box(0.014, 0.12, 0.014), mats.rubber, 0.075, 0.27, 0.03, { rx: -0.2, outline: false });
   add(cylX(0.016, 0.03, 8), mats.brassDark, 0.082, 0.2, 0.1, { outline: false });
   add(box(0.065, 0.02, 0.42), mats.metalDark, 0, 0.21, -0.02, { outline: 1.04 });
   for (let z = -0.2; z <= 0.16; z += 0.042) {

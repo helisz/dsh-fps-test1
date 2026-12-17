@@ -45,6 +45,7 @@ import {
   grenadeDamageAt,
   withinFacingCone,
 } from './classes';
+import { ADS_RAISE_SPREAD_WEAPONS, adsRaiseSpread, advanceAdsProgress } from './ads';
 import { Effects } from './effects';
 import { EnvironmentLibrary, ENVIRONMENT_INTENSITY } from './environment';
 import { InputManager } from './input';
@@ -237,6 +238,8 @@ export class Game implements ZombieHost {
   private velZ = 0;
   private onGround = true;
   private scoped = false;
+  /** 0..1 aim blend; the HMG takes 0.8s to reach full ADS. */
+  private adsProgress = 0;
   private wasScoped = false;
   private activeWeapon: WeaponId = getClassPrimary(DEFAULT_TDM_CLASS);
   private mags: Record<WeaponId, number> = {
@@ -574,6 +577,7 @@ export class Game implements ZombieHost {
     this.nextPlayerFireAt = 0;
     this.bloom = 0;
     this.scoped = false;
+    this.adsProgress = 0;
     this.wasScoped = false;
     this.viewModel.setActive(ZOMBIE_START_WEAPON);
     this.player.weaponId = ZOMBIE_START_WEAPON;
@@ -1071,6 +1075,7 @@ export class Game implements ZombieHost {
     this.nextPlayerFireAt = 0;
     this.bloom = 0;
     this.scoped = false;
+    this.adsProgress = 0;
     this.wasScoped = false;
     const classDef = TDM_CLASSES[this.classId];
     this.throwableCount = classDef.throwableCount;
@@ -1174,6 +1179,7 @@ export class Game implements ZombieHost {
     this.weaponSwitch = null;
     this.reloading = false;
     this.scoped = false;
+    this.adsProgress = 0;
     this.hadPointerLock = false;
     this.pointerLocked = false;
     this.releasePointerLock();
@@ -1373,6 +1379,7 @@ export class Game implements ZombieHost {
       visible: this.player.alive && this.phase === 'playing' && !(this.zombie && this.zombie.stage === 'intermission'),
       weaponId: this.activeWeapon,
       scoped: this.scoped,
+      adsProgress: this.adsProgress,
       moveAmount: this.moveBob,
       sprintAmount: this.sprintAmount,
       grounded: this.onGround,
@@ -1998,7 +2005,6 @@ export class Game implements ZombieHost {
   }
 
   private updateWeaponState(dt: number): void {
-    void dt;
     const now = this.time;
     const inp = this.input;
     const wheel = inp.consumeWheel();
@@ -2055,6 +2061,7 @@ export class Game implements ZombieHost {
     }
 
     this.scoped = this.isScopeRequested();
+    this.adsProgress = advanceAdsProgress(this.adsProgress, this.scoped, dt, this.activeWeapon);
   }
 
   private startWeaponSwitch(target: WeaponId): void {
@@ -2062,6 +2069,7 @@ export class Game implements ZombieHost {
     if (this.zombie && !this.ownedWeapons.includes(target)) return;
     this.reloading = false;
     this.scoped = false;
+    this.adsProgress = 0;
     this.bloom = 0;
     this.weaponSwitch = { target, start: this.time, swapped: false };
     this.switchLower = 0;
@@ -2077,6 +2085,7 @@ export class Game implements ZombieHost {
     this.reloadStart = this.time;
     this.reloadEnd = this.time + def.reloadTime;
     this.scoped = false;
+    this.adsProgress = 0;
     this.audio.reload(def.id);
   }
 
@@ -2181,16 +2190,23 @@ export class Game implements ZombieHost {
 
   private currentSpreadRadians(forceScoped = false): number {
     const def = WEAPONS[this.activeWeapon];
+    const speed = Math.hypot(this.velX, this.velZ);
+    let hip: number;
+    if (!this.onGround) hip = def.spreadJumping;
+    else if (speed > 0.5) hip = def.spreadMoving * (this.sprintAmount > 0.5 ? 1.18 : 1);
+    else hip = def.spreadStanding;
+    hip += this.bloom;
     if (this.scoped || forceScoped) {
-      if (!this.onGround) return def.scopedMovingSpread * 2.2 + this.bloom;
-      const speed = Math.hypot(this.velX, this.velZ);
-      return (speed > 0.35 ? def.scopedMovingSpread : def.scopedSpread) + this.bloom;
+      const ads = !this.onGround
+        ? def.scopedMovingSpread * 2.2 + this.bloom
+        : (speed > 0.35 ? def.scopedMovingSpread : def.scopedSpread) + this.bloom;
+      // The HMG is wildly inaccurate until it has finished raising; other guns keep instant ADS accuracy.
+      if (!forceScoped && ADS_RAISE_SPREAD_WEAPONS.includes(this.activeWeapon)) {
+        return adsRaiseSpread(hip, ads, this.adsProgress);
+      }
+      return ads;
     }
-    let base: number;
-    if (!this.onGround) base = def.spreadJumping;
-    else if (Math.hypot(this.velX, this.velZ) > 0.5) base = def.spreadMoving * (this.sprintAmount > 0.5 ? 1.18 : 1);
-    else base = def.spreadStanding;
-    return base + this.bloom;
+    return hip;
   }
 
   private spreadPx(): number {
@@ -2319,11 +2335,10 @@ export class Game implements ZombieHost {
     const baseFov = this.settings.fov + this.sprintAmount * 4;
     // Iron-sight ADS keeps a constant 1.125x / 1.154x zoom relative to the chosen base FOV;
     // the sniper scope stays at its fixed narrow FOV.
-    const targetFov = this.scoped
-      ? this.activeWeapon === 'sniper'
-        ? WEAPONS.sniper.scopeFov
-        : baseFov * (WEAPONS[this.activeWeapon].scopeFov / 90)
-      : baseFov;
+    const adsFov = this.activeWeapon === 'sniper'
+      ? WEAPONS.sniper.scopeFov
+      : baseFov * (WEAPONS[this.activeWeapon].scopeFov / 90);
+    const targetFov = this.scoped ? adsFov : baseFov;
     this.camera.position.set(this.player.x, this.player.y + PLAYER_EYE_HEIGHT + bobY - this.landKick, this.player.z);
     this.camera.rotation.set(
       this.pitch + this.recoilPitch,
@@ -2331,7 +2346,13 @@ export class Game implements ZombieHost {
       bobRoll + strafeRoll + this.landKick * 0.3,
       'YXZ',
     );
-    this.camera.fov = damp(this.camera.fov, targetFov, 14, dt);
+    if (this.activeWeapon === 'lmg') {
+      // The HMG's zoom is tied to the 0.8s aim blend, so the FOV rises/falls with the gun.
+      const aim = clamp(this.adsProgress, 0, 1);
+      this.camera.fov = baseFov + (adsFov - baseFov) * aim;
+    } else {
+      this.camera.fov = damp(this.camera.fov, targetFov, 14, dt);
+    }
     this.camera.updateProjectionMatrix();
     void speed;
   }
@@ -2623,6 +2644,7 @@ export class Game implements ZombieHost {
       this.weaponSwitch = null;
       this.switchLower = 0;
       this.scoped = false;
+      this.adsProgress = 0;
       this.deathT = 0;
       this.velX = 0;
       this.velZ = 0;
@@ -2658,6 +2680,7 @@ export class Game implements ZombieHost {
 
   private setScoped(value: boolean): void {
     this.scoped = value;
+    if (!value) this.adsProgress = 0;
   }
 
   private separateActors(): void {

@@ -90,24 +90,16 @@ export function createCartoonShotgun(outlineScale = 1.045): CartoonShotgun {
   attach(shells, box(0.012, 0.02, 0.2), mats.metalDark, -0.1, 0.035, 0.13, { outline: false });
 
   // -------------------------------------------------------------------------
-  // Top rail and compact reflex sight
+  // Top rail with low-profile rear iron sights (no optic)
   // -------------------------------------------------------------------------
   add(box(0.056, 0.018, 0.42), mats.metalDark, 0, 0.195, -0.1, { outline: 1.04 });
   for (let z = -0.3; z <= 0.08; z += 0.042) {
     add(box(0.062, 0.02, 0.026), mats.metalLight, 0, 0.21, z, { outline: false, noShadow: true });
   }
-  add(box(0.1, 0.03, 0.12), mats.metalDark, 0, 0.235, -0.02, { outline: 1.05 });
-  for (const side of [-1, 1] as const) {
-    add(box(0.016, 0.062, 0.08), mats.metal, side * 0.04, 0.275, -0.02, { outline: 1.04 });
-  }
-  add(box(0.1, 0.02, 0.085), mats.metalDark, 0, 0.31, -0.02, { outline: 1.04 });
-  add(box(0.09, 0.012, 0.07), mats.metalLight, 0, 0.245, -0.02, { outline: false });
-  {
-    const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.062, 0.058), new THREE.MeshBasicMaterial({ map: tex.lens, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
-    lens.position.set(0, 0.275, 0.018);
-    lens.renderOrder = 7;
-    group.add(lens);
-  }
+  add(box(0.062, 0.018, 0.066), mats.metalDark, 0, 0.226, 0.04, { outline: 1.04 });
+  add(box(0.014, 0.034, 0.026), mats.metalDark, -0.024, 0.249, 0.04, { outline: 1.03 });
+  add(box(0.014, 0.034, 0.026), mats.metalDark, 0.024, 0.249, 0.04, { outline: 1.03 });
+  add(box(0.03, 0.012, 0.022), mats.metal, 0, 0.239, 0.04, { outline: false });
 
   // -------------------------------------------------------------------------
   // Trigger group and bandage-wrapped grip

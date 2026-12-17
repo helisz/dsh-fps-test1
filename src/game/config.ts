@@ -103,8 +103,8 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
 
 /** Weapons that exist in the game; Zombie Survival unlocks two extra ones. */
 export const ALL_WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'sniper', 'shotgun', 'lmg'];
-/** Player-accessible weapon pool for Zombie Survival, in shop display order. */
-export const ZOMBIE_WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'shotgun', 'lmg'];
+/** Player-accessible weapon pool for Zombie Survival, in shop display order (starting P-9 first, then Rustbore 12, Rattler SMG, M250 Butcher). */
+export const ZOMBIE_WEAPON_ORDER: WeaponId[] = ['pistol', 'shotgun', 'smg', 'lmg'];
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   pistol: {
