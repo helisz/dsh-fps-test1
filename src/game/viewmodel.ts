@@ -50,6 +50,8 @@ interface WeaponView {
   idleSeed: number;
   parts: GunParts;
   rest: PartRest;
+  opticReticle: THREE.Object3D | null;
+  opticType: 'smg' | 'lmg' | null;
 }
 
 interface ReloadMotion {
@@ -207,6 +209,11 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
 
 const KICK_STRENGTH: Record<WeaponId, number> = { pistol: 0.78, smg: 0.4, sniper: 1.35, shotgun: 1.5, lmg: 0.85 };
 const VM_SCALE: Record<WeaponId, number> = { pistol: 0.46, smg: 0.45, sniper: 0.48, shotgun: 0.48, lmg: 0.46 };
+/** Target screen-pixel sizes for the 3D optic reticles (length for HMG, diameter for SMG). */
+const OPTIC_PIXEL_TARGET: Record<'smg' | 'lmg', { targetPx: number; baseLocal: number }> = {
+  smg: { targetPx: 4, baseLocal: 0.0032 },
+  lmg: { targetPx: 16, baseLocal: 0.021 },
+};
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -237,6 +244,9 @@ export class ViewModel {
   private swayX = 0;
   private swayY = 0;
   private elapsed = 0;
+  private viewHeight = 900;
+  private readonly tmpOpticPos = new THREE.Vector3();
+  private readonly tmpOpticScale = new THREE.Vector3();
 
   constructor(initialTeam: 'blue' | 'red' = 'blue') {
     this.team = initialTeam;
@@ -333,6 +343,7 @@ export class ViewModel {
       };
 
       this.scene.add(group);
+      const opticReticle = (group.userData.opticReticle as THREE.Object3D | undefined) ?? null;
       this.weapons.set(id, {
         group,
         basePos: new THREE.Vector3(...pose.pos),
@@ -344,6 +355,8 @@ export class ViewModel {
         idleSeed: Math.random() * 10,
         parts,
         rest,
+        opticReticle,
+        opticType: id === 'smg' ? 'smg' : id === 'lmg' ? 'lmg' : null,
       });
     }
 
@@ -361,6 +374,25 @@ export class ViewModel {
   setAspect(aspect: number): void {
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
+  }
+
+  setViewHeight(height: number): void {
+    this.viewHeight = Math.max(1, height);
+  }
+
+  /** Keep 3D optic reticles at fixed screen-pixel sizes at any resolution/distance while following the gun model. */
+  private fitOpticReticle(w: WeaponView): void {
+    if (!w.opticReticle || !w.opticType) return;
+    w.group.updateMatrixWorld(true);
+    w.opticReticle.getWorldPosition(this.tmpOpticPos);
+    const depth = Math.max(0.05, -this.tmpOpticPos.z);
+    w.group.getWorldScale(this.tmpOpticScale);
+    const groupScale = Math.max(0.01, this.tmpOpticScale.x);
+    const cfg = OPTIC_PIXEL_TARGET[w.opticType];
+    const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
+    const pixelsPerWorld = this.viewHeight / (2 * depth * tanHalfFov);
+    const scale = cfg.targetPx / Math.max(0.0001, pixelsPerWorld * cfg.baseLocal * groupScale);
+    w.opticReticle.scale.setScalar(THREE.MathUtils.clamp(scale, 0.001, 50));
   }
 
   setActive(id: WeaponId): void {
@@ -751,6 +783,7 @@ export class ViewModel {
 
       w.group.position.set(x, y, z);
       w.group.rotation.set(rx, ry, rz);
+      this.fitOpticReticle(w);
     }
 
     // ---- First-person throwable pull-pin + whip-throw animation ----

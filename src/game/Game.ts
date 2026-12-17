@@ -1512,6 +1512,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.viewModel.setAspect(width / height);
+    this.viewModel.setViewHeight(height);
     this.postFX?.setSize(width, height, pixelRatio);
   }
 

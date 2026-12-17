@@ -103,8 +103,9 @@ function getFpOpticAssets(): FpOpticAssets {
       smgMount: markShared(new THREE.BoxGeometry(0.045, 0.04, 0.08)),
       lmgGlass: markShared(new THREE.ShapeGeometry(roundedRectShape(0.22, 0.12, 0.014), 6)),
       lmgMount: markShared(new THREE.BoxGeometry(0.06, 0.05, 0.08)),
-      crossH: markShared(new THREE.PlaneGeometry(0.021, 0.0016)),
-      crossV: markShared(new THREE.PlaneGeometry(0.0016, 0.021)),
+      // Aspect ratio matches the HMG HUD target: 16px long × 1.5px thick (pixel-compensated in ViewModel).
+      crossH: markShared(new THREE.PlaneGeometry(0.021, 0.00196875)),
+      crossV: markShared(new THREE.PlaneGeometry(0.00196875, 0.021)),
     };
   }
   return fpOpticAssets;
@@ -154,6 +155,7 @@ function attachFirstPersonOptic(
   }
 
   group.add(mount, glass, reticle);
+  group.userData.opticReticle = reticle;
 }
 
 function gunMaterials(): GunMaterials {

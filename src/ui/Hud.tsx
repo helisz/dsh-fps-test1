@@ -337,8 +337,14 @@ export function Hud({
     const off = store.subscribeEvents((event) => {
       if (event.type === 'hitmarker') {
         seq.current++;
-        setHitmarker({ id: seq.current, kill: event.kill, headshot: event.headshot });
-        schedule('hitmarker', () => setHitmarker(null), event.kill ? 420 : 220);
+        const hitId = seq.current;
+        setHitmarker({ id: hitId, kill: event.kill, headshot: event.headshot });
+        schedule(
+          'hitmarker',
+          () =>
+            setHitmarker((current) => (current && current.id === hitId ? null : current)),
+          event.kill ? 460 : 260,
+        );
         if (event.shield) {
           setShieldPing({ id: seq.current });
           schedule('shieldping', () => setShieldPing(null), 460);
@@ -696,6 +702,11 @@ export function Hud({
           key={hitmarker.id}
           className={`hitmarker${hitmarker.kill ? ' is-kill' : ''}${hitmarker.headshot ? ' is-head' : ''}`}
           aria-hidden="true"
+          onAnimationEnd={(event) => {
+            if (event.target !== event.currentTarget) return;
+            const finishedId = hitmarker.id;
+            setHitmarker((current) => (current && current.id === finishedId ? null : current));
+          }}
         >
           <span />
           <span />
