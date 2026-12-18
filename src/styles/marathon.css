@@ -1289,7 +1289,12 @@ kbd,
 .deploy-intro-bg {
   background:
     repeating-linear-gradient(135deg, rgba(226, 255, 0, 0.05) 0 20px, transparent 20px 40px),
-    rgba(7, 9, 11, 0.96) !important;
+    rgba(7, 9, 11, 0.88) !important;
+  transition: opacity 0.16s linear;
+}
+
+.deploy-intro-content {
+  transition: opacity 0.12s linear;
 }
 
 .deploy-intro-meta,
@@ -2716,4 +2721,157 @@ kbd,
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/* --------------------------------------------------------------------------
+   Class picker: full information, natural page scroll (no forced one-screen)
+   -------------------------------------------------------------------------- */
+
+.ui-class-overlay {
+  justify-content: flex-start !important;
+  overflow-y: auto !important;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+.ui-class-panel {
+  max-height: none !important;
+  margin-block: 0 auto !important;
+  overflow: visible !important;
+}
+
+.ui-class-grid {
+  flex: 0 0 auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  padding-right: 0 !important;
+}
+
+.ui-class-card {
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+}
+
+.ui-layer .ui-class-blurb,
+.ui-layer .ui-class-skill-blurb {
+  display: block !important;
+  overflow: visible !important;
+  -webkit-box-orient: initial !important;
+  -webkit-line-clamp: unset !important;
+}
+
+/* --------------------------------------------------------------------------
+   Pause actions: wrap onto new lines instead of clipping button labels
+   -------------------------------------------------------------------------- */
+
+.ui-pause-actions {
+  flex-wrap: wrap !important;
+  row-gap: 8px;
+}
+
+.ui-pause-actions .ui-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.ui-pause-panel {
+  overflow-x: hidden !important;
+}
+
+@media (max-width: 620px) {
+  .ui-pause-resume {
+    margin-left: 0 !important;
+    flex: 1 1 100% !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   HUD: square health/shield bars with left padding; background only on ammo
+   -------------------------------------------------------------------------- */
+
+.ui-layer .hud-health {
+  padding: 10px 14px 10px 16px !important;
+  border-radius: 0 !important;
+}
+
+.ui-layer .vitals-frame,
+.ui-layer .vitals-frame--shield,
+.ui-layer .vitals-frame--health,
+.ui-layer .vitals-fill,
+.ui-layer .vitals-fill--shield,
+.ui-layer .segmented-bar,
+.ui-layer .segmented-seg,
+.ui-layer .segmented-seg i,
+.ui-layer .segmented-bar--health .segmented-seg:first-child,
+.ui-layer .segmented-bar--health .segmented-seg:last-child {
+  border-radius: 0 !important;
+}
+
+.ui-layer .hud-weapon {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+  gap: 6px;
+}
+
+.ui-layer .hud-weapon::after {
+  display: none !important;
+}
+
+.ui-layer .weapon-readout {
+  --cut: 10px;
+  --chamfer-line: rgba(226, 255, 0, 0.58);
+  position: relative;
+  padding: 8px 10px 7px 12px !important;
+  border: 1px solid rgba(190, 205, 218, 0.22) !important;
+  border-right: 3px solid var(--acid) !important;
+  border-radius: 0 !important;
+  background: rgba(10, 12, 15, 0.88) !important;
+  box-shadow: none !important;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+
+.ui-layer .weapon-readout::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(
+        135deg,
+        transparent calc(50% - 0.55px),
+        var(--chamfer-line) calc(50% - 0.55px),
+        var(--chamfer-line) calc(50% + 0.55px),
+        transparent calc(50% + 0.55px)
+      )
+      top right / 10px 10px no-repeat,
+    linear-gradient(
+        135deg,
+        transparent calc(50% - 0.55px),
+        var(--chamfer-line) calc(50% - 0.55px),
+        var(--chamfer-line) calc(50% + 0.55px),
+        transparent calc(50% + 0.55px)
+      )
+      bottom left / 10px 10px no-repeat;
+}
+
+.ui-layer .weapon-slots {
+  padding-top: 0 !important;
+  border-top: 0 !important;
+  background: transparent !important;
+}
+
+.app.is-touch .weapon-readout {
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  clip-path: none !important;
+}
+
+.app.is-touch .weapon-readout::after {
+  display: none !important;
 }

@@ -183,9 +183,9 @@ export function buildDestinyArena(
   // ---------------------------------------------------------------------------
   // Lighting
   // ---------------------------------------------------------------------------
-  scene.add(new THREE.AmbientLight('#9fb6cc', 0.18));
-  scene.add(new THREE.HemisphereLight('#8da9c4', '#2c353f', 0.45));
-  const starlight = new THREE.DirectionalLight('#fff2dc', 2.2);
+  scene.add(new THREE.AmbientLight('#9fb6cc', 0.5));
+  scene.add(new THREE.HemisphereLight('#8da9c4', '#46545f', 0.95));
+  const starlight = new THREE.DirectionalLight('#fff2dc', 2.7);
   starlight.position.set(16, 32, -14);
   starlight.target.position.set(0, 0, 0);
   starlight.castShadow = true;
@@ -200,7 +200,7 @@ export function buildDestinyArena(
   starlight.shadow.bias = -0.0005;
   starlight.shadow.normalBias = 0.02;
   scene.add(starlight, starlight.target);
-  const warmFill = new THREE.DirectionalLight('#5e88b0', 0.16);
+  const warmFill = new THREE.DirectionalLight('#5e88b0', 0.38);
   warmFill.position.set(-14, 12, 18);
   scene.add(warmFill);
 

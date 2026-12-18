@@ -283,11 +283,11 @@ export function buildItalianTown(
   // ---------------------------------------------------------------------------
   // 1. Warm Mediterranean afternoon lighting & sky
   // ---------------------------------------------------------------------------
-  scene.add(new THREE.AmbientLight('#9fb6cc', 0.18));
-  const hemi = new THREE.HemisphereLight('#8da9c4', '#2c353f', 0.45);
+  scene.add(new THREE.AmbientLight('#9fb6cc', 0.42));
+  const hemi = new THREE.HemisphereLight('#8da9c4', '#46545f', 0.82);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight('#fff2dc', 2.2);
+  const sun = new THREE.DirectionalLight('#fff2dc', 2.7);
   sun.position.set(34, 48, 26);
   sun.target.position.set(0, 0, 0);
   sun.castShadow = true;
@@ -303,11 +303,11 @@ export function buildItalianTown(
   sun.shadow.normalBias = 0.02;
   scene.add(sun, sun.target);
 
-  const fill = new THREE.DirectionalLight('#5e88b0', 0.16);
+  const fill = new THREE.DirectionalLight('#5e88b0', 0.32);
   fill.position.set(-34, 22, -24);
   scene.add(fill);
 
-  const rim = new THREE.DirectionalLight('#4f9fc8', 0.18);
+  const rim = new THREE.DirectionalLight('#4f9fc8', 0.34);
   rim.position.set(-30, 18, -28);
   scene.add(rim);
 

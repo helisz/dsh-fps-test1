@@ -88,7 +88,7 @@ export function buildShipment(
         bumpScale: 0.03,
         roughness: 0.85,
         metalness: 0.25,
-        envMapIntensity: 0.5,
+        envMapIntensity: 0.85,
       }),
     );
   const darkPanelMat = panelMat(panelDarkSet);
@@ -122,7 +122,7 @@ export function buildShipment(
       bumpScale: 0.035,
       roughness: 0.7,
       metalness: 0.65,
-      envMapIntensity: 1.0,
+      envMapIntensity: 1.15,
     }),
   );
   const hullMat = track(
@@ -133,7 +133,7 @@ export function buildShipment(
       bumpScale: 0.03,
       roughness: 0.8,
       metalness: 0.35,
-      envMapIntensity: 0.65,
+      envMapIntensity: 0.9,
     }),
   );
   const hullTrimMat = track(
@@ -150,7 +150,7 @@ export function buildShipment(
       bumpScale: 0.03,
       roughness: 0.85,
       metalness: 0.25,
-      envMapIntensity: 0.5,
+      envMapIntensity: 0.85,
     }),
   );
   const barrelMat = track(

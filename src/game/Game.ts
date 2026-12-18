@@ -428,7 +428,7 @@ export class Game implements ZombieHost, DestinyHost {
       this.rendererAntialias && typeof samples === 'number' && samples > 1;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.18;
     this.renderer.shadowMap.enabled = true;
     // Three r187 replaced PCFSoftShadowMap with PCFShadowMap (same soft PCF path).
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -1681,12 +1681,14 @@ export class Game implements ZombieHost, DestinyHost {
       scene.environmentIntensity = 1;
       this.viewModel.scene.environment = null;
       this.viewModel.scene.environmentIntensity = 1;
+      this.world.setLowTierLighting(true);
       return;
     }
     scene.environment = this.roomEnvironmentTexture;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.9;
     this.viewModel.scene.environment = this.roomEnvironmentTexture;
     this.viewModel.scene.environmentIntensity = 0.95;
+    this.world.setLowTierLighting(false);
   }
 
   // ---------------------------------------------------------------------------

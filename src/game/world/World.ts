@@ -342,14 +342,14 @@ export class World {
 
   private setupLights(): void {
     // Cool, slightly darker ambient fill keeps shadowed faces from floating.
-    const ambient = new THREE.AmbientLight('#9fb6cc', 0.18);
+    const ambient = new THREE.AmbientLight('#9fb6cc', 0.42);
     this.scene.add(ambient);
 
-    const hemi = new THREE.HemisphereLight('#8da9c4', '#2c353f', 0.45);
+    const hemi = new THREE.HemisphereLight('#8da9c4', '#46545f', 0.82);
     this.scene.add(hemi);
 
     // Warm key light from a ~45 degree elevation for clear warm/cool contrast.
-    const sun = new THREE.DirectionalLight('#fff2dc', 2.2);
+    const sun = new THREE.DirectionalLight('#fff2dc', 2.7);
     sun.position.set(26, 38, 28);
     sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
@@ -367,13 +367,32 @@ export class World {
     sun.shadow.normalBias = 0.02;
     this.scene.add(sun, sun.target);
 
-    const fill = new THREE.DirectionalLight('#5e88b0', 0.16);
+    const fill = new THREE.DirectionalLight('#5e88b0', 0.32);
     fill.position.set(-30, 18, -26);
     this.scene.add(fill);
 
-    const rim = new THREE.DirectionalLight('#4f9fc8', 0.18);
+    const rim = new THREE.DirectionalLight('#4f9fc8', 0.34);
     rim.position.set(-28, 20, -30);
     this.scene.add(rim);
+  }
+
+  /** Compensates the missing IBL on low-tier / untextured environments with extra ambient + hemisphere fill. */
+  setLowTierLighting(low: boolean): void {
+    this.scene.traverse((obj) => {
+      const ambient = obj as THREE.AmbientLight;
+      const hemi = obj as THREE.HemisphereLight;
+      if (ambient.isAmbientLight) {
+        if (ambient.userData.baseIntensity === undefined) {
+          ambient.userData.baseIntensity = ambient.intensity;
+        }
+        ambient.intensity = ambient.userData.baseIntensity * (low ? 1.45 : 1);
+      } else if (hemi.isHemisphereLight) {
+        if (hemi.userData.baseIntensity === undefined) {
+          hemi.userData.baseIntensity = hemi.intensity;
+        }
+        hemi.intensity = hemi.userData.baseIntensity * (low ? 1.35 : 1);
+      }
+    });
   }
 
   setShadowMapSize(size: number): void {
@@ -420,7 +439,7 @@ export class World {
         bumpScale: 0.035,
         roughness: 0.7,
         metalness: 0.6,
-        envMapIntensity: 0.9,
+        envMapIntensity: 1.05,
       }),
     );
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 44), floorMat);
@@ -770,7 +789,7 @@ export class World {
         bumpScale: 0.032,
         roughness: 0.85,
         metalness: 0.25,
-        envMapIntensity: 0.5,
+        envMapIntensity: 0.85,
       }),
     );
     const snowMat = this.track(toonMaterial('#c6d5e2'));

@@ -7,6 +7,7 @@ export function DeployIntro({ snapshot }: { snapshot: GameSnapshot }) {
   const mode = map.mode;
   const fade = Math.max(0, Math.min(1, snapshot.countdown / MATCH_COUNTDOWN));
   const count = Math.max(0, Math.ceil(snapshot.countdown));
+  const contentOpacity = Math.max(0, Math.min(1, snapshot.countdown / 0.4));
 
   return (
     <div
@@ -14,8 +15,8 @@ export function DeployIntro({ snapshot }: { snapshot: GameSnapshot }) {
       role="status"
       aria-label={'Deploying ' + (mode === 'zombie' ? 'Zombie' : 'TDM') + ' on ' + map.name}
     >
-      <div className="deploy-intro-bg" style={{ opacity: fade }} />
-      <div className="deploy-intro-content">
+      <div className="deploy-intro-bg" style={{ opacity: Math.min(0.92, fade * 0.92) }} />
+      <div className="deploy-intro-content" style={{ opacity: contentOpacity }}>
         <div className="deploy-intro-meta">
           {mode === 'zombie' ? <SkullIcon size={18} /> : <SnowflakeIcon size={18} />}
           <span>{mode === 'zombie' ? 'ZOMBIE' : 'TDM'}</span>

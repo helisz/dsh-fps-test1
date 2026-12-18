@@ -62,8 +62,8 @@ export class PostFX {
     this.aoPass.configuration.halfRes = true;
     this.aoPass.configuration.distanceFalloff = 1.0;
     this.aoPass.configuration.aoRadius = 0.85;
-    this.aoPass.configuration.intensity = 2.2;
-    this.aoPass.configuration.color = new THREE.Color('#0b1b31');
+    this.aoPass.configuration.intensity = 1.5;
+    this.aoPass.configuration.color = new THREE.Color('#18212b');
     this.viewModelPass = new ViewModelPass(viewModelScene, viewModelCamera);
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.3, 1.25);
     this.outputPass = new OutputPass();

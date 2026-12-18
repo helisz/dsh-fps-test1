@@ -526,7 +526,7 @@ export default function App() {
     gameVisible && phase === 'playing' && isTouchUi && !isZombie && !isDestiny && !countdownIntro && !zombieShopOpen && !classMenu;
   const showMarathonBackdrop =
     gameVisible &&
-    (phase !== 'playing' || countdownIntro || classMenu !== null || zombieShopOpen || destinyOverlayOpen || waveCurtain !== null);
+    (phase !== 'playing' || classMenu !== null || zombieShopOpen || destinyOverlayOpen || waveCurtain !== null);
 
   return (
     <div

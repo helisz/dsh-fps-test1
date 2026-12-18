@@ -189,10 +189,10 @@ export function buildSpookyHouse(
   // Lighting: cold moon through the windows plus 2 broad warm practical lights
   // (capped at 2 PointLights so mobile/desktop fragment shaders stay fast).
   // ---------------------------------------------------------------------------
-  scene.add(new THREE.AmbientLight('#9fb6cc', 0.18));
-  scene.add(new THREE.HemisphereLight('#8da9c4', '#2c353f', 0.45));
+  scene.add(new THREE.AmbientLight('#9fb6cc', 0.42));
+  scene.add(new THREE.HemisphereLight('#8da9c4', '#46545f', 0.82));
 
-  const moon = new THREE.DirectionalLight('#fff2dc', 2.2);
+  const moon = new THREE.DirectionalLight('#fff2dc', 2.7);
   moon.position.set(-18, 26, -20);
   moon.target.position.set(0, 0.5, 0);
   moon.castShadow = true;
@@ -211,11 +211,11 @@ export function buildSpookyHouse(
   moonDisc.position.set(-24, 21, -42);
   scene.add(moonDisc);
 
-  const fireLight = new THREE.PointLight('#ff9f38', 28, 18, 1.6);
+  const fireLight = new THREE.PointLight('#ff9f38', 34, 20, 1.6);
   fireLight.position.set(-8.5, 1.8, 1.2);
   scene.add(fireLight);
 
-  const hallLight = new THREE.PointLight('#7cc4ef', 18, 22, 1.5);
+  const hallLight = new THREE.PointLight('#7cc4ef', 26, 26, 1.5);
   hallLight.position.set(2.5, 3.6, 0.8);
   scene.add(hallLight);
 
