@@ -147,7 +147,6 @@ export class Effects {
   private blastSphereGeo: THREE.BufferGeometry;
   private blastRingGeo: THREE.BufferGeometry;
   private smokeGeo: THREE.BufferGeometry;
-  private outlineMat: THREE.MeshBasicMaterial;
   private flareTex: THREE.Texture;
   private bloodTex: THREE.Texture;
   private tracerGeo: THREE.BufferGeometry;
@@ -170,7 +169,6 @@ export class Effects {
     this.blastRingGeo.userData.shared = true;
     this.smokeGeo = new THREE.IcosahedronGeometry(1, 0);
     this.smokeGeo.userData.shared = true;
-    this.outlineMat = new THREE.MeshBasicMaterial({ color: '#111111', side: THREE.BackSide });
 
     this.tracerGeo = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true);
     this.tracerGeo.rotateX(Math.PI / 2); // align the cylinder's long axis to +Z
@@ -495,10 +493,6 @@ export class Effects {
       depthWrite: false,
     });
     const fireball = new THREE.Mesh(this.blastSphereGeo, fireballMat);
-    const fbOutline = new THREE.Mesh(this.blastSphereGeo, this.outlineMat);
-    fbOutline.scale.setScalar(1.06);
-    fbOutline.userData.isOutline = true;
-    fireball.add(fbOutline);
     fireball.scale.setScalar(0.3);
     group.add(fireball);
 
@@ -545,11 +539,6 @@ export class Effects {
     for (let i = 0; i < puffCount; i++) {
       const mat = smokeMats[i % smokeMats.length];
       const puff = new THREE.Mesh(this.smokeGeo, mat);
-      const puffOutline = new THREE.Mesh(this.smokeGeo, this.outlineMat);
-      puffOutline.scale.setScalar(1.07);
-      puffOutline.userData.isOutline = true;
-      puff.add(puffOutline);
-
       const angle = (i / puffCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
       const ringTier = i < 10 ? 1 : 0.45;
       const horizSpeed = (2.6 + Math.random() * 2.8) * ringTier;

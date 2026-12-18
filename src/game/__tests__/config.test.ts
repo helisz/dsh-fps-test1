@@ -179,7 +179,6 @@ describe('game configuration', () => {
     expect(def.antiAlias).toBe(true);
     expect(def.shadows).toBe('auto');
     expect(def.resolutionScale).toBe(0);
-    expect(def.outlines).toBe('auto');
     expect(def.postProcessing).toBe('auto');
     expect(def.showFps).toBe(false);
 
@@ -189,7 +188,6 @@ describe('game configuration', () => {
       antiAlias: true,
       shadows: 'low',
       resolutionScale: 1.0,
-      outlines: true,
       postProcessing: false,
       showFps: false,
     });
@@ -200,7 +198,6 @@ describe('game configuration', () => {
       antiAlias: true,
       shadows: 'off',
       resolutionScale: 0.85,
-      outlines: false,
       postProcessing: false,
       showFps: false,
     });
@@ -210,7 +207,6 @@ describe('game configuration', () => {
       antiAlias: false,
       shadows: 'high',
       resolutionScale: 2.5,
-      outlines: 'on',
       postProcessing: 'on',
       showFps: true,
     });
@@ -221,7 +217,6 @@ describe('game configuration', () => {
       antiAlias: false,
       shadows: 'high',
       resolutionScale: 1.5,
-      outlines: true,
       postProcessing: true,
       showFps: true,
     });

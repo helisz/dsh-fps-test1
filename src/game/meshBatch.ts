@@ -317,29 +317,26 @@ export function createBlobShadow(diameter = 1.05): THREE.Mesh {
 }
 
 let currentBlobShadows = false;
-let currentShowOutlines = true;
 
-export function setRenderFlags(opts: { blobShadows: boolean; showOutlines: boolean }): void {
+export function setRenderFlags(opts: { blobShadows: boolean }): void {
   currentBlobShadows = opts.blobShadows;
-  currentShowOutlines = opts.showOutlines;
 }
 
 export function setLowTierRendering(low: boolean): void {
-  setRenderFlags({ blobShadows: low, showOutlines: !low });
+  setRenderFlags({ blobShadows: low });
 }
 
-/** Syncs blob-shadow and outline visibility on an object subtree for the active graphics settings. */
+/** Syncs blob-shadow visibility on an object subtree and keeps legacy outlines hidden. */
 export function applyTierToObject(
   root: THREE.Object3D,
-  opts: { blobShadows?: boolean; showOutlines?: boolean } = {},
+  opts: { blobShadows?: boolean } = {},
 ): void {
   const blobShadows = opts.blobShadows ?? currentBlobShadows;
-  const showOutlines = opts.showOutlines ?? currentShowOutlines;
   root.traverse((obj) => {
     if (obj.userData.isBlobShadow) {
       obj.visible = blobShadows;
     } else if (obj.userData.isOutline) {
-      obj.visible = showOutlines;
+      obj.visible = false;
     }
   });
 }

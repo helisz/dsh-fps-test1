@@ -53,27 +53,27 @@ interface GunMaterials {
   dark: THREE.MeshStandardMaterial;
   metal: THREE.MeshStandardMaterial;
   light: THREE.MeshStandardMaterial;
-  grip: THREE.MeshToonMaterial;
-  wood: THREE.MeshToonMaterial;
-  accentBlue: THREE.MeshToonMaterial;
-  accentRed: THREE.MeshToonMaterial;
+  grip: THREE.MeshStandardMaterial;
+  wood: THREE.MeshStandardMaterial;
+  accentBlue: THREE.MeshStandardMaterial;
+  accentRed: THREE.MeshStandardMaterial;
   glow: THREE.MeshBasicMaterial;
   lens: THREE.MeshBasicMaterial;
   // Blue Spec-Ops first-person arm materials
-  blueSuit: THREE.MeshToonMaterial;
-  blueSuitDark: THREE.MeshToonMaterial;
-  blueArmor: THREE.MeshToonMaterial;
-  blueArmorLight: THREE.MeshToonMaterial;
-  blueTrim: THREE.MeshToonMaterial;
-  blueGlove: THREE.MeshToonMaterial;
+  blueSuit: THREE.MeshStandardMaterial;
+  blueSuitDark: THREE.MeshStandardMaterial;
+  blueArmor: THREE.MeshStandardMaterial;
+  blueArmorLight: THREE.MeshStandardMaterial;
+  blueTrim: THREE.MeshStandardMaterial;
+  blueGlove: THREE.MeshStandardMaterial;
   // Red Desert Ranger first-person arm materials
-  redShirt: THREE.MeshToonMaterial;
-  redShirtCuff: THREE.MeshToonMaterial;
-  redSkin: THREE.MeshToonMaterial;
-  redWrap: THREE.MeshToonMaterial;
-  redWrapDark: THREE.MeshToonMaterial;
-  redGlove: THREE.MeshToonMaterial;
-  redGloveDark: THREE.MeshToonMaterial;
+  redShirt: THREE.MeshStandardMaterial;
+  redShirtCuff: THREE.MeshStandardMaterial;
+  redSkin: THREE.MeshStandardMaterial;
+  redWrap: THREE.MeshStandardMaterial;
+  redWrapDark: THREE.MeshStandardMaterial;
+  redGlove: THREE.MeshStandardMaterial;
+  redGloveDark: THREE.MeshStandardMaterial;
 }
 
 let mats: GunMaterials | null = null;
@@ -195,15 +195,15 @@ function attachFirstPersonOptic(
 function gunMaterials(): GunMaterials {
   if (!mats) {
     mats = {
-      dark: metalMaterial('#172638', { roughness: 0.36, envMapIntensity: 1.0 }),
-      metal: metalMaterial('#2f455d', { roughness: 0.28, envMapIntensity: 1.1 }),
-      light: metalMaterial('#56728e', { roughness: 0.3, envMapIntensity: 1.1 }),
-      grip: toonMaterial('#22303e'),
-      wood: toonMaterial('#9b5d31'),
-      accentBlue: toonMaterial(PALETTE.blue),
-      accentRed: toonMaterial(PALETTE.red),
-      glow: new THREE.MeshBasicMaterial({ color: new THREE.Color('#8deaff').multiplyScalar(1.8) }),
-      lens: new THREE.MeshBasicMaterial({ color: new THREE.Color('#bff9ff').multiplyScalar(1.8) }),
+      dark: metalMaterial('#1c2a38', { roughness: 0.3, metalness: 0.78, envMapIntensity: 1.0 }),
+      metal: metalMaterial('#2f455d', { roughness: 0.28, metalness: 0.78, envMapIntensity: 1.1 }),
+      light: metalMaterial('#56728e', { roughness: 0.26, metalness: 0.78, envMapIntensity: 1.1 }),
+      grip: toonMaterial('#22303e', { roughness: 0.82, metalness: 0.05 }),
+      wood: toonMaterial('#5b6470', { roughness: 0.82, metalness: 0.05 }),
+      accentBlue: toonMaterial(PALETTE.blue, { roughness: 0.82, metalness: 0.05 }),
+      accentRed: toonMaterial(PALETTE.red, { roughness: 0.82, metalness: 0.05 }),
+      glow: new THREE.MeshBasicMaterial({ color: new THREE.Color('#4fe3ff').multiplyScalar(1.5) }),
+      lens: new THREE.MeshBasicMaterial({ color: new THREE.Color('#4fe3ff').multiplyScalar(1.4) }),
       blueSuit: toonMaterial('#2E333B'),
       blueSuitDark: toonMaterial('#22262D'),
       blueArmor: toonMaterial('#3A404A'),

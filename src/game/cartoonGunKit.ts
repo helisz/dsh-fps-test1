@@ -36,22 +36,22 @@ export interface CartoonTextures {
 }
 
 export interface CartoonMaterials {
-  metal: THREE.MeshToonMaterial;
-  metalDark: THREE.MeshToonMaterial;
-  metalLight: THREE.MeshToonMaterial;
-  khaki: THREE.MeshToonMaterial;
-  khakiDark: THREE.MeshToonMaterial;
-  khakiLight: THREE.MeshToonMaterial;
-  orange: THREE.MeshToonMaterial;
-  orangeDark: THREE.MeshToonMaterial;
-  bandage: THREE.MeshToonMaterial;
-  bandageDark: THREE.MeshToonMaterial;
-  olive: THREE.MeshToonMaterial;
-  rubber: THREE.MeshToonMaterial;
-  hazard: THREE.MeshToonMaterial;
-  brass: THREE.MeshToonMaterial;
-  brassDark: THREE.MeshToonMaterial;
-  shellRed: THREE.MeshToonMaterial;
+  metal: THREE.MeshStandardMaterial;
+  metalDark: THREE.MeshStandardMaterial;
+  metalLight: THREE.MeshStandardMaterial;
+  khaki: THREE.MeshStandardMaterial;
+  khakiDark: THREE.MeshStandardMaterial;
+  khakiLight: THREE.MeshStandardMaterial;
+  orange: THREE.MeshStandardMaterial;
+  orangeDark: THREE.MeshStandardMaterial;
+  bandage: THREE.MeshStandardMaterial;
+  bandageDark: THREE.MeshStandardMaterial;
+  olive: THREE.MeshStandardMaterial;
+  rubber: THREE.MeshStandardMaterial;
+  hazard: THREE.MeshStandardMaterial;
+  brass: THREE.MeshStandardMaterial;
+  brassDark: THREE.MeshStandardMaterial;
+  shellRed: THREE.MeshStandardMaterial;
   glowCyan: THREE.MeshBasicMaterial;
   glowOrange: THREE.MeshBasicMaterial;
   lensBlue: THREE.MeshBasicMaterial;
@@ -295,25 +295,25 @@ function getAssets(): CartoonAssets {
     lens: canvasTexture(128, 128, paintLens),
   };
   const mats: CartoonMaterials = {
-    metal: toonMaterial(CARTOON_COLORS.metal),
-    metalDark: toonMaterial(CARTOON_COLORS.metalDark),
-    metalLight: toonMaterial(CARTOON_COLORS.metalLight),
-    khaki: toonMaterial(CARTOON_COLORS.khaki),
-    khakiDark: toonMaterial(CARTOON_COLORS.khakiDark),
-    khakiLight: toonMaterial(CARTOON_COLORS.khakiLight),
-    orange: toonMaterial(CARTOON_COLORS.orange),
-    orangeDark: toonMaterial(CARTOON_COLORS.orangeDark),
-    bandage: toonMaterial(CARTOON_COLORS.bandage),
-    bandageDark: toonMaterial(CARTOON_COLORS.bandageDark),
-    olive: toonMaterial(CARTOON_COLORS.olive),
-    rubber: toonMaterial(CARTOON_COLORS.rubber),
-    hazard: toonMaterial(CARTOON_COLORS.hazard),
-    brass: toonMaterial(CARTOON_COLORS.brass),
-    brassDark: toonMaterial(CARTOON_COLORS.brassDark),
-    shellRed: toonMaterial(CARTOON_COLORS.shellRed),
-    glowCyan: new THREE.MeshBasicMaterial({ color: new THREE.Color('#33f0ff').multiplyScalar(1.8), toneMapped: false }),
-    glowOrange: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb833').multiplyScalar(1.7), toneMapped: false }),
-    lensBlue: new THREE.MeshBasicMaterial({ color: new THREE.Color('#8ff1ff').multiplyScalar(1.6), toneMapped: false }),
+    metal: toonMaterial(CARTOON_COLORS.metal, { roughness: 0.28, metalness: 0.78, envMapIntensity: 1.05 }),
+    metalDark: toonMaterial(CARTOON_COLORS.metalDark, { roughness: 0.3, metalness: 0.78, envMapIntensity: 1.0 }),
+    metalLight: toonMaterial(CARTOON_COLORS.metalLight, { roughness: 0.26, metalness: 0.78, envMapIntensity: 1.1 }),
+    khaki: toonMaterial(CARTOON_COLORS.khaki, { roughness: 0.82, metalness: 0.05 }),
+    khakiDark: toonMaterial(CARTOON_COLORS.khakiDark, { roughness: 0.84, metalness: 0.05 }),
+    khakiLight: toonMaterial(CARTOON_COLORS.khakiLight, { roughness: 0.8, metalness: 0.05 }),
+    orange: toonMaterial(CARTOON_COLORS.orange, { roughness: 0.82, metalness: 0.05 }),
+    orangeDark: toonMaterial(CARTOON_COLORS.orangeDark, { roughness: 0.84, metalness: 0.05 }),
+    bandage: toonMaterial(CARTOON_COLORS.bandage, { roughness: 0.86, metalness: 0.02 }),
+    bandageDark: toonMaterial(CARTOON_COLORS.bandageDark, { roughness: 0.88, metalness: 0.02 }),
+    olive: toonMaterial(CARTOON_COLORS.olive, { roughness: 0.84, metalness: 0.05 }),
+    rubber: toonMaterial(CARTOON_COLORS.rubber, { roughness: 0.88, metalness: 0.03 }),
+    hazard: toonMaterial(CARTOON_COLORS.hazard, { roughness: 0.8, metalness: 0.05 }),
+    brass: toonMaterial(CARTOON_COLORS.brass, { roughness: 0.3, metalness: 0.78, envMapIntensity: 1.05 }),
+    brassDark: toonMaterial(CARTOON_COLORS.brassDark, { roughness: 0.34, metalness: 0.78, envMapIntensity: 1.0 }),
+    shellRed: toonMaterial(CARTOON_COLORS.shellRed, { roughness: 0.55, metalness: 0.2 }),
+    glowCyan: new THREE.MeshBasicMaterial({ color: new THREE.Color('#4fe3ff').multiplyScalar(1.5), toneMapped: false }),
+    glowOrange: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff9f38').multiplyScalar(1.45), toneMapped: false }),
+    lensBlue: new THREE.MeshBasicMaterial({ color: new THREE.Color('#4fe3ff').multiplyScalar(1.4), toneMapped: false }),
   };
   assetCache = { mats, tex };
   return assetCache;

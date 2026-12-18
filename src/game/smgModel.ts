@@ -30,19 +30,19 @@ interface SmgTextures {
 }
 
 interface SmgMaterials {
-  metal: THREE.MeshToonMaterial;
-  metalDark: THREE.MeshToonMaterial;
-  metalLight: THREE.MeshToonMaterial;
-  khaki: THREE.MeshToonMaterial;
-  khakiDark: THREE.MeshToonMaterial;
-  khakiLight: THREE.MeshToonMaterial;
-  orange: THREE.MeshToonMaterial;
-  orangeDark: THREE.MeshToonMaterial;
-  bandage: THREE.MeshToonMaterial;
-  bandageDark: THREE.MeshToonMaterial;
-  olive: THREE.MeshToonMaterial;
-  rubber: THREE.MeshToonMaterial;
-  hazard: THREE.MeshToonMaterial;
+  metal: THREE.MeshStandardMaterial;
+  metalDark: THREE.MeshStandardMaterial;
+  metalLight: THREE.MeshStandardMaterial;
+  khaki: THREE.MeshStandardMaterial;
+  khakiDark: THREE.MeshStandardMaterial;
+  khakiLight: THREE.MeshStandardMaterial;
+  orange: THREE.MeshStandardMaterial;
+  orangeDark: THREE.MeshStandardMaterial;
+  bandage: THREE.MeshStandardMaterial;
+  bandageDark: THREE.MeshStandardMaterial;
+  olive: THREE.MeshStandardMaterial;
+  rubber: THREE.MeshStandardMaterial;
+  hazard: THREE.MeshStandardMaterial;
   glowCyan: THREE.MeshBasicMaterial;
 }
 
@@ -236,20 +236,20 @@ function getAssets(): SmgAssets {
     energy: canvasTexture(256, 72, paintEnergy),
   };
   const mats: SmgMaterials = {
-    metal: toonMaterial(SMG_COLORS.metal),
-    metalDark: toonMaterial(SMG_COLORS.metalDark),
-    metalLight: toonMaterial(SMG_COLORS.metalLight),
-    khaki: toonMaterial(SMG_COLORS.khaki),
-    khakiDark: toonMaterial(SMG_COLORS.khakiDark),
-    khakiLight: toonMaterial(SMG_COLORS.khakiLight),
-    orange: toonMaterial(SMG_COLORS.orange),
-    orangeDark: toonMaterial(SMG_COLORS.orangeDark),
-    bandage: toonMaterial(SMG_COLORS.bandage),
-    bandageDark: toonMaterial(SMG_COLORS.bandageDark),
-    olive: toonMaterial(SMG_COLORS.olive),
-    rubber: toonMaterial(SMG_COLORS.rubber),
-    hazard: toonMaterial(SMG_COLORS.hazard),
-    glowCyan: new THREE.MeshBasicMaterial({ color: new THREE.Color('#33f0ff').multiplyScalar(1.8), toneMapped: false }),
+    metal: toonMaterial(SMG_COLORS.metal, { roughness: 0.28, metalness: 0.78, envMapIntensity: 1.05 }),
+    metalDark: toonMaterial(SMG_COLORS.metalDark, { roughness: 0.3, metalness: 0.78, envMapIntensity: 1.0 }),
+    metalLight: toonMaterial(SMG_COLORS.metalLight, { roughness: 0.26, metalness: 0.78, envMapIntensity: 1.1 }),
+    khaki: toonMaterial(SMG_COLORS.khaki, { roughness: 0.82, metalness: 0.05 }),
+    khakiDark: toonMaterial(SMG_COLORS.khakiDark, { roughness: 0.84, metalness: 0.05 }),
+    khakiLight: toonMaterial(SMG_COLORS.khakiLight, { roughness: 0.8, metalness: 0.05 }),
+    orange: toonMaterial(SMG_COLORS.orange, { roughness: 0.82, metalness: 0.05 }),
+    orangeDark: toonMaterial(SMG_COLORS.orangeDark, { roughness: 0.84, metalness: 0.05 }),
+    bandage: toonMaterial(SMG_COLORS.bandage, { roughness: 0.86, metalness: 0.02 }),
+    bandageDark: toonMaterial(SMG_COLORS.bandageDark, { roughness: 0.88, metalness: 0.02 }),
+    olive: toonMaterial(SMG_COLORS.olive, { roughness: 0.84, metalness: 0.05 }),
+    rubber: toonMaterial(SMG_COLORS.rubber, { roughness: 0.88, metalness: 0.03 }),
+    hazard: toonMaterial(SMG_COLORS.hazard, { roughness: 0.8, metalness: 0.05 }),
+    glowCyan: new THREE.MeshBasicMaterial({ color: new THREE.Color('#4fe3ff').multiplyScalar(1.5), toneMapped: false }),
   };
   assets = { mats, tex };
   return assets;

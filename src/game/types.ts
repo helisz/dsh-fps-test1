@@ -26,7 +26,6 @@ export interface ResolvedGraphicsOptions {
   antiAlias: boolean;
   shadows: ResolvedShadowQuality;
   resolutionScale: number;
-  outlines: boolean;
   postProcessing: boolean;
   showFps: boolean;
 }
@@ -44,7 +43,6 @@ export interface GameSettings {
   shadows: ShadowQuality;
   /** 0 = auto (preset default), otherwise 0.6..1.5 explicit pixelRatio multiplier. */
   resolutionScale: number;
-  outlines: TriToggle;
   postProcessing: TriToggle;
   showFps: boolean;
   /** Mobile haptic vibration intensity (0 = off, 0..1). */

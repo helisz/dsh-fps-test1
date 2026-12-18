@@ -80,7 +80,7 @@ describe('meshBatch optimization', () => {
     expect(meshesA[0].geometry.userData.shared).toBe(true);
   });
 
-  it('toggles blob shadows and outlines cleanly across low/high graphics tiers', () => {
+  it('toggles blob shadows cleanly and keeps legacy outlines hidden across tiers', () => {
     const root = new THREE.Group();
     const blob = createBlobShadow(1.1);
     const outline = new THREE.Mesh(
@@ -98,6 +98,6 @@ describe('meshBatch optimization', () => {
     setLowTierRendering(false);
     applyTierToObject(root);
     expect(blob.visible).toBe(false);
-    expect(outline.visible).toBe(true);
+    expect(outline.visible).toBe(false);
   });
 });

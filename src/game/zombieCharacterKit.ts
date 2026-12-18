@@ -12,9 +12,9 @@ type Ctx = CanvasRenderingContext2D;
 // Materials
 // ---------------------------------------------------------------------------
 
-const toonCache = new Map<string, THREE.MeshToonMaterial>();
-/** Cached MeshToonMaterial (artKit.toonMaterial) keyed by colour + emissive options. */
-export function zToon(color: string, options: THREE.MeshToonMaterialParameters = {}): THREE.MeshToonMaterial {
+const toonCache = new Map<string, THREE.MeshStandardMaterial>();
+/** Cached standard material (artKit.toonMaterial alias) keyed by colour + options. */
+export function zToon(color: string, options: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
   const key = [
     color,
     String(options.emissive ?? ''),
@@ -478,7 +478,7 @@ function makeClothTexture(part: 'walker-front' | 'walker-back' | 'runner-front' 
 const faceTexCache = new Map<ZombieKind, THREE.CanvasTexture>();
 const faceMatCache = new Map<ZombieKind, THREE.MeshBasicMaterial>();
 const clothTexCache = new Map<string, THREE.CanvasTexture>();
-const clothMatCache = new Map<string, THREE.MeshToonMaterial>();
+const clothMatCache = new Map<string, THREE.MeshStandardMaterial>();
 
 /** Transparent face overlay drawn over the toon head sphere (sockets, brows, mouth, teeth). */
 export function faceMaterial(kind: ZombieKind): THREE.MeshBasicMaterial {
@@ -505,7 +505,7 @@ export function faceMaterial(kind: ZombieKind): THREE.MeshBasicMaterial {
 }
 
 /** Transparent MeshToonMaterial decal (shirt/tank details) or opaque textured apron/canvas. */
-export function clothMaterial(part: 'walker-front' | 'walker-back' | 'runner-front' | 'runner-back' | 'spitter-apron' | 'brute-apron'): THREE.MeshToonMaterial {
+export function clothMaterial(part: 'walker-front' | 'walker-back' | 'runner-front' | 'runner-back' | 'spitter-apron' | 'brute-apron'): THREE.MeshStandardMaterial {
   let mat = clothMatCache.get(part);
   if (!mat) {
     let tex = clothTexCache.get(part);

@@ -125,26 +125,11 @@ const botShieldFlashMaterial = new THREE.MeshBasicMaterial({
 // ---------------------------------------------------------------------------
 // Shared materials (cached across rigs; Bot.dispose only frees geometries).
 // ---------------------------------------------------------------------------
-let charGradient: THREE.DataTexture | null = null;
-
-function getCharGradient(): THREE.DataTexture {
-  if (!charGradient) {
-    const data = new Uint8Array([88, 168, 248]);
-    const tex = new THREE.DataTexture(data, data.length, 1, THREE.RedFormat);
-    tex.minFilter = THREE.NearestFilter;
-    tex.magFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
-    tex.needsUpdate = true;
-    charGradient = tex;
-  }
-  return charGradient;
-}
-
 function charToon(
   color: THREE.ColorRepresentation,
-  options: THREE.MeshToonMaterialParameters = {},
-): THREE.MeshToonMaterial {
-  return toonMaterial(color, { gradientMap: getCharGradient(), ...options });
+  options: THREE.MeshStandardMaterialParameters = {},
+): THREE.MeshStandardMaterial {
+  return toonMaterial(color, options);
 }
 
 let redFaceTexture: THREE.CanvasTexture | null = null;
@@ -260,45 +245,45 @@ function getRedFaceTexture(): THREE.CanvasTexture {
 }
 
 interface BlueMats {
-  suit: THREE.MeshToonMaterial;
-  suitDark: THREE.MeshToonMaterial;
-  armor: THREE.MeshToonMaterial;
-  armorLight: THREE.MeshToonMaterial;
-  blue: THREE.MeshToonMaterial;
-  blueDark: THREE.MeshToonMaterial;
-  boot: THREE.MeshToonMaterial;
-  sole: THREE.MeshToonMaterial;
-  glove: THREE.MeshToonMaterial;
+  suit: THREE.MeshStandardMaterial;
+  suitDark: THREE.MeshStandardMaterial;
+  armor: THREE.MeshStandardMaterial;
+  armorLight: THREE.MeshStandardMaterial;
+  blue: THREE.MeshStandardMaterial;
+  blueDark: THREE.MeshStandardMaterial;
+  boot: THREE.MeshStandardMaterial;
+  sole: THREE.MeshStandardMaterial;
+  glove: THREE.MeshStandardMaterial;
 }
 
 interface RedMats {
-  shirt: THREE.MeshToonMaterial;
-  shirtShade: THREE.MeshToonMaterial;
-  pants: THREE.MeshToonMaterial;
-  pantsShade: THREE.MeshToonMaterial;
-  rig: THREE.MeshToonMaterial;
-  rigLight: THREE.MeshToonMaterial;
-  rigDark: THREE.MeshToonMaterial;
-  red: THREE.MeshToonMaterial;
-  redDark: THREE.MeshToonMaterial;
-  skin: THREE.MeshToonMaterial;
-  hair: THREE.MeshToonMaterial;
-  hairLight: THREE.MeshToonMaterial;
-  poncho: THREE.MeshToonMaterial;
-  boot: THREE.MeshToonMaterial;
-  bootDark: THREE.MeshToonMaterial;
-  sole: THREE.MeshToonMaterial;
-  glove: THREE.MeshToonMaterial;
-  gloveDark: THREE.MeshToonMaterial;
-  knee: THREE.MeshToonMaterial;
+  shirt: THREE.MeshStandardMaterial;
+  shirtShade: THREE.MeshStandardMaterial;
+  pants: THREE.MeshStandardMaterial;
+  pantsShade: THREE.MeshStandardMaterial;
+  rig: THREE.MeshStandardMaterial;
+  rigLight: THREE.MeshStandardMaterial;
+  rigDark: THREE.MeshStandardMaterial;
+  red: THREE.MeshStandardMaterial;
+  redDark: THREE.MeshStandardMaterial;
+  skin: THREE.MeshStandardMaterial;
+  hair: THREE.MeshStandardMaterial;
+  hairLight: THREE.MeshStandardMaterial;
+  poncho: THREE.MeshStandardMaterial;
+  boot: THREE.MeshStandardMaterial;
+  bootDark: THREE.MeshStandardMaterial;
+  sole: THREE.MeshStandardMaterial;
+  glove: THREE.MeshStandardMaterial;
+  gloveDark: THREE.MeshStandardMaterial;
+  knee: THREE.MeshStandardMaterial;
 }
 
 interface CharMats {
-  ink: THREE.MeshToonMaterial;
-  metal: THREE.MeshToonMaterial;
+  ink: THREE.MeshStandardMaterial;
+  metal: THREE.MeshStandardMaterial;
   visor: THREE.MeshBasicMaterial;
   visorCore: THREE.MeshBasicMaterial;
-  redFace: THREE.MeshToonMaterial;
+  redFace: THREE.MeshStandardMaterial;
   blue: BlueMats;
   red: RedMats;
 }
@@ -753,7 +738,7 @@ function buildRedHead(head: THREE.Group, m: RedMats, c: CharMats): THREE.Group {
     { rx: 0.38, outline: 1.05 },
   );
 
-  const spikes: Array<[number, number, number, number, number, number, boolean, THREE.MeshToonMaterial?]> = [
+  const spikes: Array<[number, number, number, number, number, number, boolean, THREE.MeshStandardMaterial?]> = [
     [0.0, 0.185, 0.01, -0.18, 0.02, 0.06, true],
     [-0.1, 0.175, -0.025, -0.1, 0.0, 0.5, true],
     [0.1, 0.175, -0.025, -0.1, 0.0, -0.5, true],
@@ -1004,10 +989,6 @@ function createStunStars(): { group: THREE.Group; stars: THREE.Mesh[] } {
     const a = (i / 3) * Math.PI * 2;
     const star = new THREE.Mesh(sharedStarGeo, sharedStarMat);
     star.position.set(Math.cos(a) * radius, 0, Math.sin(a) * radius);
-    const outline = new THREE.Mesh(sharedStarGeo, sharedStarOutlineMat);
-    outline.scale.setScalar(1.18);
-    outline.userData.isOutline = true;
-    star.add(outline);
     group.add(star);
     stars.push(star);
   }

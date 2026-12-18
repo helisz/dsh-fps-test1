@@ -28,33 +28,31 @@ export const PALETTE = {
   bloodDark: '#7c0b16',
 };
 
-let gradientMap: THREE.DataTexture | null = null;
+type ToonOptions = THREE.MeshStandardMaterialParameters & { flatShading?: boolean };
 
-/** A 5-step ramp keeps lighting chunky and cartoonish. */
-export function getToonGradient(): THREE.DataTexture {
-  if (!gradientMap) {
-    const data = new Uint8Array([74, 124, 178, 224, 255]);
-    const tex = new THREE.DataTexture(data, data.length, 1, THREE.RedFormat);
-    tex.minFilter = THREE.NearestFilter;
-    tex.magFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
-    tex.needsUpdate = true;
-    gradientMap = tex;
-  }
-  return gradientMap;
+/** Cold, low-saturation industrial palette grade shared by legacy "toon" surfaces. */
+function coldGradeColor(input: THREE.ColorRepresentation): THREE.Color {
+  const color = new THREE.Color(input);
+  const hsl = { h: 0, s: 0, l: 0 };
+  color.getHSL(hsl);
+  color.setHSL(hsl.h, hsl.s * 0.48, Math.min(1, hsl.l * 0.88));
+  color.lerp(new THREE.Color('#8da9c4'), 0.08);
+  return color;
 }
 
-type ToonOptions = THREE.MeshToonMaterialParameters & { flatShading?: boolean };
-
+/**
+ * Legacy alias kept for compatibility. The visual style is now clean PBR
+ * (MeshStandardMaterial) instead of cel shading, with cold industrial grading.
+ */
 export function toonMaterial(
   color: THREE.ColorRepresentation,
   options: ToonOptions = {},
-): THREE.MeshToonMaterial {
-  // MeshToonMaterial has no flatShading switch; faceting is handled per geometry.
+): THREE.MeshStandardMaterial {
   const { flatShading: _flatShading, ...rest } = options;
-  return new THREE.MeshToonMaterial({
-    color,
-    gradientMap: getToonGradient(),
+  return new THREE.MeshStandardMaterial({
+    color: coldGradeColor(color),
+    roughness: 0.82,
+    metalness: 0.05,
     ...rest,
   });
 }
@@ -265,25 +263,46 @@ export function faceted(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   return g;
 }
 
-let outlineMat: THREE.MeshBasicMaterial | null = null;
+const noOutline = new THREE.Mesh();
+noOutline.name = 'outline-disabled';
 
 export function getOutlineMaterial(): THREE.MeshBasicMaterial {
-  if (!outlineMat) {
-    outlineMat = new THREE.MeshBasicMaterial({ color: 0x0b1b31, side: THREE.BackSide });
-  }
-  return outlineMat;
+  return new THREE.MeshBasicMaterial({ color: 0x22252a, side: THREE.BackSide });
 }
 
-/** Inverted-hull outline. Good for chunky cartoon characters and guns. */
-export function addOutline(mesh: THREE.Mesh, scale = 1.045): THREE.Mesh {
-  const outline = new THREE.Mesh(mesh.geometry, getOutlineMaterial());
-  outline.scale.multiplyScalar(scale);
-  outline.castShadow = false;
-  outline.receiveShadow = false;
-  outline.name = 'outline';
-  outline.userData.isOutline = true;
-  mesh.add(outline);
-  return outline;
+/** Outlines are disabled in the clean sci-fi visual style; returns an unattached dummy. */
+export function addOutline(_mesh: THREE.Mesh, _scale = 1.045): THREE.Mesh {
+  return noOutline;
+}
+
+/** Normalizes one texture to smooth linear filtering with mipmaps and capped anisotropy. */
+export function smoothTexture<T extends THREE.Texture>(tex: T, maxAnisotropy = 4): T {
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = Math.min(4, Math.max(1, maxAnisotropy || 4));
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Smooths every texture referenced by materials in a scene subtree. */
+export function smoothSceneTextures(root: THREE.Object3D, maxAnisotropy = 4): void {
+  const seen = new Set<THREE.Texture>();
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.material) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of mats) {
+      for (const key of Object.keys(mat)) {
+        const value = (mat as unknown as Record<string, unknown>)[key];
+        const tex = value as THREE.Texture | null;
+        if (tex && (tex as THREE.Texture).isTexture && !seen.has(tex)) {
+          seen.add(tex);
+          smoothTexture(tex, maxAnisotropy);
+        }
+      }
+    }
+  });
 }
 
 export function mulberry32(seed: number): () => number {
@@ -310,6 +329,9 @@ export function canvasTexture(
   draw(ctx, width, height);
   const tex = new THREE.CanvasTexture(canvas);
   if (options.srgb !== false) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
   tex.anisotropy = options.anisotropy ?? 4;
   if (options.repeat) {
     tex.wrapS = THREE.RepeatWrapping;

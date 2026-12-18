@@ -58,8 +58,8 @@ export function buildDestinyArena(
     capHigh?: boolean,
   ) => THREE.BufferGeometry,
 ): DestinyArenaBuildResult {
-  scene.background = new THREE.Color('#bfe8ff');
-  scene.fog = new THREE.FogExp2('#cfe9ff', 0.0048);
+  scene.background = new THREE.Color('#586d82');
+  scene.fog = new THREE.FogExp2(0x586d82, 0.014);
 
   const rng = mulberry32(0xde57a17);
 
@@ -70,29 +70,29 @@ export function buildDestinyArena(
     256,
     256,
     (ctx, w, h) => {
-      ctx.imageSmoothingEnabled = false;
-      ctx.fillStyle = '#918a80';
+      ctx.imageSmoothingEnabled = true;
+      ctx.fillStyle = '#414c57';
       ctx.fillRect(0, 0, w, h);
       const tiles = 8;
       const cell = w / tiles;
-      const palette = ['#b8b0a4', '#a9a195', '#c2b9ab', '#9b9388', '#b0a79a', '#cabfae'];
+      const palette = ['#5a6774', '#4c5865', '#667481', '#44505c', '#52606d', '#6f7d8a'];
       for (let row = 0; row < tiles; row++) {
         for (let col = 0; col < tiles; col++) {
           const x = col * cell;
           const y = row * cell;
           ctx.fillStyle = palette[Math.floor(rng() * palette.length)];
           ctx.fillRect(x + 2, y + 2, cell - 4, cell - 4);
-          ctx.fillStyle = 'rgba(70,60,50,0.45)';
+          ctx.fillStyle = 'rgba(12,18,25,0.55)';
           ctx.fillRect(x, y, cell, 2);
           ctx.fillRect(x, y, 2, cell);
-          ctx.fillStyle = 'rgba(255,248,225,0.28)';
+          ctx.fillStyle = 'rgba(190,214,232,0.22)';
           ctx.fillRect(x + 3, y + 3, cell - 6, 2);
           if (rng() < 0.35) {
-            ctx.fillStyle = 'rgba(60,50,42,0.35)';
+            ctx.fillStyle = 'rgba(15,22,30,0.4)';
             ctx.fillRect(x + 8 + rng() * 10, y + 8 + rng() * 12, 2, 6 + rng() * 10);
           }
           if (rng() < 0.12) {
-            ctx.fillStyle = 'rgba(86,110,82,0.5)';
+            ctx.fillStyle = 'rgba(78,116,128,0.45)';
             ctx.fillRect(x + 6 + rng() * 14, y + 6 + rng() * 14, 5, 4);
           }
         }
@@ -105,8 +105,8 @@ export function buildDestinyArena(
     256,
     256,
     (ctx, w, h) => {
-      ctx.imageSmoothingEnabled = false;
-      ctx.fillStyle = '#6d6257';
+      ctx.imageSmoothingEnabled = true;
+      ctx.fillStyle = '#2d3945';
       ctx.fillRect(0, 0, w, h);
       const rows = 6;
       const rowH = h / rows;
@@ -115,9 +115,9 @@ export function buildDestinyArena(
         const offset = row % 2 === 0 ? 0 : -30;
         for (let col = 0; col < 5; col++) {
           const x = col * 64 + offset + rng() * 6;
-          ctx.fillStyle = ['#c9c0b2', '#b9b0a2', '#d2c8b8', '#a9a093'][Math.floor(rng() * 4)];
+          ctx.fillStyle = ['#556575', '#485765', '#617282', '#3f4d5b'][Math.floor(rng() * 4)];
           ctx.fillRect(x + 2, y + 2, 58, rowH - 4);
-          ctx.fillStyle = 'rgba(60,50,42,0.5)';
+          ctx.fillStyle = 'rgba(12,18,25,0.6)';
           ctx.fillRect(x, y, 60, 2);
           ctx.fillRect(x, y, 2, rowH);
         }
@@ -126,33 +126,33 @@ export function buildDestinyArena(
     { repeat: [2, 1] },
   );
 
-  const rockMat = track(standardMaterial('#6f5e4e', { roughness: 0.98, flatShading: true }));
-  const stoneMat = track(standardMaterial('#e7ddca', { map: stoneTex, roughness: 0.9, metalness: 0.02 }));
-  const wallMat = track(standardMaterial('#d6cbbb', { map: wallTex, roughness: 0.95 }));
-  const darkStoneMat = track(standardMaterial('#8a7d6f', { map: wallTex, roughness: 0.95 }));
+  const rockMat = track(standardMaterial('#38434e', { roughness: 0.95, flatShading: true }));
+  const stoneMat = track(standardMaterial('#92a0ad', { map: stoneTex, roughness: 0.8, metalness: 0.22 }));
+  const wallMat = track(standardMaterial('#7f8d9a', { map: wallTex, roughness: 0.82, metalness: 0.2 }));
+  const darkStoneMat = track(standardMaterial('#4d5a67', { map: wallTex, roughness: 0.86, metalness: 0.22 }));
   const goldMat = track(
     new THREE.MeshStandardMaterial({
-      color: '#ffd166',
-      emissive: new THREE.Color('#ff9d1d'),
-      emissiveIntensity: 1.1,
+      color: '#aab7c4',
+      emissive: new THREE.Color('#4fe3ff'),
+      emissiveIntensity: 0.75,
       roughness: 0.32,
       metalness: 0.45,
     }),
   );
   const conduitMat = track(
     new THREE.MeshStandardMaterial({
-      color: '#ffca55',
-      emissive: new THREE.Color('#ffae28'),
-      emissiveIntensity: 1.25,
+      color: '#5ee7ff',
+      emissive: new THREE.Color('#3fc7e0'),
+      emissiveIntensity: 1.2,
       roughness: 0.35,
       metalness: 0.35,
     }),
   );
   const prismMat = track(
     new THREE.MeshStandardMaterial({
-      color: '#ffe08a',
-      emissive: new THREE.Color('#ffb02e'),
-      emissiveIntensity: 1.6,
+      color: '#8fe9ff',
+      emissive: new THREE.Color('#4fe3ff'),
+      emissiveIntensity: 1.5,
       roughness: 0.12,
       metalness: 0.15,
       transparent: true,
@@ -161,10 +161,10 @@ export function buildDestinyArena(
   );
   conduitMat.userData.destinyConduit = true;
   prismMat.userData.destinyConduit = true;
-  const flameMat = track(new THREE.MeshBasicMaterial({ color: '#ffb347', toneMapped: false }));
+  const flameMat = track(new THREE.MeshBasicMaterial({ color: '#ff9f38', toneMapped: false }));
   const barrierMat = track(
     new THREE.MeshBasicMaterial({
-      color: '#ffcd5a',
+      color: '#ff9f38',
       transparent: true,
       opacity: 0.3,
       side: THREE.DoubleSide,
@@ -179,8 +179,9 @@ export function buildDestinyArena(
   // ---------------------------------------------------------------------------
   // Lighting
   // ---------------------------------------------------------------------------
-  scene.add(new THREE.HemisphereLight('#eef9ff', '#9fb3c2', 1.55));
-  const starlight = new THREE.DirectionalLight('#fff3d6', 2.35);
+  scene.add(new THREE.AmbientLight('#9fb6cc', 0.18));
+  scene.add(new THREE.HemisphereLight('#8da9c4', '#2c353f', 0.45));
+  const starlight = new THREE.DirectionalLight('#fff2dc', 2.2);
   starlight.position.set(16, 32, -14);
   starlight.target.position.set(0, 0, 0);
   starlight.castShadow = true;
@@ -192,10 +193,10 @@ export function buildDestinyArena(
   cam.bottom = -22;
   cam.near = 1;
   cam.far = 80;
-  starlight.shadow.bias = -0.0004;
-  starlight.shadow.normalBias = 0.03;
+  starlight.shadow.bias = -0.0005;
+  starlight.shadow.normalBias = 0.02;
   scene.add(starlight, starlight.target);
-  const warmFill = new THREE.DirectionalLight('#a8d8ff', 0.45);
+  const warmFill = new THREE.DirectionalLight('#5e88b0', 0.16);
   warmFill.position.set(-14, 12, 18);
   scene.add(warmFill);
 
@@ -230,9 +231,9 @@ export function buildDestinyArena(
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color('#3f8fe0') },
-        midColor: { value: new THREE.Color('#a9dcff') },
-        bottomColor: { value: new THREE.Color('#e8f6ff') },
+        topColor: { value: new THREE.Color('#182433') },
+        midColor: { value: new THREE.Color('#2b3d4f') },
+        bottomColor: { value: new THREE.Color('#586d82') },
       },
       vertexShader: SKY_VERT,
       fragmentShader: SKY_FRAG,
@@ -694,8 +695,9 @@ export function buildDestinyArena(
   }
 
   // Two braziers on the upper-right platform.
-  addBrazier(9.2, DESTINY_RAISED_HEIGHT + 0.12, -14.2, 1.0, true);
-  addBrazier(13.8, DESTINY_RAISED_HEIGHT + 0.12, -14.2, 1.0, true);
+  // Emissive flames only (no PointLights) to keep mobile PBR shading cheap.
+  addBrazier(9.2, DESTINY_RAISED_HEIGHT + 0.12, -14.2, 1.0, false);
+  addBrazier(13.8, DESTINY_RAISED_HEIGHT + 0.12, -14.2, 1.0, false);
 
   // Decorative north arch on the upper-left platform (backup gate from the map spec).
   const northArchX = -11.5;

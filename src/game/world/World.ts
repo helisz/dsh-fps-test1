@@ -9,12 +9,10 @@ import {
 } from '../physics';
 import {
   makeBannerTexture,
-  makeCrateTexture,
   makeDotTexture,
   makeIceNormalMap,
   makeIceRoughnessMap,
   makeIceTexture,
-  makeSnowTexture,
   mulberry32,
   pbrMaterial,
   standardMaterial,
@@ -68,6 +66,10 @@ import {
   destinyIsOnMap,
 } from './destinyArenaData';
 import { buildShipment } from './buildShipment';
+import {
+  createShipmentDeckTextures,
+  createShipmentPanelTextures,
+} from '../proceduralTextures';
 import {
   SHIPMENT_HALF_X,
   SHIPMENT_HALF_Z,
@@ -272,8 +274,8 @@ export class World {
       });
     } else {
       this.spawns = TEAM_SPAWNS;
-      this.scene.background = new THREE.Color('#bfe8ff');
-      this.scene.fog = new THREE.FogExp2(0xc7e9ff, 0.0065);
+      this.scene.background = new THREE.Color('#586d82');
+      this.scene.fog = new THREE.FogExp2(0x586d82, 0.014);
 
       this.setupLights();
       this.buildSky();
@@ -295,6 +297,26 @@ export class World {
     this.scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
       if (mesh.geometry && !mesh.geometry.userData?.shared) mesh.geometry.dispose();
+    });
+    const disposedTextures = new Set<THREE.Texture>();
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.material) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        for (const key of Object.keys(mat)) {
+          const tex = (mat as unknown as Record<string, unknown>)[key] as THREE.Texture | null;
+          if (
+            tex &&
+            tex.isTexture &&
+            tex.userData?.disposeWithWorld &&
+            !disposedTextures.has(tex)
+          ) {
+            disposedTextures.add(tex);
+            tex.dispose();
+          }
+        }
+      }
     });
     for (const mat of this.materials) mat.dispose();
   }
@@ -319,15 +341,15 @@ export class World {
 
   private setupLights(): void {
     // Cool, slightly darker ambient fill keeps shadowed faces from floating.
-    const ambient = new THREE.AmbientLight('#9fb6cc', 0.3);
+    const ambient = new THREE.AmbientLight('#9fb6cc', 0.18);
     this.scene.add(ambient);
 
-    const hemi = new THREE.HemisphereLight('#8fa8c8', '#3a4450', 0.46);
+    const hemi = new THREE.HemisphereLight('#8da9c4', '#2c353f', 0.45);
     this.scene.add(hemi);
 
     // Warm key light from a ~45 degree elevation for clear warm/cool contrast.
-    const sun = new THREE.DirectionalLight('#fff1d6', 2.15);
-    sun.position.set(28, 40, 28);
+    const sun = new THREE.DirectionalLight('#fff2dc', 2.2);
+    sun.position.set(26, 38, 28);
     sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -344,11 +366,11 @@ export class World {
     sun.shadow.normalBias = 0.02;
     this.scene.add(sun, sun.target);
 
-    const fill = new THREE.DirectionalLight('#6fa8df', 0.2);
+    const fill = new THREE.DirectionalLight('#5e88b0', 0.16);
     fill.position.set(-30, 18, -26);
     this.scene.add(fill);
 
-    const rim = new THREE.DirectionalLight('#7cc4ef', 0.22);
+    const rim = new THREE.DirectionalLight('#4f9fc8', 0.18);
     rim.position.set(-28, 20, -30);
     this.scene.add(rim);
   }
@@ -370,9 +392,9 @@ export class World {
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color('#4e9ce8') },
-        horizonColor: { value: new THREE.Color('#c9edff') },
-        lowColor: { value: new THREE.Color('#eef9ff') },
+        topColor: { value: new THREE.Color('#182433') },
+        horizonColor: { value: new THREE.Color('#586d82') },
+        lowColor: { value: new THREE.Color('#586d82') },
       },
       vertexShader: SKY_VERT,
       fragmentShader: SKY_FRAG,
@@ -385,11 +407,16 @@ export class World {
   }
 
   private buildFloor(): void {
-    const snowTex = makeSnowTexture();
-    snowTex.userData.keep = true;
+    const deckSet = createShipmentDeckTextures();
+    deckSet.map.repeat.set(8, 6);
+    deckSet.roughnessMap.repeat.set(8, 6);
     const floorMat = this.track(
-      toonMaterial('#e9f6ff', {
-        map: snowTex,
+      standardMaterial('#b7c6d3', {
+        map: deckSet.map,
+        roughnessMap: deckSet.roughnessMap,
+        roughness: 0.7,
+        metalness: 0.6,
+        envMapIntensity: 0.9,
       }),
     );
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 44), floorMat);
@@ -448,11 +475,11 @@ export class World {
 
   private buildWalls(): void {
     const rng = mulberry32(2025);
-    const rockMats = ['#6d97c1', '#84add4', '#5883af', '#79a4ce'].map((c) =>
+    const rockMats = ['#3b4b5c', '#465a6d', '#2f3d4c', '#405263'].map((c) =>
       this.track(toonMaterial(c, { flatShading: true })),
     );
-    const capMat = this.track(toonMaterial('#f4fbff', { flatShading: true }));
-    const thinSnowMat = this.track(toonMaterial('#d8efff', { flatShading: true }));
+    const capMat = this.track(toonMaterial('#9eb0c0', { flatShading: true }));
+    const thinSnowMat = this.track(toonMaterial('#6d8294', { flatShading: true }));
 
     const addSegment = (
       x: number,
@@ -716,11 +743,18 @@ export class World {
   }
 
   private buildObstacles(): void {
-    const crateTex = makeCrateTexture();
-    crateTex.userData.keep = true;
-    const crateMat = this.track(toonMaterial('#ffffff', { map: crateTex }));
-    const snowMat = this.track(toonMaterial('#e1f2ff'));
-    const snowDim = this.track(toonMaterial('#b9d9f2'));
+    const crateSet = createShipmentPanelTextures('crate');
+    const crateMat = this.track(
+      standardMaterial('#ffffff', {
+        map: crateSet.map,
+        roughnessMap: crateSet.roughnessMap,
+        roughness: 0.85,
+        metalness: 0.25,
+        envMapIntensity: 0.5,
+      }),
+    );
+    const snowMat = this.track(toonMaterial('#c6d5e2'));
+    const snowDim = this.track(toonMaterial('#92a6b8'));
     const iceTex = makeIceTexture();
     iceTex.userData.keep = true;
     const iceNormal = makeIceNormalMap();
@@ -952,8 +986,8 @@ export class World {
     const rng = mulberry32(77);
 
     // Distant low-poly mountain ring.
-    const mountainMat = this.track(toonMaterial('#b8dcf5', { flatShading: true }));
-    const peakMat = this.track(toonMaterial('#eef9ff', { flatShading: true }));
+    const mountainMat = this.track(toonMaterial('#40546a', { flatShading: true }));
+    const peakMat = this.track(toonMaterial('#9eb3c6', { flatShading: true }));
     for (let i = 0; i < 11; i++) {
       const angle = (i / 11) * Math.PI * 2 + 0.3;
       const dist = 112 + rng() * 38;
@@ -993,15 +1027,15 @@ export class World {
     }
 
     const trunkGeo = new THREE.CylinderGeometry(0.2, 0.3, 2.2, 6);
-    const trunkMat = this.track(toonMaterial('#6a4428', { flatShading: true }));
+    const trunkMat = this.track(toonMaterial('#3a4652', { flatShading: true }));
     const tierGeo = [
       new THREE.ConeGeometry(2.35, 3.8, 8),
       new THREE.ConeGeometry(1.85, 3.4, 8),
       new THREE.ConeGeometry(1.35, 3.1, 8),
     ];
     const tierHeights = [3.35, 5.4, 7.25];
-    const tierMatA = this.track(toonMaterial('#1d7b6c', { flatShading: true }));
-    const tierMatB = this.track(toonMaterial('#2a9b82', { flatShading: true }));
+    const tierMatA = this.track(toonMaterial('#2f554f', { flatShading: true }));
+    const tierMatB = this.track(toonMaterial('#3f6a62', { flatShading: true }));
     const tierMats = [tierMatA, tierMatB, tierMatA];
 
     const dummy = new THREE.Object3D();
@@ -1036,7 +1070,7 @@ export class World {
       for (const sz of [-1, 1]) {
         const snowPile = new THREE.Mesh(
           new THREE.SphereGeometry(1.15, 10, 6),
-          this.track(toonMaterial('#f0f9ff')),
+          this.track(toonMaterial('#c7d6e2')),
         );
         snowPile.scale.set(1.6, 0.38, 1.15);
         snowPile.position.set(sx * 28.7, 0.15, sz * 18.8);

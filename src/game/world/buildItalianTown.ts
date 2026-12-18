@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeCrateTexture, makeWaterNormalMap, metalMaterial, mulberry32, standardMaterial, toonMaterial } from '../artKit';
+import { makeWaterNormalMap, metalMaterial, mulberry32, standardMaterial, toonMaterial } from '../artKit';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeGroupByMaterial } from '../meshBatch';
 import { makeBox } from '../physics';
@@ -67,7 +67,7 @@ function makeStoneTileTexture(): THREE.CanvasTexture {
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#d7cab3';
+  ctx.fillStyle = '#3f4a55';
   ctx.fillRect(0, 0, 256, 256);
 
   const rng = mulberry32(4109);
@@ -75,7 +75,7 @@ function makeStoneTileTexture(): THREE.CanvasTexture {
   const cols = 4;
   const rh = 256 / rows;
   const cw = 256 / cols;
-  const shades = ['#ded2bc', '#d3c4aa', '#cbbba0', '#e3d8c4'];
+  const shades = ['#46525e', '#3d4854', '#35404b', '#4d5a67'];
   for (let r = 0; r < rows; r++) {
     const offset = (r % 2) * (cw * 0.5);
     for (let col = -1; col <= cols; col++) {
@@ -83,7 +83,7 @@ function makeStoneTileTexture(): THREE.CanvasTexture {
       ctx.fillRect(col * cw + offset + 2, r * rh + 2, cw - 4, rh - 4);
     }
   }
-  ctx.strokeStyle = 'rgba(110, 92, 70, 0.28)';
+  ctx.strokeStyle = 'rgba(12, 18, 25, 0.55)';
   ctx.lineWidth = 2;
   for (let r = 0; r <= rows; r++) {
     ctx.beginPath();
@@ -112,7 +112,7 @@ function makeRoofTileTexture(baseHex: string, darkHex: string): THREE.CanvasText
     ctx.fillRect(0, y, 128, 3);
   }
   for (let x = 0; x < 128; x += 16) {
-    ctx.fillStyle = 'rgba(70, 25, 10, 0.16)';
+      ctx.fillStyle = 'rgba(8, 14, 20, 0.3)';
     ctx.fillRect(x, 0, 2, 128);
   }
   const tex = new THREE.CanvasTexture(c);
@@ -275,16 +275,17 @@ export function buildItalianTown(
     capHigh?: boolean,
   ) => THREE.BufferGeometry,
 ): ItalianTownBuildResult {
-  scene.background = new THREE.Color('#9cd3f8');
-  scene.fog = new THREE.FogExp2(0xdbe8ef, 0.0055);
+  scene.background = new THREE.Color('#586d82');
+  scene.fog = new THREE.FogExp2(0x586d82, 0.014);
 
   // ---------------------------------------------------------------------------
   // 1. Warm Mediterranean afternoon lighting & sky
   // ---------------------------------------------------------------------------
-  const hemi = new THREE.HemisphereLight('#f6fbff', '#b29972', 0.88);
+  scene.add(new THREE.AmbientLight('#9fb6cc', 0.18));
+  const hemi = new THREE.HemisphereLight('#8da9c4', '#2c353f', 0.45);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight('#ffefc8', 1.62);
+  const sun = new THREE.DirectionalLight('#fff2dc', 2.2);
   sun.position.set(34, 48, 26);
   sun.target.position.set(0, 0, 0);
   sun.castShadow = true;
@@ -296,15 +297,15 @@ export function buildItalianTown(
   cam.bottom = -38;
   cam.near = 1;
   cam.far = 120;
-  sun.shadow.bias = -0.00035;
-  sun.shadow.normalBias = 0.03;
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
   scene.add(sun, sun.target);
 
-  const fill = new THREE.DirectionalLight('#8ac4ff', 0.3);
+  const fill = new THREE.DirectionalLight('#5e88b0', 0.16);
   fill.position.set(-34, 22, -24);
   scene.add(fill);
 
-  const rim = new THREE.DirectionalLight('#ffc98a', 0.38);
+  const rim = new THREE.DirectionalLight('#4f9fc8', 0.18);
   rim.position.set(-30, 18, -28);
   scene.add(rim);
 
@@ -313,9 +314,9 @@ export function buildItalianTown(
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color('#3b8be0') },
-        horizonColor: { value: new THREE.Color('#bce5ff') },
-        lowColor: { value: new THREE.Color('#f7e8cf') },
+        topColor: { value: new THREE.Color('#182433') },
+        horizonColor: { value: new THREE.Color('#586d82') },
+        lowColor: { value: new THREE.Color('#586d82') },
       },
       vertexShader: SKY_VERT,
       fragmentShader: SKY_FRAG,
@@ -330,11 +331,11 @@ export function buildItalianTown(
   // 2. Shared cartoon low-poly materials
   // ---------------------------------------------------------------------------
   const stoneTex = makeStoneTileTexture();
-  const floorMat = track(toonMaterial('#dfd2bc', { map: stoneTex }));
-  const piazzaMat = track(toonMaterial('#e8dcc6'));
-  const grassMat = track(toonMaterial('#6fa152', { flatShading: true }));
+  const floorMat = track(standardMaterial('#aebac5', { map: stoneTex, roughness: 0.78, metalness: 0.18 }));
+  const piazzaMat = track(standardMaterial('#8996a3', { roughness: 0.72, metalness: 0.2 }));
+  const grassMat = track(standardMaterial('#485a52', { roughness: 0.9, metalness: 0.02 }));
   const waterMat = track(
-    standardMaterial('#3aa4ba', {
+    standardMaterial('#2f5d6b', {
       normalMap: makeWaterNormalMap(2),
       normalScale: new THREE.Vector2(0.28, 0.28),
       roughness: 0.07,
@@ -342,19 +343,19 @@ export function buildItalianTown(
     }),
   );
   const seaMat = track(
-    standardMaterial('#2f8fa8', {
+    standardMaterial('#1f3e4e', {
       normalMap: makeWaterNormalMap(36),
       normalScale: new THREE.Vector2(0.22, 0.22),
       roughness: 0.1,
       envMapIntensity: 1.2,
     }),
   );
-  const foamMat = track(toonMaterial('#a4e3ee'));
-  const castleStoneMat = track(toonMaterial('#a9a69d', { flatShading: true }));
-  const castleDarkMat = track(toonMaterial('#87857e', { flatShading: true }));
-  const ruinStoneMat = track(toonMaterial('#9a9589', { flatShading: true }));
-  const woodMat = track(toonMaterial('#8e5c34', { flatShading: true }));
-  const woodDarkMat = track(toonMaterial('#664023', { flatShading: true }));
+  const foamMat = track(standardMaterial('#9fc0cc', { roughness: 0.6, metalness: 0.1 }));
+  const castleStoneMat = track(standardMaterial('#5b6672', { flatShading: true, roughness: 0.86, metalness: 0.12 }));
+  const castleDarkMat = track(standardMaterial('#414c57', { flatShading: true, roughness: 0.9, metalness: 0.12 }));
+  const ruinStoneMat = track(standardMaterial('#505b66', { flatShading: true, roughness: 0.9, metalness: 0.1 }));
+  const woodMat = track(standardMaterial('#46525e', { flatShading: true, roughness: 0.86, metalness: 0.1 }));
+  const woodDarkMat = track(standardMaterial('#2f3943', { flatShading: true, roughness: 0.9, metalness: 0.08 }));
   const metalMat = track(
     metalMaterial('#47525e', {
       flatShading: true,
@@ -370,35 +371,33 @@ export function buildItalianTown(
       envMapIntensity: 1.3,
     }),
   );
-  const doorMat = track(toonMaterial('#5e3b22'));
-  const crateTex = makeCrateTexture();
-  crateTex.userData.keep = true;
-  const crateMat = track(toonMaterial('#c98e52', { map: crateTex }));
+  const doorMat = track(standardMaterial('#2c3640', { roughness: 0.7, metalness: 0.35 }));
+  const crateMat = track(standardMaterial('#4b5866', { roughness: 0.85, metalness: 0.25 }));
 
   const wallMats = [
-    track(toonMaterial('#eedcc2')),
-    track(toonMaterial('#e4caa4')),
-    track(toonMaterial('#e8d2b4')),
+    track(standardMaterial('#c8cdd2', { roughness: 0.82, metalness: 0.12 })),
+    track(standardMaterial('#8f99a3', { roughness: 0.85, metalness: 0.16 })),
+    track(standardMaterial('#5c6874', { roughness: 0.86, metalness: 0.18 })),
   ];
   const roofMats = [
-    track(toonMaterial('#d4663c', { map: makeRoofTileTexture('#d4663c', '#ab4824'), flatShading: true })),
-    track(toonMaterial('#c55532', { map: makeRoofTileTexture('#c55532', '#973c20'), flatShading: true })),
-    track(toonMaterial('#df7a47', { map: makeRoofTileTexture('#df7a47', '#b4582a'), flatShading: true })),
+    track(standardMaterial('#3b4b5c', { map: makeRoofTileTexture('#3b4b5c', '#263441'), roughness: 0.72, metalness: 0.3 })),
+    track(standardMaterial('#2f3b48', { map: makeRoofTileTexture('#2f3b48', '#1e2833'), roughness: 0.76, metalness: 0.3 })),
+    track(standardMaterial('#495b6c', { map: makeRoofTileTexture('#495b6c', '#30404f'), roughness: 0.7, metalness: 0.3 })),
   ];
   const awningMats = [
-    track(toonMaterial('#3b86d1')),
-    track(toonMaterial('#d95240')),
-    track(toonMaterial('#e6a944')),
+    track(toonMaterial('#3b7ea1')),
+    track(toonMaterial('#c86d28')),
+    track(toonMaterial('#667785')),
   ];
-  const stoneTrimMat = track(toonMaterial('#d8cdb9'));
+  const stoneTrimMat = track(standardMaterial('#8d99a5', { roughness: 0.8, metalness: 0.15 }));
   const shutterMats = [
-    track(toonMaterial('#456b58', { flatShading: true })),
-    track(toonMaterial('#5d6e88', { flatShading: true })),
-    track(toonMaterial('#7d4d38', { flatShading: true })),
+    track(toonMaterial('#2f4a52', { flatShading: true })),
+    track(toonMaterial('#3b4b5c', { flatShading: true })),
+    track(toonMaterial('#5a4a3c', { flatShading: true })),
   ];
-  const belfryDarkMat = track(toonMaterial('#1d2a33'));
+  const belfryDarkMat = track(toonMaterial('#111922'));
   const goldMat = track(
-    metalMaterial('#d9a441', { roughness: 0.34, metalness: 0.8, envMapIntensity: 1.1 }),
+    metalMaterial('#a88a55', { roughness: 0.34, metalness: 0.8, envMapIntensity: 1.1 }),
   );
   const details = new GeometryBatch();
 
@@ -417,10 +416,10 @@ export function buildItalianTown(
   scene.add(sea);
 
   // Sandy coastal beach & rocky hillside outside N/E boundaries
-  const hillBase = new THREE.Mesh(new THREE.BoxGeometry(280, 1.2, 180), track(toonMaterial('#7ea256', { flatShading: true })));
+  const hillBase = new THREE.Mesh(new THREE.BoxGeometry(280, 1.2, 180), track(standardMaterial('#3d4a4f', { flatShading: true, roughness: 0.92 })));
   hillBase.position.set(34, -0.62, -115);
   scene.add(hillBase);
-  const eastHillBase = new THREE.Mesh(new THREE.BoxGeometry(190, 1.2, 260), track(toonMaterial('#b3956e', { flatShading: true })));
+  const eastHillBase = new THREE.Mesh(new THREE.BoxGeometry(190, 1.2, 260), track(standardMaterial('#47505a', { flatShading: true, roughness: 0.92 })));
   eastHillBase.position.set(128, -0.62, 14);
   scene.add(eastHillBase);
 
@@ -531,7 +530,7 @@ export function buildItalianTown(
   addCastleRamp(CASTLE_RAMPS.east.minX, CASTLE_RAMPS.east.maxX, CASTLE_RAMPS.east.minZ, CASTLE_RAMPS.east.maxZ, 'z-');
 
   // Subtle bright stone walkway strips highlighting the main walkable lanes
-  const walkwayMat = track(toonMaterial('#ebe0cc'));
+  const walkwayMat = track(standardMaterial('#7b8792', { roughness: 0.76, metalness: 0.2 }));
   const addWalkway = (x: number, z: number, w: number, d: number) => {
     const strip = new THREE.Mesh(new THREE.PlaneGeometry(w, d), walkwayMat);
     strip.rotation.x = -Math.PI / 2;
@@ -1143,9 +1142,9 @@ export function buildItalianTown(
   addBoat(-21.0, 29.04, 1.72);
 
   // Low-poly Mediterranean cypress & rounded olive trees around ruins, castle, and hills
-  const cypressMat = track(toonMaterial('#3c7838', { flatShading: true }));
-  const oliveMat = track(toonMaterial('#649646', { flatShading: true }));
-  const trunkMat = track(toonMaterial('#6f492b', { flatShading: true }));
+  const cypressMat = track(toonMaterial('#2f514b', { flatShading: true }));
+  const oliveMat = track(toonMaterial('#446158', { flatShading: true }));
+  const trunkMat = track(toonMaterial('#3a4652', { flatShading: true }));
 
   const addTree = (x: number, y: number, z: number, cypress: boolean, scale = 1) => {
     const trunk = tagLayer(
@@ -1211,12 +1210,12 @@ export function buildItalianTown(
   // 7. Interactive Health Pickup Pad (+)
   // ---------------------------------------------------------------------------
   const healthPads: HealthPadVisual[] = [];
-  const padBaseMat = track(toonMaterial('#eaf6ff'));
+  const padBaseMat = track(standardMaterial('#b9c8d4', { roughness: 0.6, metalness: 0.3 }));
   const padGlowMat = track(
     new THREE.MeshBasicMaterial({ color: '#39e58c', transparent: true, opacity: 0.65, side: THREE.DoubleSide }),
   );
-  const crossMat = track(toonMaterial('#26c973'));
-  const kitMat = track(toonMaterial('#ffffff'));
+  const crossMat = track(standardMaterial('#35b98a', { roughness: 0.6, metalness: 0.2 }));
+  const kitMat = track(standardMaterial('#dbe5ec', { roughness: 0.6, metalness: 0.2 }));
 
   for (const def of ITALIAN_HEALTH_PADS) {
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.12, 16), padBaseMat);

@@ -9,7 +9,7 @@ function boundingHeight(obj: THREE.Object3D): number {
 }
 
 describe('throwableModels (Frag Grenade & Flashbang)', () => {
-  it('builds Frag Grenade within 0.13-0.18m height with pin, lever, and outlines', () => {
+  it('builds Frag Grenade within 0.13-0.18m height with pin and lever, without outlines', () => {
     const frag = createFragGrenade();
     expect(frag.group).toBeInstanceOf(THREE.Group);
     expect(frag.pin).toBeInstanceOf(THREE.Group);
@@ -22,7 +22,7 @@ describe('throwableModels (Frag Grenade & Flashbang)', () => {
     frag.group.traverse((o) => {
       if (o.userData.isOutline) outlines++;
     });
-    expect(outlines).toBeGreaterThan(5);
+    expect(outlines).toBe(0);
     frag.dispose();
   });
 

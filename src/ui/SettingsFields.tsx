@@ -33,7 +33,6 @@ export function SettingsFields({ settings, onChange, touchMode }: SettingsFields
       graphics: quality,
       shadows: 'auto',
       resolutionScale: 0,
-      outlines: 'auto',
       postProcessing: 'auto',
     });
   };
@@ -182,20 +181,6 @@ export function SettingsFields({ settings, onChange, touchMode }: SettingsFields
             ))}
           </div>
         </div>
-      </div>
-
-      <div className="setting-row setting-row--toggle">
-        <span className="setting-label">Outlines</span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={resolved.outlines}
-          className={'toggle' + (resolved.outlines ? ' is-on' : '')}
-          onClick={() => set('outlines', resolved.outlines ? 'off' : 'on')}
-          aria-label="Toggle cartoon outlines"
-        >
-          <span className="toggle-knob" />
-        </button>
       </div>
 
       <div className="setting-row setting-row--toggle">

@@ -129,7 +129,6 @@ export const DEFAULT_SETTINGS: GameSettings = {
   antiAlias: true,
   shadows: 'auto',
   resolutionScale: 0,
-  outlines: 'auto',
   postProcessing: 'auto',
   showFps: false,
   vibration: 0.7,
@@ -497,7 +496,6 @@ export function resolveGraphicsOptions(
 
   const defaultShadows = tier === 'high' ? 'high' : tier === 'balanced' ? 'low' : 'off';
   const defaultScale = tier === 'high' ? 1.25 : tier === 'balanced' ? 1.0 : 0.85;
-  const defaultOutlines = tier !== 'low';
   const defaultPostProcessing = tier === 'high';
 
   return {
@@ -505,7 +503,6 @@ export function resolveGraphicsOptions(
     antiAlias: settings.antiAlias,
     shadows: settings.shadows === 'auto' ? defaultShadows : settings.shadows,
     resolutionScale: settings.resolutionScale > 0 ? clamp(settings.resolutionScale, 0.6, 1.5) : defaultScale,
-    outlines: settings.outlines === 'auto' ? defaultOutlines : settings.outlines === 'on',
     postProcessing:
       settings.postProcessing === 'auto' ? defaultPostProcessing : settings.postProcessing === 'on',
     showFps: settings.showFps,
@@ -556,7 +553,6 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     antiAlias: typeof raw.antiAlias === 'boolean' ? raw.antiAlias : DEFAULT_SETTINGS.antiAlias,
     shadows,
     resolutionScale,
-    outlines: tri(raw.outlines, DEFAULT_SETTINGS.outlines),
     postProcessing: tri(raw.postProcessing, DEFAULT_SETTINGS.postProcessing),
     showFps: typeof raw.showFps === 'boolean' ? raw.showFps : DEFAULT_SETTINGS.showFps,
     vibration: Math.round(clamp(num(raw.vibration, DEFAULT_SETTINGS.vibration), 0, 1) * 20) / 20,

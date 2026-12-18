@@ -143,13 +143,6 @@ function buildLayeredCone({
     geo.scale(1, 1, flattenZ);
   }
 
-  const outline = new THREE.Mesh(geo, outlineMat);
-  outline.scale.set(outlineScale, outlineScale * 1.03, outlineScale);
-  outline.renderOrder = renderOrder - 1;
-  outline.castShadow = false;
-  outline.receiveShadow = false;
-  outline.userData.isOutline = true;
-
   const outer = new THREE.Mesh(geo, outerMat);
   outer.renderOrder = renderOrder;
   outer.castShadow = false;
@@ -162,7 +155,7 @@ function buildLayeredCone({
   core.castShadow = false;
   core.receiveShadow = false;
 
-  holder.add(outline, outer, core);
+  holder.add(outer, core);
   return holder;
 }
 
@@ -186,13 +179,6 @@ function buildForwardSpike({
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, 0, -length * 0.5);
 
-  const outline = new THREE.Mesh(geo, outlineMat);
-  outline.scale.set(outlineScale, outlineScale, outlineScale * 1.02);
-  outline.renderOrder = renderOrder - 1;
-  outline.castShadow = false;
-  outline.receiveShadow = false;
-  outline.userData.isOutline = true;
-
   const outer = new THREE.Mesh(geo, outerMat);
   outer.renderOrder = renderOrder;
   outer.castShadow = false;
@@ -204,7 +190,7 @@ function buildForwardSpike({
   core.castShadow = false;
   core.receiveShadow = false;
 
-  holder.add(outline, outer, core);
+  holder.add(outer, core);
   return holder;
 }
 
@@ -216,11 +202,6 @@ function buildSparkShard({ outerMat, coreMat, outlineMat, outlineScale = 1.14, r
   const geo = new THREE.ConeGeometry(0.032, 0.085, 3, 1);
   geo.scale(1, 1, 0.35);
 
-  const outline = new THREE.Mesh(geo, outlineMat);
-  outline.scale.setScalar(outlineScale);
-  outline.renderOrder = renderOrder - 1;
-  outline.userData.isOutline = true;
-
   const outer = new THREE.Mesh(geo, outerMat);
   outer.renderOrder = renderOrder;
 
@@ -228,7 +209,7 @@ function buildSparkShard({ outerMat, coreMat, outlineMat, outlineScale = 1.14, r
   core.scale.set(0.48, 0.52, 1.15);
   core.renderOrder = renderOrder + 1;
 
-  holder.add(outline, outer, core);
+  holder.add(outer, core);
   return holder;
 }
 

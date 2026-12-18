@@ -66,7 +66,6 @@ import {
 } from './classes';
 import { ADS_RAISE_SPREAD_WEAPONS, adsRaiseSpread, advanceAdsProgress } from './ads';
 import { Effects } from './effects';
-import { EnvironmentLibrary, ENVIRONMENT_INTENSITY } from './environment';
 import { HapticsManager } from './haptics';
 import { InputManager } from './input';
 import {
@@ -85,6 +84,8 @@ import {
 } from './physics';
 import { applyTierToObject, setRenderFlags } from './meshBatch';
 import { PostFX } from './postfx';
+import { smoothSceneTextures } from './artKit';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createFlashbang, createFragGrenade, type ThrowableModel } from './throwableModels.js';
 import { buildWeaponSlots, GameStore } from './store';
 import {
@@ -302,8 +303,8 @@ export class Game implements ZombieHost, DestinyHost {
   // Graphics quality, post-processing and environment lighting.
   private graphics: ResolvedGraphicsQuality = 'balanced';
   private postFX: PostFX | null = null;
-  private readonly environments = new EnvironmentLibrary();
-  private environmentRequest = 0;
+  private roomEnvironmentTarget: THREE.WebGLRenderTarget | null = null;
+  private roomEnvironmentTexture: THREE.Texture | null = null;
 
   // Pointer lock / pause state.
   private touchMode = false;
@@ -419,9 +420,18 @@ export class Game implements ZombieHost, DestinyHost {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Three r187 replaced PCFSoftShadowMap with PCFShadowMap (same soft PCF path).
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.autoClear = false;
-    this.renderer.setClearColor('#bfe8ff', 1);
+    this.renderer.setClearColor('#586d82', 1);
+
+    // One-time neutral studio environment reflection for all Standard PBR materials.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    this.roomEnvironmentTarget = pmrem.fromScene(room, 0.04);
+    this.roomEnvironmentTexture = this.roomEnvironmentTarget.texture;
+    room.dispose();
+    pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, 1, 0.05, 500);
     this.camera.rotation.order = 'YXZ';
@@ -434,6 +444,9 @@ export class Game implements ZombieHost, DestinyHost {
     this.effects = new Effects(this.world.scene);
     this.effects.setGore(this.settings.gore);
     this.viewModel = new ViewModel();
+    const maxAnisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    smoothSceneTextures(this.world.scene, maxAnisotropy);
+    smoothSceneTextures(this.viewModel.scene, maxAnisotropy);
     this.viewModel.setScopeFlashHandler((info) => {
       this.store.emit({ type: 'scope-flash', color: info.color, duration: info.duration });
     });
@@ -521,7 +534,9 @@ export class Game implements ZombieHost, DestinyHost {
     this.touchAimAssist.dispose();
     this.postFX?.dispose();
     this.postFX = null;
-    this.environments.dispose();
+    this.roomEnvironmentTarget?.dispose();
+    this.roomEnvironmentTarget = null;
+    this.roomEnvironmentTexture = null;
     this.world.dispose();
     this.viewModel.dispose();
     this.renderer.dispose();
@@ -559,6 +574,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.effects.clear();
     this.world.dispose();
     this.world = new World(mapId);
+    smoothSceneTextures(this.world.scene, this.renderer.capabilities.getMaxAnisotropy());
     this.audio.attachScene(this.world.scene);
     this.aimAssist.setDebugScene(this.world.scene);
     this.aimAssist.reset();
@@ -567,7 +583,7 @@ export class Game implements ZombieHost, DestinyHost {
     if (this.debugColliders) this.world.setDebugWireframes(true);
     this.effects = new Effects(this.world.scene);
     this.effects.setGore(this.settings.gore);
-    this.renderer.setClearColor(mapId === 'italian-town' ? '#9cd3f8' : mapId === 'spooky-house' ? '#0b1018' : '#bfe8ff', 1);
+    this.renderer.setClearColor('#586d82', 1);
     this.postFX?.setWorld(this.world.scene);
     this.applyShadowQuality();
     this.syncEnvironment();
@@ -1586,7 +1602,6 @@ export class Game implements ZombieHost, DestinyHost {
       next.antiAlias !== prev.antiAlias ||
       next.shadows !== prev.shadows ||
       next.resolutionScale !== prev.resolutionScale ||
-      next.outlines !== prev.outlines ||
       next.postProcessing !== prev.postProcessing;
     if (!changed) return;
 
@@ -1622,7 +1637,7 @@ export class Game implements ZombieHost, DestinyHost {
 
   private applyShadowQuality(): void {
     const wantEnabled = this.gfx.shadows !== 'off';
-    const wantType = THREE.PCFSoftShadowMap;
+    const wantType = THREE.PCFShadowMap;
     const shadowChanged =
       this.renderer.shadowMap.enabled !== wantEnabled || this.renderer.shadowMap.type !== wantType;
 
@@ -1642,34 +1657,24 @@ export class Game implements ZombieHost, DestinyHost {
     }
 
     const blobShadows = !wantEnabled;
-    const showOutlines = this.gfx.outlines;
-    setRenderFlags({ blobShadows, showOutlines });
-    applyTierToObject(this.world.scene, { blobShadows, showOutlines });
+    setRenderFlags({ blobShadows });
+    applyTierToObject(this.world.scene, { blobShadows });
   }
 
   private syncEnvironment(): void {
-    const mapId = this.world.mapId;
     const scene = this.world.scene;
-    const request = ++this.environmentRequest;
-    if (this.graphics === 'low') {
-      // Skip expensive 1K PMREM environment cubemap sampling on mobile / low tier.
+    if (this.graphics === 'low' || !this.roomEnvironmentTexture) {
+      // Low tier skips IBL sampling to keep mobile frame rate stable.
       scene.environment = null;
+      scene.environmentIntensity = 1;
       this.viewModel.scene.environment = null;
+      this.viewModel.scene.environmentIntensity = 1;
       return;
     }
-    this.environments
-      .load(mapId)
-      .then((texture) => {
-        if (this.destroyed || request !== this.environmentRequest || this.world.scene !== scene) return;
-        if (this.graphics === 'low') return;
-        scene.environment = texture;
-        scene.environmentIntensity = ENVIRONMENT_INTENSITY[mapId];
-        this.viewModel.scene.environment = texture;
-        this.viewModel.scene.environmentIntensity = 0.85;
-      })
-      .catch((error) => {
-        console.warn('FROSTBITE environment map failed to load', error);
-      });
+    scene.environment = this.roomEnvironmentTexture;
+    scene.environmentIntensity = 0.55;
+    this.viewModel.scene.environment = this.roomEnvironmentTexture;
+    this.viewModel.scene.environmentIntensity = 0.95;
   }
 
   // ---------------------------------------------------------------------------

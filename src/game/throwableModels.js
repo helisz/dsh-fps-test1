@@ -11,33 +11,11 @@ import * as THREE from 'three';
 let sharedGradient = null;
 let sharedOutlineMat = null;
 
-function getToonGradient() {
-  if (!sharedGradient) {
-    const data = new Uint8Array([82, 168, 250]);
-    const tex = new THREE.DataTexture(data, data.length, 1, THREE.RedFormat);
-    tex.minFilter = THREE.NearestFilter;
-    tex.magFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
-    tex.needsUpdate = true;
-    sharedGradient = tex;
-  }
-  return sharedGradient;
-}
-
-function getOutlineMat() {
-  if (!sharedOutlineMat) {
-    sharedOutlineMat = new THREE.MeshBasicMaterial({
-      color: 0x111111,
-      side: THREE.BackSide,
-    });
-  }
-  return sharedOutlineMat;
-}
-
 function toonMat(color, opts = {}) {
-  return new THREE.MeshToonMaterial({
+  return new THREE.MeshStandardMaterial({
     color,
-    gradientMap: getToonGradient(),
+    roughness: 0.55,
+    metalness: 0.35,
     ...opts,
   });
 }
@@ -54,15 +32,6 @@ function addPart(parent, geo, mat, x = 0, y = 0, z = 0, opts = {}) {
   mesh.castShadow = opts.shadow !== false;
   mesh.receiveShadow = opts.shadow !== false;
 
-  const outlineScale = opts.outline ?? 1.08;
-  if (outlineScale > 1) {
-    const outline = new THREE.Mesh(geo, getOutlineMat());
-    outline.scale.setScalar(outlineScale);
-    outline.castShadow = false;
-    outline.receiveShadow = false;
-    outline.userData.isOutline = true;
-    mesh.add(outline);
-  }
   parent.add(mesh);
   return mesh;
 }

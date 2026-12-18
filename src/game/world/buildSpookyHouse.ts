@@ -38,8 +38,8 @@ export function buildSpookyHouse(
   track: <T extends THREE.Material>(mat: T) => T,
   makeRampGeo: (width: number, run: number, rise: number) => THREE.BufferGeometry,
 ): SpookyHouseBuildResult {
-  scene.background = new THREE.Color('#1b2940');
-  scene.fog = new THREE.FogExp2('#152238', 0.011);
+  scene.background = new THREE.Color('#182433');
+  scene.fog = new THREE.FogExp2(0x586d82, 0.014);
 
   const rng = mulberry32(0x51c0ffee);
 
@@ -50,20 +50,20 @@ export function buildSpookyHouse(
     512,
     512,
     (ctx, w, h) => {
-      ctx.fillStyle = '#3f2e22';
+      ctx.fillStyle = '#252e37';
       ctx.fillRect(0, 0, w, h);
       for (let row = 0; row < 8; row++) {
         const y = row * 64;
         const off = row % 2 === 0 ? 0 : 42;
         for (let col = -1; col < 5; col++) {
           const x = col * 128 + off + rng() * 18;
-          ctx.fillStyle = col % 2 === 0 ? '#4a3527' : '#35261c';
+          ctx.fillStyle = col % 2 === 0 ? '#33404c' : '#29343f';
           ctx.fillRect(x, y, 118, 58);
-          ctx.strokeStyle = '#1d140f';
+          ctx.strokeStyle = '#121920';
           ctx.lineWidth = 2;
           ctx.strokeRect(x, y, 118, 58);
           for (let g = 0; g < 4; g++) {
-            ctx.strokeStyle = 'rgba(20,12,8,0.35)';
+            ctx.strokeStyle = 'rgba(10,16,22,0.45)';
             ctx.beginPath();
             ctx.moveTo(x + 8, y + 10 + g * 12 + rng() * 5);
             ctx.lineTo(x + 110, y + 9 + g * 12 + rng() * 5);
@@ -76,17 +76,17 @@ export function buildSpookyHouse(
   );
 
   const wallpaperTex = canvasTexture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#5b604e';
+    ctx.fillStyle = '#3c4956';
     ctx.fillRect(0, 0, w, h);
     for (let x = 0; x < w; x += 32) {
-      ctx.fillStyle = '#515644';
+      ctx.fillStyle = '#323f4b';
       ctx.fillRect(x, 0, 14, h);
-      ctx.fillStyle = '#686d57';
+      ctx.fillStyle = '#4b5a68';
       ctx.fillRect(x + 20, 0, 2, h);
     }
     for (let y = 24; y < h; y += 56) {
       for (let x = 24; x < w; x += 64) {
-        ctx.fillStyle = 'rgba(29,31,24,0.42)';
+        ctx.fillStyle = 'rgba(14,20,28,0.5)';
         ctx.beginPath();
         ctx.moveTo(x, y - 10);
         ctx.lineTo(x + 8, y);
@@ -97,22 +97,22 @@ export function buildSpookyHouse(
       }
     }
     for (let i = 0; i < 40; i++) {
-      ctx.fillStyle = 'rgba(18,15,12,0.18)';
+      ctx.fillStyle = 'rgba(10,16,22,0.24)';
       ctx.fillRect(rng() * w, rng() * h, 1 + rng() * 20, 1 + rng() * 3);
     }
   });
 
   const stoneTex = canvasTexture(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#4c4d4a';
+    ctx.fillStyle = '#333c46';
     ctx.fillRect(0, 0, w, h);
     for (let row = 0; row < 10; row++) {
       const y = row * 52;
       const off = row % 2 === 0 ? 0 : -44;
       for (let col = 0; col < 6; col++) {
         const x = col * 96 + off + rng() * 10;
-        ctx.fillStyle = ['#555650', '#484a47', '#5e5d57', '#42443f'][Math.floor(rng() * 4)];
+        ctx.fillStyle = ['#414b56', '#363f49', '#4a5561', '#2f3841'][Math.floor(rng() * 4)];
         ctx.fillRect(x + 2, y + 2, 88 + rng() * 12, 44);
-        ctx.strokeStyle = '#2c2d2b';
+        ctx.strokeStyle = '#1b222a';
         ctx.lineWidth = 2.5;
         ctx.strokeRect(x + 1, y + 1, 90 + rng() * 12, 46);
       }
@@ -123,14 +123,14 @@ export function buildSpookyHouse(
     512,
     512,
     (ctx, w, h) => {
-      ctx.fillStyle = '#272b22';
+      ctx.fillStyle = '#1c242d';
       ctx.fillRect(0, 0, w, h);
       for (let i = 0; i < 600; i++) {
-        ctx.fillStyle = ['#30362a', '#22261e', '#383b2d', '#1c2019'][Math.floor(rng() * 4)];
+        ctx.fillStyle = ['#28323c', '#1d252e', '#303b46', '#151c24'][Math.floor(rng() * 4)];
         ctx.fillRect(rng() * w, rng() * h, 2 + rng() * 12, 1 + rng() * 3);
       }
       for (let i = 0; i < 140; i++) {
-        ctx.strokeStyle = 'rgba(58,70,45,0.55)';
+        ctx.strokeStyle = 'rgba(92,112,128,0.4)';
         ctx.lineWidth = 1;
         const x = rng() * w;
         const y = rng() * h;
@@ -144,15 +144,15 @@ export function buildSpookyHouse(
   );
 
   const rugTex = canvasTexture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#572421';
+    ctx.fillStyle = '#2a3948';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#a8844c';
+    ctx.strokeStyle = '#6f8597';
     ctx.lineWidth = 10;
     ctx.strokeRect(12, 12, w - 24, h - 24);
-    ctx.strokeStyle = '#2d1212';
+    ctx.strokeStyle = '#16202a';
     ctx.lineWidth = 4;
     ctx.strokeRect(28, 28, w - 56, h - 56);
-    ctx.strokeStyle = 'rgba(180,140,78,0.7)';
+    ctx.strokeStyle = 'rgba(126,150,170,0.65)';
     ctx.lineWidth = 3;
     for (let i = 0; i < 4; i++) {
       ctx.beginPath();
@@ -165,32 +165,33 @@ export function buildSpookyHouse(
   const outerMat = track(standardMaterial('#ffffff', { map: stoneTex, roughness: 0.98 }));
   const floorMat = track(standardMaterial('#ffffff', { map: floorTex, roughness: 0.86 }));
   const dirtMat = track(standardMaterial('#ffffff', { map: dirtTex, roughness: 1 }));
-  const edgeMat = track(standardMaterial('#2c2119', { roughness: 0.9 }));
-  const trimMat = track(standardMaterial('#2c1e15', { roughness: 0.8 }));
-  const woodMat = track(standardMaterial('#5a3b25', { roughness: 0.82 }));
-  const darkWoodMat = track(standardMaterial('#322116', { roughness: 0.86 }));
-  const ceilingMat = track(standardMaterial('#43382e', { roughness: 0.98 }));
-  const roofMat = track(standardMaterial('#171c22', { roughness: 0.92 }));
+  const edgeMat = track(standardMaterial('#1a222b', { roughness: 0.8, metalness: 0.25 }));
+  const trimMat = track(standardMaterial('#202a34', { roughness: 0.72, metalness: 0.3 }));
+  const woodMat = track(standardMaterial('#3d4a57', { roughness: 0.8, metalness: 0.12 }));
+  const darkWoodMat = track(standardMaterial('#25303a', { roughness: 0.86, metalness: 0.1 }));
+  const ceilingMat = track(standardMaterial('#26313b', { roughness: 0.95, metalness: 0.08 }));
+  const roofMat = track(standardMaterial('#101820', { roughness: 0.9, metalness: 0.15 }));
   const rugMat = track(standardMaterial('#ffffff', { map: rugTex, roughness: 0.98 }));
-  const clothMat = track(standardMaterial('#4b3c36', { roughness: 0.98 }));
-  const darkClothMat = track(standardMaterial('#2a2324', { roughness: 0.98 }));
+  const clothMat = track(standardMaterial('#33404c', { roughness: 0.95 }));
+  const darkClothMat = track(standardMaterial('#1c252e', { roughness: 0.96 }));
   const stoneMat = track(standardMaterial('#ffffff', { map: stoneTex, roughness: 0.96 }));
   const ironMat = track(standardMaterial('#23262b', { roughness: 0.55, metalness: 0.55 }));
-  const graveMat = track(standardMaterial('#83857e', { roughness: 0.95 }));
-  const boneMat = track(standardMaterial('#b8ad96', { roughness: 0.9 }));
-  const barkMat = track(standardMaterial('#241d18', { roughness: 1 }));
+  const graveMat = track(standardMaterial('#6b7783', { roughness: 0.95 }));
+  const boneMat = track(standardMaterial('#aeb8bf', { roughness: 0.85 }));
+  const barkMat = track(standardMaterial('#26313a', { roughness: 1 }));
   const flameMat = track(new THREE.MeshBasicMaterial({ color: '#ffae52', toneMapped: false }));
   const emberMat = track(new THREE.MeshBasicMaterial({ color: '#ff6a2a', toneMapped: false }));
   const moonMat = track(new THREE.MeshBasicMaterial({ color: '#bcd0f1', toneMapped: false, fog: false }));
-  const pictureMat = track(standardMaterial('#201713', { roughness: 0.85 }));
+  const pictureMat = track(standardMaterial('#1c252e', { roughness: 0.8, metalness: 0.15 }));
 
   // ---------------------------------------------------------------------------
   // Lighting: cold moon through the windows plus 2 broad warm practical lights
   // (capped at 2 PointLights so mobile/desktop fragment shaders stay fast).
   // ---------------------------------------------------------------------------
-  scene.add(new THREE.HemisphereLight('#a6b4d2', '#3e2f24', 1.12));
+  scene.add(new THREE.AmbientLight('#9fb6cc', 0.18));
+  scene.add(new THREE.HemisphereLight('#8da9c4', '#2c353f', 0.45));
 
-  const moon = new THREE.DirectionalLight('#b7c9ff', 2.3);
+  const moon = new THREE.DirectionalLight('#fff2dc', 2.2);
   moon.position.set(-18, 26, -20);
   moon.target.position.set(0, 0.5, 0);
   moon.castShadow = true;
@@ -201,19 +202,19 @@ export function buildSpookyHouse(
   moon.shadow.camera.bottom = -24;
   moon.shadow.camera.near = 1;
   moon.shadow.camera.far = 70;
-  moon.shadow.bias = -0.00045;
-  moon.shadow.normalBias = 0.04;
+  moon.shadow.bias = -0.0005;
+  moon.shadow.normalBias = 0.02;
   scene.add(moon, moon.target);
 
   const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(2.2, 20, 14), moonMat);
   moonDisc.position.set(-24, 21, -42);
   scene.add(moonDisc);
 
-  const fireLight = new THREE.PointLight('#ff9a52', 42, 18, 1.6);
+  const fireLight = new THREE.PointLight('#ff9f38', 28, 18, 1.6);
   fireLight.position.set(-8.5, 1.8, 1.2);
   scene.add(fireLight);
 
-  const hallLight = new THREE.PointLight('#ffc48b', 34, 22, 1.5);
+  const hallLight = new THREE.PointLight('#7cc4ef', 18, 22, 1.5);
   hallLight.position.set(2.5, 3.6, 0.8);
   scene.add(hallLight);
 
