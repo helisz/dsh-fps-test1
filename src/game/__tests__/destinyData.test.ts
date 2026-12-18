@@ -9,6 +9,9 @@ import {
   DESTINY_ENEMY_BULLET_SPEED,
   DESTINY_ENEMY_DAMAGE_SCALE,
   DESTINY_ENEMY_AGGRESSION,
+  DESTINY_LOADOUT_POOL,
+  DESTINY_LOADOUT_SIZE,
+  DESTINY_WEAPON_TYPES,
   DESTINY_WEAPON_CHOICES,
   DESTINY_WAVES_PER_LEVEL,
   DESTINY_ZOMBIE_SHARE,
@@ -19,11 +22,13 @@ import {
   destinyEnemyBulletSpeed,
   destinyGruntHealth,
   destinyMiniBossHealth,
+  destinyWeaponsOfType,
   destinyModifiersFor,
   emptyDestinyStacks,
   rollDestinyCards,
 } from '../destiny/destinyData';
-import { MAPS } from '../config';
+import { MAPS, WEAPONS } from '../config';
+import { sanitizeDestinyLoadout } from '../destinyLoadoutPrefs';
 import {
   DESTINY_GATE,
   DESTINY_LEVEL_SPAWN,
@@ -38,9 +43,55 @@ describe('Destiny mode data', () => {
     const map = MAPS.find((m) => m.id === 'destiny-arena');
     expect(map?.mode).toBe('destiny');
     expect(map?.size).toBe('32×32m');
-    expect(DESTINY_WEAPON_CHOICES).toEqual(['smg', 'shotgun', 'lmg']);
+    expect(DESTINY_WEAPON_CHOICES).toEqual(DESTINY_LOADOUT_POOL);
+    expect(DESTINY_LOADOUT_POOL).toHaveLength(10);
+    expect(new Set(DESTINY_LOADOUT_POOL).size).toBe(10);
+    expect(DESTINY_LOADOUT_SIZE).toBe(2);
     expect(DESTINY_WAVES_PER_LEVEL).toBe(3);
     expect(DESTINY_BIG_BOSS_EVERY).toBe(3);
+  });
+
+  it('groups the ten Destiny armory weapons into six selectable types', () => {
+    expect(DESTINY_WEAPON_TYPES.map((t) => t.id)).toEqual([
+      'pistol',
+      'smg',
+      'autoRifle',
+      'sniper',
+      'shotgun',
+      'lmg',
+    ]);
+    expect(destinyWeaponsOfType('pistol')).toEqual(['theLastWord', 'hawkmoon']);
+    expect(destinyWeaponsOfType('smg')).toEqual(['zhaloSupercell']);
+    expect(destinyWeaponsOfType('autoRifle')).toEqual(['surosRegime', 'necrochasm']);
+    expect(destinyWeaponsOfType('sniper')).toEqual(['iceBreaker', 'blackSpindle']);
+    expect(destinyWeaponsOfType('shotgun')).toEqual(['fourthHorseman', 'universalRemote']);
+    expect(destinyWeaponsOfType('lmg')).toEqual(['thunderlord']);
+    for (const id of DESTINY_LOADOUT_POOL) {
+      expect(WEAPONS[id].destinyOnly).toBe(true);
+      expect(WEAPONS[id].weaponType).toBeTruthy();
+    }
+  });
+
+  it('sets auto rifle damage 30% above SMG and fire rate 30% slower', () => {
+    const smg = WEAPONS.smg;
+    for (const id of ['surosRegime', 'necrochasm'] as const) {
+      const rifle = WEAPONS[id];
+      expect(rifle.weaponType).toBe('autoRifle');
+      expect(rifle.damage).toBe(24);
+      expect(rifle.damage / smg.damage).toBeCloseTo(1.3, 1);
+      expect(rifle.fireInterval).toBeCloseTo(smg.fireInterval / 0.7, 3);
+    }
+  });
+
+  it('sanitizes two-weapon Destiny loadouts and rejects duplicates or unknown guns', () => {
+    expect(sanitizeDestinyLoadout(['theLastWord', 'surosRegime'])).toEqual([
+      'theLastWord',
+      'surosRegime',
+    ]);
+    expect(sanitizeDestinyLoadout(['theLastWord', 'theLastWord'])).toEqual([]);
+    expect(sanitizeDestinyLoadout(['theLastWord'])).toEqual([]);
+    expect(sanitizeDestinyLoadout(['smg', 'theLastWord'])).toEqual([]);
+    expect(sanitizeDestinyLoadout(['theLastWord', 'bogus'])).toEqual([]);
   });
 
   it('rolls three unique upgrade cards and respects max stacks', () => {

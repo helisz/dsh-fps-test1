@@ -7,6 +7,8 @@ import { createCartoonShotgun } from './shotgunModel';
 import { createCartoonSniper } from './sniperModel';
 import { createCartoonHmg } from './hmgModel';
 import { instantiateTemplates, mergeGroupByMaterial, type MergedMeshTemplate } from './meshBatch';
+import { createDestinyGunModel } from './destinyGunModels';
+import { WEAPONS } from './config';
 import type { Team, WeaponId } from './types';
 
 interface CachedThirdPersonGun {
@@ -413,7 +415,35 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
   const team = options.team ?? 'blue';
   const outline = fp ? 1.055 : 1.04;
 
-  if (weapon === 'pistol') {
+  const destinyModel = createDestinyGunModel(weapon, outline);
+  if (destinyModel) {
+    group.add(destinyModel.group);
+    const rp = destinyModel.reloadParts;
+    if (rp.slide) parts.slide = rp.slide;
+    if (rp.bolt) parts.bolt = rp.bolt;
+    if (rp.loadingShell) parts.loadingShell = rp.loadingShell;
+    if (rp.magazine) attachMagazine(group, parts, rp.magazine, fp);
+    if (fp) {
+      const type = WEAPONS[weapon].weaponType;
+      if (type === 'pistol') {
+        parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.095, 0.13], [0.2, -0.29, 0.32]);
+        parts.leftArm = addArm(group, m, 'left', team, [-0.05, -0.085, 0.09], [-0.17, -0.3, 0.27]);
+      } else if (type === 'smg' || type === 'autoRifle') {
+        parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.1, 0.11], [0.21, -0.32, 0.34]);
+        parts.leftArm = addArm(group, m, 'left', team, [-0.015, -0.105, -0.385], [-0.18, -0.33, 0.16]);
+      } else if (type === 'shotgun') {
+        parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.1, 0.13], [0.22, -0.32, 0.35]);
+        parts.leftArm = addArm(group, m, 'left', team, [-0.005, 0.03, -0.48], [-0.2, -0.28, 0.12]);
+      } else if (type === 'lmg') {
+        parts.rightArm = addArm(group, m, 'right', team, [0.02, -0.11, 0.2], [0.23, -0.33, 0.39]);
+        parts.leftArm = addArm(group, m, 'left', team, [-0.005, -0.02, -0.32], [-0.2, -0.3, 0.08]);
+      } else {
+        parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.1, 0.17], [0.22, -0.3, 0.35]);
+        parts.leftArm = addArm(group, m, 'left', team, [-0.015, 0.02, -0.34], [-0.2, -0.3, 0.1]);
+      }
+    }
+    group.userData.muzzle = destinyModel.muzzlePoint;
+  } else if (weapon === 'pistol') {
     const pistol = createCartoonPistol(outline);
     group.add(pistol.group);
     parts.slide = pistol.reloadParts.slide;

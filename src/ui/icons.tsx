@@ -1,5 +1,6 @@
-import type { SVGProps } from 'react';
+import type { CSSProperties, SVGProps } from 'react';
 import type { KillCause, SkillId, TdmClassId, ThrowableId } from '../game/types';
+import { MODEL_WEAPON_ORDER } from '../game/config';
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };
 
@@ -94,6 +95,19 @@ export function DropIcon({ size, ...props }: IconProps) {
 
 export function WeaponIcon({ weapon, size, ...props }: IconProps & { weapon: KillCause }) {
   const view = '0 0 96 32';
+  if ((MODEL_WEAPON_ORDER as readonly string[]).includes(weapon)) {
+    const { className, style } = props as { className?: string; style?: CSSProperties };
+    const width = size ?? 64;
+    return (
+      <img
+        className={className}
+        src={`/guns/${weapon}.png`}
+        alt=""
+        draggable={false}
+        style={{ width, height: Math.round(width * 0.5), objectFit: 'contain', ...style }}
+      />
+    );
+  }
   return (
     <svg {...base(size ?? 64, view, props)} fill="currentColor" fillRule="evenodd" clipRule="evenodd">
       {weapon === 'pistol' && (

@@ -30,7 +30,8 @@ import {
   DESTINY_ENEMY_BULLET_MAX_RANGE,
   DESTINY_WAVES_PER_LEVEL,
   DESTINY_BIG_BOSS_EVERY,
-  DESTINY_WEAPON_CHOICES,
+  DESTINY_LOADOUT_POOL,
+  DESTINY_LOADOUT_SIZE,
   destinyCardHud,
   DESTINY_ENEMY_AGGRESSION,
   destinyModifiersFor,
@@ -269,7 +270,7 @@ export class DestinyMode {
   private readonly stacks: DestinyCardStacks = emptyDestinyStacks();
   private modifiersValue: DestinyModifiers = destinyModifiersFor(this.stacks);
   private cardsValue: DestinyCardId[] | null = null;
-  private readonly weaponChoicesValue: WeaponId[] = [...DESTINY_WEAPON_CHOICES];
+  private loadoutValue: WeaponId[] = [];
 
   private queue: DestinyQueueEntry[] = [];
   private nextSpawnAt = 0;
@@ -325,7 +326,9 @@ export class DestinyMode {
   constructor(
     private readonly host: DestinyHost,
     private readonly difficulty: Difficulty,
+    savedLoadout: readonly WeaponId[] = [],
   ) {
+    if (this.isValidLoadout(savedLoadout)) this.loadoutValue = [...savedLoadout];
     this.buildPortal();
     this.host.world.setDestinyGateLocked(false);
   }
@@ -352,6 +355,10 @@ export class DestinyMode {
 
   get cardStacks(): DestinyCardStacks {
     return this.stacks;
+  }
+
+  get loadout(): WeaponId[] {
+    return this.loadoutValue.slice();
   }
 
   get portalActive(): boolean {
@@ -413,7 +420,8 @@ export class DestinyMode {
       alive: this.aliveEnemies,
       kills: this.killsValue,
       boss: this.bossHud,
-      weaponChoices: this.stageValue === 'weaponSelect' ? this.weaponChoicesValue.slice() : null,
+      weaponChoices: this.stageValue === 'weaponSelect' ? [...DESTINY_LOADOUT_POOL] : null,
+      loadout: this.loadoutValue.slice(),
       cards:
         this.stageValue === 'levelClear' && this.cardsValue
           ? this.cardsValue.map((id) => destinyCardHud(id, this.stacks))
@@ -437,9 +445,16 @@ export class DestinyMode {
   // Flow
   // -------------------------------------------------------------------------
 
-  chooseWeapon(id: WeaponId): boolean {
+  private isValidLoadout(ids: readonly WeaponId[]): boolean {
+    if (ids.length !== DESTINY_LOADOUT_SIZE) return false;
+    if (ids[0] === ids[1]) return false;
+    return ids.every((id) => DESTINY_LOADOUT_POOL.includes(id));
+  }
+
+  chooseLoadout(ids: readonly WeaponId[]): boolean {
     if (this.stageValue !== 'weaponSelect') return false;
-    if (!this.weaponChoicesValue.includes(id)) return false;
+    if (!this.isValidLoadout(ids)) return false;
+    this.loadoutValue = [...ids];
     this.stageValue = 'approach';
     this.waveValue = 1;
     this.clock = 0;
@@ -450,6 +465,13 @@ export class DestinyMode {
       tone: 'info',
       duration: 2400,
     });
+    return true;
+  }
+
+  setLoadout(ids: readonly WeaponId[]): boolean {
+    if (!this.isValidLoadout(ids)) return false;
+    if (this.stageValue === 'weaponSelect' || this.stageValue === 'levelClear') return false;
+    this.loadoutValue = [...ids];
     return true;
   }
 

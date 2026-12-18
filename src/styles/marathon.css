@@ -3847,3 +3847,72 @@ kbd,
     opacity: 1;
   }
 }
+
+/* --- Destiny armory loadout selector (Marathon dark UI) ------------------- */
+.ui-layer .destiny-loadout-slot,
+.ui-layer .ui-pause-loadout {
+  border-radius: 0 !important;
+  background: #12161b !important;
+  border-color: rgba(190, 205, 218, 0.22) !important;
+}
+
+.ui-layer .destiny-loadout-slot.is-filled {
+  border-color: var(--cyan) !important;
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.1), #12161b) !important;
+}
+
+.ui-layer .destiny-type-tab {
+  border-radius: 0 !important;
+  background: #12161b !important;
+  color: var(--muted);
+  font-family: var(--display);
+}
+
+.ui-layer .destiny-type-tab.is-active {
+  border-color: var(--acid) !important;
+  background: #171d23 !important;
+  color: var(--acid);
+}
+
+.ui-layer .destiny-type-tab em {
+  color: var(--cyan);
+}
+
+.ui-layer .destiny-armory-card {
+  border-radius: 0 !important;
+  background: #12161b !important;
+  border-color: rgba(190, 205, 218, 0.22) !important;
+}
+
+.ui-layer .destiny-armory-card:hover {
+  border-color: var(--cyan) !important;
+  background: #171d23 !important;
+}
+
+.ui-layer .destiny-armory-card.is-selected {
+  border-color: var(--acid) !important;
+  background:
+    repeating-linear-gradient(135deg, rgba(226, 255, 0, 0.045) 0 10px, transparent 10px 20px),
+    #151a1f !important;
+  box-shadow: inset 4px 0 0 var(--acid) !important;
+}
+
+.ui-layer .destiny-armory-silhouette {
+  background: rgba(4, 7, 11, 0.55);
+}
+
+.ui-layer .destiny-armory-card .destiny-card-name {
+  color: #fff;
+  font-family: var(--display);
+}
+
+.ui-layer .destiny-loadout-slot-info strong,
+.ui-layer .ui-pause-loadout-slot-info strong {
+  color: #fff;
+  font-family: var(--display);
+}
+
+.ui-layer .destiny-type-tab,
+.ui-layer .destiny-loadout-slot-info em {
+  font-family: var(--display);
+}

@@ -471,9 +471,10 @@ export function Hud({
     player.alive && player.danger
       ? 0.35 + 0.65 * clamp01((dangerThreshold - player.health) / Math.max(1, dangerThreshold))
       : 0;
-  const sniperScoped = player.alive && player.scoped && player.weaponId === 'sniper';
+  const weaponType = def.weaponType;
+  const sniperScoped = player.alive && player.scoped && weaponType === 'sniper';
   const aiming = player.alive && player.scoped;
-  const ads = aiming && player.weaponId !== 'sniper';
+  const ads = aiming && weaponType !== 'sniper';
   const adsOpticWeapon = player.weaponId === 'smg' || player.weaponId === 'lmg';
   const adsOpticActive =
     player.alive &&

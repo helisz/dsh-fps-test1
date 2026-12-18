@@ -1,6 +1,28 @@
-import type { DestinyCardChoiceHud, Difficulty, WeaponId } from '../types';
+import { DESTINY_WEAPON_ORDER, WEAPONS } from '../config';
+import type { DestinyCardChoiceHud, Difficulty, WeaponId, WeaponType } from '../types';
 
-export const DESTINY_WEAPON_CHOICES: readonly WeaponId[] = ['smg', 'shotgun', 'lmg'];
+export interface DestinyWeaponTypeInfo {
+  id: WeaponType;
+  label: string;
+}
+
+export const DESTINY_WEAPON_TYPES: readonly DestinyWeaponTypeInfo[] = [
+  { id: 'pistol', label: 'Pistol' },
+  { id: 'smg', label: 'Submachine Gun' },
+  { id: 'autoRifle', label: 'Auto Rifle' },
+  { id: 'sniper', label: 'Sniper Rifle' },
+  { id: 'shotgun', label: 'Shotgun' },
+  { id: 'lmg', label: 'Heavy Machine Gun' },
+];
+
+/** The ten Destiny armory weapons. */
+export const DESTINY_LOADOUT_POOL: readonly WeaponId[] = [...DESTINY_WEAPON_ORDER];
+export const DESTINY_WEAPON_CHOICES: readonly WeaponId[] = DESTINY_LOADOUT_POOL;
+export const DESTINY_LOADOUT_SIZE = 2;
+
+export function destinyWeaponsOfType(type: WeaponType): WeaponId[] {
+  return DESTINY_LOADOUT_POOL.filter((id) => WEAPONS[id].weaponType === type);
+}
 export const DESTINY_WAVES_PER_LEVEL = 3;
 export const DESTINY_BIG_BOSS_EVERY = 3;
 

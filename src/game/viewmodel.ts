@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { ALL_WEAPON_ORDER, WEAPONS } from './config';
+import { MODEL_WEAPON_ORDER, WEAPONS } from './config';
 import { createMuzzleFlash, type MuzzleFlashInstance } from './muzzleFlash.js';
 import { createFlashbang, createFragGrenade, type ThrowableModel } from './throwableModels.js';
-import type { ThrowableId, WeaponId } from './types';
+import type { ThrowableId, WeaponId, WeaponType } from './types';
 import { buildGunModel, type GunParts } from './weaponModels';
 
 export interface ViewState {
@@ -79,9 +79,10 @@ interface ReloadMotion {
   slapImpulse: number;
 }
 
-const BASE_POSE: Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }> = {
+const BASE_POSE: Record<WeaponType, { pos: [number, number, number]; rot: [number, number, number] }> = {
   pistol: { pos: [0.25, -0.245, -0.62], rot: [0.015, 0.08, 0.03] },
   smg: { pos: [0.26, -0.255, -0.6], rot: [0.012, 0.095, 0.035] },
+  autoRifle: { pos: [0.255, -0.265, -0.59], rot: [0.012, 0.09, 0.032] },
   sniper: { pos: [0.27, -0.26, -0.54], rot: [0.01, 0.08, 0.03] },
   shotgun: { pos: [0.26, -0.285, -0.62], rot: [0.012, 0.08, 0.03] },
   lmg: { pos: [0.28, -0.31, -0.64], rot: [0.015, 0.07, 0.025] },
@@ -92,19 +93,21 @@ const BASE_POSE: Record<WeaponId, { pos: [number, number, number]; rot: [number,
  * Z is deliberately less negative than the hip pose: aiming pulls the gun in
  * toward the body, while the sniper keeps its own scope overlay.
  */
-const ADS_POSE: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
+const ADS_POSE: Partial<Record<WeaponType, { pos: [number, number, number]; rot: [number, number, number] }>> = {
   // The top of these guns/sights sits on or just below the crosshair line, never above it.
   pistol: { pos: [0.0, -0.078, -0.56], rot: [0.012, 0.0, 0.0] },
   // SMG / HMG are lowered slightly so the mounted optic glass sits at screen center.
   smg: { pos: [0.0, -0.1441, -0.52], rot: [0.015, 0.0, 0.0] },
+  autoRifle: { pos: [0.0, -0.142, -0.5], rot: [0.015, 0.0, 0.0] },
   shotgun: { pos: [0.0, -0.129, -0.54], rot: [0.02, 0.0, 0.0] },
   lmg: { pos: [0.0, -0.1548, -0.56], rot: [0.02, 0.0, 0.0] },
 };
 
 /** ADS support-hand offsets from the hip pose: pistol wraps the magazine, SMG stays on the foregrip. */
-const ADS_SUPPORT_OFFSET: Partial<Record<WeaponId, { x: number; y: number; z: number }>> = {
+const ADS_SUPPORT_OFFSET: Partial<Record<WeaponType, { x: number; y: number; z: number }>> = {
   pistol: { x: 0.035, y: -0.04, z: 0.085 },
   smg: { x: 0, y: 0, z: 0 },
+  autoRifle: { x: 0, y: 0, z: 0 },
   shotgun: { x: 0, y: 0.01, z: 0 },
   lmg: { x: 0, y: 0, z: 0 },
 };
@@ -114,7 +117,7 @@ const ADS_SUPPORT_OFFSET: Partial<Record<WeaponId, { x: number; y: number; z: nu
  * tilt/lift the gun, fling the old magazine spinning out of frame, swing a fresh
  * magazine in on a wide arc and slap it home, rack the slide/bolt, then snap back.
  */
-const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
+const RELOAD_MOTION: Record<WeaponType, ReloadMotion> = {
   pistol: {
     // Cant outward/right during the reload.
     pose: { x: 0.0, y: 0.11, z: 0.06, rx: 0.14, ry: -0.36, rz: -0.88 },
@@ -134,6 +137,24 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
     slapImpulse: 0.048,
   },
   smg: {
+    // Cant to the right (ejection side) during the reload, not the old left tilt.
+    pose: { x: -0.06, y: 0.12, z: 0.08, rx: 0.2, ry: -0.34, rz: -0.82 },
+    tossOffset: [-0.38, -0.62, -0.35],
+    tossSpin: [-4.5, 1.8, 3.8],
+    swingStart: [-0.46, -0.48, -0.12],
+    swingSpin: [-1.1, 0.7, -1.5],
+    reachOffset: [-0.02, -0.18, 0.14],
+    handOnMag: [0, -0.2, -0.09],
+    drop: [0.12, 0.36],
+    insert: [0.4, 0.62],
+    reach: [0.06, 0.18],
+    ret: [0.66, 0.84],
+    rack: [0.68, 0.76, 0.87],
+    rackTravel: 0.085,
+    rackRotX: 0,
+    slapImpulse: 0.058,
+  },
+  autoRifle: {
     // Cant to the right (ejection side) during the reload, not the old left tilt.
     pose: { x: -0.06, y: 0.12, z: 0.08, rx: 0.2, ry: -0.34, rz: -0.82 },
     tossOffset: [-0.38, -0.62, -0.35],
@@ -207,13 +228,17 @@ const RELOAD_MOTION: Record<WeaponId, ReloadMotion> = {
   },
 };
 
-const KICK_STRENGTH: Record<WeaponId, number> = { pistol: 0.78, smg: 0.4, sniper: 1.35, shotgun: 1.5, lmg: 0.85 };
-const VM_SCALE: Record<WeaponId, number> = { pistol: 0.46, smg: 0.45, sniper: 0.48, shotgun: 0.48, lmg: 0.46 };
+const KICK_STRENGTH: Record<WeaponType, number> = { pistol: 0.78, smg: 0.4, autoRifle: 0.62, sniper: 1.35, shotgun: 1.5, lmg: 0.85 };
+const VM_SCALE: Record<WeaponType, number> = { pistol: 0.46, smg: 0.45, autoRifle: 0.45, sniper: 0.48, shotgun: 0.48, lmg: 0.46 };
 /** Target screen-pixel sizes for the 3D optic reticles (length for HMG, diameter for SMG). */
 const OPTIC_PIXEL_TARGET: Record<'smg' | 'lmg', { targetPx: number; baseLocal: number }> = {
   smg: { targetPx: 4, baseLocal: 0.0032 },
   lmg: { targetPx: 16, baseLocal: 0.021 },
 };
+
+function weaponTypeOf(id: WeaponId): WeaponType {
+  return WEAPONS[id]?.weaponType ?? (id as WeaponType);
+}
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -309,12 +334,13 @@ export class ViewModel {
   private rebuildWeapons(team: 'blue' | 'red'): void {
     this.clearWeapons();
     const muzzleLocal = new THREE.Vector3();
-    for (const id of ALL_WEAPON_ORDER) {
+    for (const id of MODEL_WEAPON_ORDER) {
+      const type = weaponTypeOf(id);
       const group = buildGunModel(id, { firstPerson: true, team });
-      const pose = BASE_POSE[id];
+      const pose = BASE_POSE[type];
       group.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
       group.rotation.set(pose.rot[0], pose.rot[1], pose.rot[2]);
-      group.scale.setScalar(VM_SCALE[id]);
+      group.scale.setScalar(VM_SCALE[type]);
       group.visible = false;
 
       const muzzle = group.userData.muzzle as THREE.Object3D | undefined;
@@ -326,7 +352,7 @@ export class ViewModel {
         muzzleLocal.set(0, 0.06, -0.4);
       }
 
-      const muzzleFlash = createMuzzleFlash(id, {
+      const muzzleFlash = createMuzzleFlash(type === 'autoRifle' ? 'smg' : type, {
         withLight: true,
         renderOrder: 20,
         onScopeFlash: (info) => this.onScopeFlash?.(info),
@@ -357,7 +383,7 @@ export class ViewModel {
         parts,
         rest,
         opticReticle,
-        opticType: id === 'smg' ? 'smg' : id === 'lmg' ? 'lmg' : null,
+        opticType: id === 'smg' || id === 'lmg' ? (id as 'smg' | 'lmg') : null,
       });
     }
 
@@ -403,9 +429,9 @@ export class ViewModel {
   fire(id: WeaponId, strength = 1, isADS = false): void {
     const w = this.weapons.get(id);
     if (!w) return;
-    w.kick = Math.min(1.35, w.kick + KICK_STRENGTH[id] * strength);
+    w.kick = Math.min(1.35, w.kick + KICK_STRENGTH[weaponTypeOf(id)] * strength);
     w.kickYaw = (Math.random() - 0.5) * 0.5;
-    if (id === 'shotgun') {
+    if (weaponTypeOf(id) === 'shotgun') {
       w.pumpTimer = 0.56;
     }
     w.muzzleFlash.trigger(isADS);
@@ -459,10 +485,11 @@ export class ViewModel {
     progress: number,
     reloadShells = 1,
   ): { slap: number; rack: number } {
-    const motion = RELOAD_MOTION[id];
+    const type = weaponTypeOf(id);
+    const motion = RELOAD_MOTION[type];
     const p = clamp01(progress);
 
-    if (id === 'shotgun') {
+    if (type === 'shotgun') {
       const shellsStart = 0.14;
       const shellsEnd = 0.78;
       const count = Math.max(1, Math.round(reloadShells));
@@ -562,7 +589,7 @@ export class ViewModel {
         const remain = 1 - insertT;
         // Wide sweeping arc as the hand swings the new magazine up into the well.
         // HMG box mags slide straight up from below instead of swinging in from the side.
-        const arcOut = id === 'lmg' ? 0 : Math.sin(insertT * Math.PI) * 0.14;
+        const arcOut = type === 'lmg' ? 0 : Math.sin(insertT * Math.PI) * 0.14;
         spare.position.copy(w.rest.magazineSpare.position).addScaledVector(swing, remain);
         spare.position.x -= arcOut;
         spare.rotation.set(
@@ -618,12 +645,12 @@ export class ViewModel {
     }
 
     // Rack the slide (pistol), charging handle (SMG) or bolt handle (sniper).
-    const rackObject = id === 'pistol' ? w.parts.slide : w.parts.bolt;
-    const rackRest = id === 'pistol' ? w.rest.slide : w.rest.bolt;
+    const rackObject = type === 'pistol' ? w.parts.slide : w.parts.bolt;
+    const rackRest = type === 'pistol' ? w.rest.slide : w.rest.bolt;
     if (rackObject && rackRest) {
       rackObject.position.copy(rackRest.position);
       rackObject.position.z += rack * motion.rackTravel;
-      if (id === 'sniper') {
+      if (type === 'sniper') {
         rackObject.rotation.copy(rackRest.rotation);
         rackObject.rotation.x += rack * motion.rackRotX;
       }
@@ -639,7 +666,8 @@ export class ViewModel {
     this.elapsed += dt;
     this.active = state.weaponId;
 
-    const ads = state.weaponId === 'sniper' ? 0 : clamp01(state.adsProgress);
+    const activeType = weaponTypeOf(state.weaponId);
+    const ads = activeType === 'sniper' ? 0 : clamp01(state.adsProgress);
 
     const swayTargetX = THREE.MathUtils.clamp(state.lookDeltaX * 4.5, -1.2, 1.2);
     const swayTargetY = THREE.MathUtils.clamp(state.lookDeltaY * 4.5, -1.2, 1.2);
@@ -647,9 +675,10 @@ export class ViewModel {
     this.swayX += (swayTargetX - this.swayX) * (1 - Math.exp(-swayLambda * dt));
     this.swayY += (swayTargetY - this.swayY) * (1 - Math.exp(-swayLambda * dt));
 
-    for (const id of ALL_WEAPON_ORDER) {
+    for (const id of MODEL_WEAPON_ORDER) {
       const w = this.weapons.get(id)!;
-      const sniperScoped = state.scoped && id === 'sniper';
+      const type = weaponTypeOf(id);
+      const sniperScoped = state.scoped && type === 'sniper';
       const isActive = state.visible && id === state.weaponId && !sniperScoped;
       w.group.visible = isActive;
 
@@ -675,7 +704,7 @@ export class ViewModel {
       const idle = Math.sin(this.elapsed * 1.55 + w.idleSeed);
       const idle2 = Math.sin(this.elapsed * 0.8 + w.idleSeed * 0.7);
 
-      const adsPose = ADS_POSE[id];
+      const adsPose = ADS_POSE[type];
       const baseX = adsPose ? THREE.MathUtils.lerp(w.basePos.x, adsPose.pos[0], ads) : w.basePos.x;
       const baseY = adsPose ? THREE.MathUtils.lerp(w.basePos.y, adsPose.pos[1], ads) : w.basePos.y;
       const baseZ = adsPose ? THREE.MathUtils.lerp(w.basePos.z, adsPose.pos[2], ads) : w.basePos.z;
@@ -691,7 +720,7 @@ export class ViewModel {
       let rz = baseRz;
 
       // While aiming, move the support hand onto the magazine (pistol) or foregrip (SMG).
-      const supportAds = ADS_SUPPORT_OFFSET[id];
+      const supportAds = ADS_SUPPORT_OFFSET[type];
       if (w.parts.leftArm && supportAds) {
         w.parts.leftArm.position.x += supportAds.x * ads;
         w.parts.leftArm.position.y += supportAds.y * ads;
@@ -723,10 +752,10 @@ export class ViewModel {
       if (state.reloading) {
         w.pumpTimer = 0;
         const p = clamp01(state.reloadProgress);
-        const motion = RELOAD_MOTION[id];
+        const motion = RELOAD_MOTION[type];
         const inT = smooth(p, 0, 0.14);
         // Shotgun rotates back upright at 0.78..0.86 so the final pump rack happens upright!
-        const outT = id === 'shotgun' ? smooth(p, 0.77, 0.86) : smooth(p, 0.84, 1);
+        const outT = type === 'shotgun' ? smooth(p, 0.77, 0.86) : smooth(p, 0.84, 1);
         const poseT = inT * (1 - outT);
         x += motion.pose.x * poseT;
         y += motion.pose.y * poseT;
@@ -738,7 +767,7 @@ export class ViewModel {
         y += slap;
         rx += slap * 1.4 - rack * 0.08;
         z += rack * 0.03;
-      } else if (id === 'shotgun' && w.pumpTimer > 0) {
+      } else if (type === 'shotgun' && w.pumpTimer > 0) {
         // Per-shot shotgun pump-action cycle: left hand racks the orange forend back and forward.
         w.pumpTimer = Math.max(0, w.pumpTimer - dt);
         const elapsedShot = 0.56 - w.pumpTimer;
@@ -755,9 +784,9 @@ export class ViewModel {
         z += pump * 0.022;
       } else if (w.kick > 0.004) {
         // Firing mechanical blowback: pistol slide and SMG/LMG charging handle snap back on every shot.
-        if (id === 'pistol' && w.parts.slide && w.rest.slide) {
+        if (type === 'pistol' && w.parts.slide && w.rest.slide) {
           w.parts.slide.position.z = w.rest.slide.position.z + Math.min(0.11, w.kick * 0.095);
-        } else if ((id === 'smg' || id === 'lmg') && w.parts.bolt && w.rest.bolt) {
+        } else if ((type === 'smg' || type === 'autoRifle' || type === 'lmg') && w.parts.bolt && w.rest.bolt) {
           w.parts.bolt.position.z = w.rest.bolt.position.z + Math.min(0.08, w.kick * 0.085);
         }
       }

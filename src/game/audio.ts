@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GameSettings, SkillId, SoundSurface, WeaponId } from './types';
 import type { ZombieKind } from './zombieData';
 import type { FallenKind } from './destiny/fallenData';
+import { WEAPONS } from './config';
 
 interface Spatial {
   x: number;
@@ -207,6 +208,15 @@ const SOUND_SPECS: Record<string, SoundSpec> = {
       burst(c, o, n, 0.06, 0.2, 'bandpass', 2400, 0.9);
       tone(c, o, 'triangle', 230, 92, 0.075, 0.22);
       tone(c, o, 'square', 900, 500, 0.02, 0.05);
+    },
+  },
+  weapon_autoRifle: {
+    duration: 0.2,
+    build: (c, o, n) => {
+      burst(c, o, n, 0.09, 0.38, 'highpass', 900, 0.65);
+      burst(c, o, n, 0.07, 0.22, 'bandpass', 1900, 0.8);
+      tone(c, o, 'triangle', 165, 74, 0.09, 0.28);
+      tone(c, o, 'square', 720, 380, 0.025, 0.05);
     },
   },
   weapon_shotgun: {
@@ -1269,11 +1279,13 @@ export class AudioManager {
   // -------------------------------------------------------------------------
 
   shot(weaponId: WeaponId, spatial?: Spatial): void {
-    const bufferName = `weapon_${weaponId}`;
+    const type = WEAPONS[weaponId]?.weaponType ?? weaponId;
+    const bufferName = `weapon_${type}`;
     const detune = (Math.random() - 0.5) * 120;
     const rate = 0.97 + Math.random() * 0.06;
+    const sniper = type === 'sniper';
     if (spatial) {
-      this.play3d(bufferName, spatial, { gain: 0.95, rate, detune, refDistance: weaponId === 'sniper' ? 8 : 5, rolloff: 1.35 });
+      this.play3d(bufferName, spatial, { gain: 0.95, rate, detune, refDistance: sniper ? 8 : 5, rolloff: 1.35 });
     } else {
       this.play2d(bufferName, { gain: 0.95, rate, detune });
     }
@@ -1284,7 +1296,7 @@ export class AudioManager {
   }
 
   reload(weaponId: WeaponId, shells = 1): void {
-    if (weaponId === 'shotgun') {
+    if ((WEAPONS[weaponId]?.weaponType ?? weaponId) === 'shotgun') {
       const count = Math.max(1, Math.min(6, Math.round(shells)));
       for (let i = 0; i < count; i++) {
         this.play2d('reload_shotgun', {

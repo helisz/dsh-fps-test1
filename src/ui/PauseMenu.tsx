@@ -1,7 +1,8 @@
 import { TDM_CLASSES } from '../game/classes';
+import { WEAPONS } from '../game/config';
 import type { GameSettings, GameSnapshot } from '../game/types';
 import { SettingsFields } from './SettingsFields';
-import { SkullIcon } from './icons';
+import { SkullIcon, WeaponIcon } from './icons';
 import { CoinIcon } from './uiIcons';
 
 interface PauseMenuProps {
@@ -13,6 +14,7 @@ interface PauseMenuProps {
   onRestart: () => void;
   onQuit: () => void;
   onOpenClass: () => void;
+  onOpenLoadout?: () => void;
 }
 
 export function PauseMenu({
@@ -24,6 +26,7 @@ export function PauseMenu({
   onRestart,
   onQuit,
   onOpenClass,
+  onOpenLoadout,
 }: PauseMenuProps) {
   const zombie = snapshot.zombie;
   const destiny = snapshot.destiny;
@@ -82,6 +85,44 @@ export function PauseMenu({
               <button type="button" className="ui-btn ui-pause-class-btn" onClick={onOpenClass}>
                 CHANGE CLASS
               </button>
+            </div>
+          )}
+          {destiny && (
+            <div className="ui-pause-loadout">
+              <div className="ui-pause-loadout-head">
+                <span className="ui-pause-class-label">WEAPONS</span>
+                {onOpenLoadout ? (
+                  <button
+                    type="button"
+                    className="ui-btn ui-pause-loadout-btn"
+                    onClick={onOpenLoadout}
+                  >
+                    CHANGE WEAPONS
+                  </button>
+                ) : null}
+              </div>
+              <div className="ui-pause-loadout-slots">
+                {(destiny.loadout.length > 0 ? destiny.loadout : snapshot.weapons.map((w) => w.id)).map(
+                  (id, index) => {
+                    const def = WEAPONS[id];
+                    if (!def) return null;
+                    const active = snapshot.player.weaponId === id;
+                    return (
+                      <div
+                        key={id}
+                        className={`ui-pause-loadout-slot${active ? ' is-active' : ''}`}
+                      >
+                        <span className="ui-pause-loadout-slot-key">{index + 1}</span>
+                        <WeaponIcon weapon={id} size={66} />
+                        <span className="ui-pause-loadout-slot-info">
+                          <strong>{def.name}</strong>
+                          <em>{def.weaponType === 'autoRifle' ? 'AUTO RIFLE' : def.weaponType.toUpperCase()}</em>
+                        </span>
+                      </div>
+                    );
+                  },
+                )}
+              </div>
             </div>
           )}
           <div className="ui-pause-actions">

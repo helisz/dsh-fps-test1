@@ -2,7 +2,25 @@ import type { AimAssistPreset, TouchAimAssistPreset } from '../systems/AimAssist
 
 export type Team = 'blue' | 'red';
 export type Difficulty = 'easy' | 'normal' | 'hard';
-export type WeaponId = 'pistol' | 'smg' | 'sniper' | 'shotgun' | 'lmg';
+export type WeaponType = 'pistol' | 'smg' | 'autoRifle' | 'sniper' | 'shotgun' | 'lmg';
+export type DestinyWeaponId =
+  | 'theLastWord'
+  | 'hawkmoon'
+  | 'surosRegime'
+  | 'necrochasm'
+  | 'iceBreaker'
+  | 'blackSpindle'
+  | 'fourthHorseman'
+  | 'universalRemote'
+  | 'thunderlord'
+  | 'zhaloSupercell';
+export type WeaponId =
+  | 'pistol'
+  | 'smg'
+  | 'sniper'
+  | 'shotgun'
+  | 'lmg'
+  | DestinyWeaponId;
 export type TdmClassId = 'assault' | 'support' | 'recon';
 export type ThrowableId = 'grenade' | 'flashbang';
 export type SkillId = 'adrenaline' | 'ammoCache' | 'mark';
@@ -92,6 +110,9 @@ export interface AppPreferences {
 
 export interface WeaponDef {
   id: WeaponId;
+  weaponType: WeaponType;
+  /** True for Destiny-exclusive armory weapons. */
+  destinyOnly?: boolean;
   name: string;
   shortName: string;
   blurb: string;
@@ -372,6 +393,8 @@ export interface DestinyStateHud {
   boss: DestinyBossHud | null;
   /** Current weapon choice cards on the first-level weapon select screen. */
   weaponChoices: WeaponId[] | null;
+  /** Current or pre-selected two-weapon Destiny loadout. */
+  loadout: WeaponId[];
   /** Three random upgrade cards offered at the end of a level. */
   cards: DestinyCardChoiceHud[] | null;
   portalActive: boolean;

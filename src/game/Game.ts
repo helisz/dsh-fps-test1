@@ -13,13 +13,15 @@ import {
   DESTINY_BASE_VITALS,
   DESTINY_DIFFICULTY,
   DESTINY_ENEMY_BULLET_SPEED,
-  DESTINY_WEAPON_CHOICES,
+  DESTINY_LOADOUT_POOL,
+  DESTINY_LOADOUT_SIZE,
   destinyEnemyDamage,
   destinyModifiersFor,
   emptyDestinyStacks,
   type DestinyCardId,
   type DestinyModifiers,
 } from './destiny/destinyData';
+import { readDestinyLoadout, writeDestinyLoadout } from './destinyLoadoutPrefs';
 import { DESTINY_GATE, DESTINY_LEVEL_SPAWN } from './world/destinyArenaData';
 import {
   BOT_BODY_LOWER,
@@ -43,6 +45,7 @@ import {
   VITALS_CONFIG,
   WEAPONS,
   MAX_PENETRATION_TARGETS,
+  MODEL_WEAPON_ORDER,
   damageFalloffAt,
   penetrationDamageMult,
   reserveAmmoFor,
@@ -125,11 +128,11 @@ import {
   type TdmClassId,
   type ThrowableId,
   type WeaponId,
+  type WeaponType,
   type ZombieRunResult,
 } from './types';
 import { ViewModel, type ViewState } from './viewmodel';
 import { World } from './world/World';
-import { ALL_WEAPON_ORDER } from './config';
 import { ZOMBIE_SHOP, ZOMBIE_START_WEAPON, getZombieReserveAmmo } from './zombieData';
 import { ZombieMode, type ZombieHost } from './zombieMode';
 import { SPOOKY_PLAYER_SPAWN } from './world/spookyHouseData';
@@ -356,20 +359,12 @@ export class Game implements ZombieHost, DestinyHost {
   private adsProgress = 0;
   private wasScoped = false;
   private activeWeapon: WeaponId = getClassPrimary(DEFAULT_TDM_CLASS);
-  private mags: Record<WeaponId, number> = {
-    pistol: WEAPONS.pistol.magSize,
-    smg: WEAPONS.smg.magSize,
-    sniper: WEAPONS.sniper.magSize,
-    shotgun: WEAPONS.shotgun.magSize,
-    lmg: WEAPONS.lmg.magSize,
-  };
-  private reserveAmmo: Record<WeaponId, number> = {
-    pistol: reserveAmmoFor('pistol'),
-    smg: reserveAmmoFor('smg'),
-    sniper: reserveAmmoFor('sniper'),
-    shotgun: reserveAmmoFor('shotgun'),
-    lmg: reserveAmmoFor('lmg'),
-  };
+  private mags: Record<WeaponId, number> = Object.fromEntries(
+    MODEL_WEAPON_ORDER.map((id) => [id, WEAPONS[id].magSize]),
+  ) as Record<WeaponId, number>;
+  private reserveAmmo: Record<WeaponId, number> = Object.fromEntries(
+    MODEL_WEAPON_ORDER.map((id) => [id, reserveAmmoFor(id)]),
+  ) as Record<WeaponId, number>;
   private reloading = false;
   private reloadStart = 0;
   private reloadEnd = 0;
@@ -875,9 +870,9 @@ export class Game implements ZombieHost, DestinyHost {
   private resetZombieWeaponState(): void {
     this.activeWeapon = ZOMBIE_START_WEAPON;
     this.ownedWeapons = [ZOMBIE_START_WEAPON];
-    for (const id of ALL_WEAPON_ORDER) {
+    for (const id of MODEL_WEAPON_ORDER) {
       this.mags[id] = WEAPONS[id].magSize;
-      this.reserveAmmo[id] = getZombieReserveAmmo(id);
+      this.reserveAmmo[id] = id === 'pistol' || id === 'smg' || id === 'sniper' || id === 'shotgun' || id === 'lmg' ? getZombieReserveAmmo(id) : reserveAmmoFor(id);
     }
     this.reloading = false;
     this.reloadStart = 0;
@@ -895,6 +890,10 @@ export class Game implements ZombieHost, DestinyHost {
 
   private getWeaponOrder(): WeaponId[] {
     return this.zombie || this.destiny ? this.ownedWeapons : getClassGuns(this.classId);
+  }
+
+  private get activeWeaponType(): WeaponType {
+    return WEAPONS[this.activeWeapon].weaponType;
   }
 
   // ---------------------------------------------------------------------------
@@ -961,11 +960,12 @@ export class Game implements ZombieHost, DestinyHost {
     );
     this.stats = new Map();
     this.stats.set(this.player.id, { kills: 0, deaths: 0 });
-    this.resetDestinyWeaponState();
+    const savedLoadout = readDestinyLoadout();
+    this.resetDestinyWeaponState(savedLoadout);
     this.resetDestinyPlayerAt(DESTINY_GATE.spawn);
     this.audio.unlock();
     this.audio.applySettings(this.settings);
-    this.destiny = new DestinyMode(this, cfg.difficulty);
+    this.destiny = new DestinyMode(this, cfg.difficulty, savedLoadout);
     this.phase = 'playing';
     this.pauseReason = '';
     this.resumeRequested = false;
@@ -979,10 +979,10 @@ export class Game implements ZombieHost, DestinyHost {
     this.publishNow();
   }
 
-  private resetDestinyWeaponState(): void {
-    this.activeWeapon = DESTINY_WEAPON_CHOICES[0];
-    this.ownedWeapons = [];
-    for (const id of ALL_WEAPON_ORDER) {
+  private resetDestinyWeaponState(savedLoadout: readonly WeaponId[] = []): void {
+    this.activeWeapon = savedLoadout[0] ?? DESTINY_LOADOUT_POOL[0];
+    this.ownedWeapons = savedLoadout.length === DESTINY_LOADOUT_SIZE ? [...savedLoadout] : [];
+    for (const id of MODEL_WEAPON_ORDER) {
       this.mags[id] = WEAPONS[id].magSize;
       this.reserveAmmo[id] = 999999;
     }
@@ -1052,25 +1052,33 @@ export class Game implements ZombieHost, DestinyHost {
     );
   }
 
-  private equipDestinyWeapon(id: WeaponId): void {
-    this.activeWeapon = id;
-    this.ownedWeapons = [id];
-    this.mags[id] = this.getDestinyMagCapacity(id);
-    this.reserveAmmo[id] = 999999;
+  private equipDestinyLoadout(ids: readonly WeaponId[]): void {
+    this.ownedWeapons = [...ids];
+    this.activeWeapon = ids[0];
+    for (const id of ids) {
+      this.mags[id] = this.getDestinyMagCapacity(id);
+      this.reserveAmmo[id] = 999999;
+    }
     this.reloading = false;
+    this.reloadStart = 0;
+    this.reloadEnd = 0;
     this.weaponSwitch = null;
     this.switchLower = 0;
+    this.nextPlayerFireAt = 0;
+    this.bloom = 0;
     this.scoped = false;
     this.adsProgress = 0;
-    this.viewModel.setActive(id);
-    this.player.weaponId = id;
+    this.wasScoped = false;
+    this.viewModel.setActive(this.activeWeapon);
+    this.player.weaponId = this.activeWeapon;
   }
 
-  public chooseDestinyWeapon(id: WeaponId): boolean {
+  public chooseDestinyLoadout(ids: readonly WeaponId[]): boolean {
     const mode = this.destiny;
     if (!mode || mode.stage !== 'weaponSelect' || this.phase !== 'playing') return false;
-    if (!mode.chooseWeapon(id)) return false;
-    this.equipDestinyWeapon(id);
+    if (!mode.chooseLoadout(ids)) return false;
+    this.equipDestinyLoadout(ids);
+    writeDestinyLoadout(ids);
     this.audio.weaponReady();
     this.input.clear();
     this.input.setEnabled(true);
@@ -1085,10 +1093,23 @@ export class Game implements ZombieHost, DestinyHost {
     return true;
   }
 
+  /** Pause-menu loadout reselect: swaps both guns immediately without touching perks or run state. */
+  public updateDestinyLoadout(ids: readonly WeaponId[]): boolean {
+    const mode = this.destiny;
+    if (!mode || this.phase !== 'paused') return false;
+    if (!mode.setLoadout(ids)) return false;
+    this.equipDestinyLoadout(ids);
+    writeDestinyLoadout(ids);
+    this.viewModel.reset();
+    this.publishNow();
+    return true;
+  }
+
   public chooseDestinyCard(id: string): boolean {
     const mode = this.destiny;
     if (!mode || mode.stage !== 'levelClear' || this.phase !== 'playing') return false;
-    const beforeCap = this.getDestinyMagCapacity(this.activeWeapon);
+    const beforeCaps = new Map<WeaponId, number>();
+    for (const weaponId of this.ownedWeapons) beforeCaps.set(weaponId, this.getDestinyMagCapacity(weaponId));
     if (!mode.chooseCard(id as DestinyCardId)) return false;
     this.destinyStacks = mode.cardStacks;
     this.destinyMods = mode.modifiers;
@@ -1097,12 +1118,12 @@ export class Game implements ZombieHost, DestinyHost {
     const addedHealth = newMaxHealth - this.playerVitals.maxHealth;
     const addedShield = newMaxShield - this.playerVitals.maxShield;
     this.applyDestinyVitals(addedHealth, addedShield);
-    const afterCap = this.getDestinyMagCapacity(this.activeWeapon);
-    if (afterCap > beforeCap) {
-      this.mags[this.activeWeapon] = Math.min(
-        afterCap,
-        this.mags[this.activeWeapon] + (afterCap - beforeCap),
-      );
+    for (const weaponId of this.ownedWeapons) {
+      const beforeCap = beforeCaps.get(weaponId) ?? this.getDestinyMagCapacity(weaponId);
+      const afterCap = this.getDestinyMagCapacity(weaponId);
+      if (afterCap > beforeCap) {
+        this.mags[weaponId] = Math.min(afterCap, this.mags[weaponId] + (afterCap - beforeCap));
+      }
     }
     this.input.clear();
     this.input.setEnabled(true);
@@ -1825,20 +1846,12 @@ export class Game implements ZombieHost, DestinyHost {
   private resetWeaponState(): void {
     const primary = getClassPrimary(this.classId);
     this.activeWeapon = primary;
-    this.mags = {
-      pistol: WEAPONS.pistol.magSize,
-      smg: WEAPONS.smg.magSize,
-      sniper: WEAPONS.sniper.magSize,
-      shotgun: WEAPONS.shotgun.magSize,
-      lmg: WEAPONS.lmg.magSize,
-    };
-    this.reserveAmmo = {
-      pistol: reserveAmmoFor('pistol'),
-      smg: reserveAmmoFor('smg'),
-      sniper: reserveAmmoFor('sniper'),
-      shotgun: reserveAmmoFor('shotgun'),
-      lmg: reserveAmmoFor('lmg'),
-    };
+    this.mags = Object.fromEntries(
+      MODEL_WEAPON_ORDER.map((id) => [id, WEAPONS[id].magSize]),
+    ) as Record<WeaponId, number>;
+    this.reserveAmmo = Object.fromEntries(
+      MODEL_WEAPON_ORDER.map((id) => [id, reserveAmmoFor(id)]),
+    ) as Record<WeaponId, number>;
     this.reloading = false;
     this.reloadStart = 0;
     this.reloadEnd = 0;
@@ -2266,7 +2279,7 @@ export class Game implements ZombieHost, DestinyHost {
   private render(): void {
     // The opaque Marathon backdrop covers the canvas in menus; skip the hidden world.
     if (this.phase === 'menu') return;
-    const sniperScoped = this.scoped && this.activeWeapon === 'sniper';
+    const sniperScoped = this.scoped && this.activeWeaponType === 'sniper';
     const inZombieShop = !!this.zombie && this.zombie.stage === 'intermission';
     const showViewModel =
       this.phase === 'playing' &&
@@ -3238,7 +3251,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.reloading = true;
     this.reloadStart = this.time;
     const baseDuration =
-      this.activeWeapon === 'shotgun'
+      this.activeWeaponType === 'shotgun'
         ? 0.48 + this.reloadShells * 0.25
         : def.reloadTime;
     const duration = baseDuration / (this.destiny ? this.destinyMods.reloadSpeedMult : 1);
@@ -3299,7 +3312,7 @@ export class Game implements ZombieHost, DestinyHost {
     let forceScopedAccuracy = false;
 
     if (this.touchMode) {
-      if (this.activeWeapon === 'sniper') {
+      if (this.activeWeaponType === 'sniper') {
         if (this.wasScoped && this.input.wasMouseReleased(2)) {
           wantsFire = true;
           forceScopedAccuracy = true;
@@ -3390,7 +3403,7 @@ export class Game implements ZombieHost, DestinyHost {
         ? def.scopedMovingSpread * 2.2 + this.bloom
         : (speed > 0.35 ? def.scopedMovingSpread : def.scopedSpread) + this.bloom;
       // The HMG is wildly inaccurate until it has finished raising; other guns keep instant ADS accuracy.
-      if (!forceScoped && ADS_RAISE_SPREAD_WEAPONS.includes(this.activeWeapon)) {
+      if (!forceScoped && ADS_RAISE_SPREAD_WEAPONS.includes(this.activeWeaponType)) {
         return adsRaiseSpread(hip, ads, this.adsProgress) * spreadMult;
       }
       return ads * spreadMult;
@@ -3428,7 +3441,7 @@ export class Game implements ZombieHost, DestinyHost {
     const scopedRecoil = this.scoped || forceScoped ? 0.82 : 1;
     this.recoilPitch += def.recoilPitch * scopedRecoil * recoilMult;
     this.recoilYaw += (Math.random() * 2 - 1) * def.recoilYaw * recoilMult;
-    if (this.activeWeapon === 'sniper') {
+    if (this.activeWeaponType === 'sniper') {
       // A bolt-action sniper gives a bigger visual shove.
       this.recoilPitch += 0.016 * recoilMult;
     }
@@ -3507,7 +3520,7 @@ export class Game implements ZombieHost, DestinyHost {
       }
     }
 
-    const isSniper = this.activeWeapon === 'sniper';
+    const isSniper = this.activeWeaponType === 'sniper';
     this.effects.spawnBulletStreak(
       muzzle,
       result.endPoint,
@@ -3538,8 +3551,8 @@ export class Game implements ZombieHost, DestinyHost {
     const baseFov = this.settings.fov + this.sprintAmount * 4;
     // Iron-sight ADS keeps a constant 1.125x / 1.154x zoom relative to the chosen base FOV;
     // the sniper scope stays at its fixed narrow FOV.
-    const adsFov = this.activeWeapon === 'sniper'
-      ? WEAPONS.sniper.scopeFov
+    const adsFov = this.activeWeaponType === 'sniper'
+      ? WEAPONS[this.activeWeapon].scopeFov
       : baseFov * (WEAPONS[this.activeWeapon].scopeFov / 90);
     const targetFov = this.scoped ? adsFov : baseFov;
     this.camera.position.set(this.player.x, this.player.y + this.eyeHeight + bobY - this.landKick, this.player.z);
@@ -3549,7 +3562,7 @@ export class Game implements ZombieHost, DestinyHost {
       bobRoll + strafeRoll + this.landKick * 0.3,
       'YXZ',
     );
-    if (this.activeWeapon === 'lmg') {
+    if (this.activeWeaponType === 'lmg') {
       // The HMG's zoom is tied to the 0.8s aim blend, so the FOV rises/falls with the gun.
       const aim = clamp(this.adsProgress, 0, 1);
       this.camera.fov = baseFov + (adsFov - baseFov) * aim;
@@ -3788,7 +3801,7 @@ export class Game implements ZombieHost, DestinyHost {
     const mode = this.destiny;
     const weaponDef = WEAPONS[weaponId];
     if (mode) {
-      if (weaponId === 'sniper') {
+      if (WEAPONS[weaponId].weaponType === 'sniper') {
         type Target =
           | { kind: 'boss'; distance: number; point: THREE.Vector3; bossHit: DestinyBossRayHit }
           | { kind: 'minion'; distance: number; point: THREE.Vector3; minionHit: DestinyMinionRayHit };
@@ -3959,7 +3972,7 @@ export class Game implements ZombieHost, DestinyHost {
     const worldDist = worldHit ? worldHit.distance : Infinity;
     const valid = candidates
       .filter(({ hit }) => hit.distance < worldDist - 0.01)
-      .slice(0, weaponId === 'sniper' ? MAX_PENETRATION_TARGETS : 1);
+      .slice(0, WEAPONS[weaponId].weaponType === 'sniper' ? MAX_PENETRATION_TARGETS : 1);
 
     if (valid.length > 0) {
       const def = WEAPONS[weaponId];
@@ -3985,14 +3998,14 @@ export class Game implements ZombieHost, DestinyHost {
         anyImmune = anyImmune || applied.immune;
       }
       if (shooter.isPlayer && countHitStat && anyDamaged) this.shotsHit++;
-      if (weaponId === 'sniper' && worldHit) {
+      if (WEAPONS[weaponId].weaponType === 'sniper' && worldHit) {
         this.effects.spawnWorldImpact(worldHit.kind, worldHit.point, worldHit.normal, this.effects.gore);
         this.audio.worldImpact(
           this.impactSurface(worldHit.kind, worldHit.point.x, worldHit.point.z),
           worldHit.point,
         );
       }
-      const endPoint = weaponId === 'sniper' && worldHit ? worldHit.point : lastPoint;
+      const endPoint = WEAPONS[weaponId].weaponType === 'sniper' && worldHit ? worldHit.point : lastPoint;
       return {
         hitCharacter: true,
         kill: anyKill,

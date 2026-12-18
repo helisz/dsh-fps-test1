@@ -167,9 +167,13 @@ export default function App() {
   // 1.5s wave curtain: complete fades to dark before the shop, start fades back in.
   const [waveCurtain, setWaveCurtain] = useState<WaveCurtainState | null>(null);
   const [shopReady, setShopReady] = useState(false);
+  const [pauseLoadoutOpen, setPauseLoadoutOpen] = useState(false);
   const prevZombieRef = useRef<{ stage?: ZombieStage; wave: number }>({ wave: 0 });
 
   const phase = snapshot.phase;
+  useEffect(() => {
+    if (phase !== 'paused') setPauseLoadoutOpen(false);
+  }, [phase]);
   const isZombie = snapshot.mapId === 'spooky-house' || !!snapshot.zombie || !!snapshot.zombieResult;
   const isDestiny =
     snapshot.mapId === 'destiny-arena' || !!snapshot.destiny || !!snapshot.destinyResult;
@@ -418,10 +422,12 @@ export default function App() {
   }, [launchMatch, openPreClassMenu, preferences.config]);
 
   const handleResume = useCallback(() => {
+    setPauseLoadoutOpen(false);
     gameRef.current?.requestResume();
   }, []);
 
   const handleRestart = useCallback(() => {
+    setPauseLoadoutOpen(false);
     if (isTdmMap(preferences.config.mapId)) {
       openPreClassMenu('restart');
       return;
@@ -430,6 +436,7 @@ export default function App() {
   }, [launchMatch, openPreClassMenu, preferences.config]);
 
   const handleQuit = useCallback(() => {
+    setPauseLoadoutOpen(false);
     setMenuLandingView('home');
     gameRef.current?.quitToMenu();
   }, []);
@@ -539,9 +546,15 @@ export default function App() {
     gameRef.current?.startNextZombieWave();
   }, []);
 
-  const handleDestinyWeapon = useCallback((id: WeaponId) => {
-    audioEngine.uiConfirm();
-    gameRef.current?.chooseDestinyWeapon(id);
+  const handleDestinyLoadout = useCallback((ids: WeaponId[]) => {
+    if (gameRef.current?.chooseDestinyLoadout(ids)) audioEngine.uiConfirm();
+    else audioEngine.uiError();
+  }, []);
+
+  const handleApplyDestinyLoadout = useCallback((ids: WeaponId[]) => {
+    if (gameRef.current?.updateDestinyLoadout(ids)) audioEngine.uiConfirm();
+    else audioEngine.uiError();
+    setPauseLoadoutOpen(false);
   }, []);
 
   const handleDestinyCard = useCallback((id: string) => {
@@ -669,7 +682,7 @@ export default function App() {
       )}
 
       {gameVisible && phase === 'playing' && snapshot.destiny?.stage === 'weaponSelect' && (
-        <DestinyWeaponSelect snapshot={snapshot} onChoose={handleDestinyWeapon} />
+        <DestinyWeaponSelect snapshot={snapshot} mode="start" onConfirm={handleDestinyLoadout} />
       )}
 
       {gameVisible && phase === 'playing' && snapshot.destiny?.stage === 'levelClear' && (
@@ -712,6 +725,16 @@ export default function App() {
           onRestart={handleRestart}
           onQuit={handleQuit}
           onOpenClass={openLiveClass}
+          onOpenLoadout={() => setPauseLoadoutOpen(true)}
+        />
+      )}
+
+      {gameVisible && phase === 'paused' && pauseLoadoutOpen && snapshot.destiny && (
+        <DestinyWeaponSelect
+          snapshot={snapshot}
+          mode="pause"
+          onConfirm={handleApplyDestinyLoadout}
+          onCancel={() => setPauseLoadoutOpen(false)}
         />
       )}
 

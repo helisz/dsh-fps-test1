@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import nipplejs from 'nipplejs';
 import { audioEngine } from '../game/audio';
+import { WEAPONS } from '../game/config';
 import type { GameSnapshot } from '../game/types';
 import { useFullscreen } from './fullscreen';
 import { FullscreenIcon, JumpIcon, ReloadIcon, TargetIcon, WeaponIcon } from './icons';
@@ -93,7 +94,7 @@ export function TouchControls({
   const weaponOrder = snapshot.weapons.map((w) => w.id);
   const weaponIndex = Math.max(0, weaponOrder.indexOf(player.weaponId));
   const nextWeapon = weaponOrder.length > 0 ? weaponOrder[(weaponIndex + 1) % weaponOrder.length] : player.weaponId;
-  const isSniper = player.weaponId === 'sniper';
+  const isSniper = WEAPONS[player.weaponId]?.weaponType === 'sniper';
 
   // nipplejs owns the left stick's DOM and multi-touch tracking.
   useEffect(() => {

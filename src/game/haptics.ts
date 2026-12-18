@@ -1,4 +1,5 @@
-import type { WeaponId } from './types';
+import { WEAPONS } from './config';
+import type { WeaponId, WeaponType } from './types';
 
 /**
  * Cross-platform mobile browser haptics controller:
@@ -8,9 +9,10 @@ import type { WeaponId } from './types';
  *   `<input type="checkbox" switch>` + `<label>` click (Apple does not expose `navigator.vibrate`).
  */
 
-const WEAPON_PULSE_MS: Record<WeaponId, number> = {
+const WEAPON_PULSE_MS: Record<WeaponType, number> = {
   pistol: 16,
   smg: 11,
+  autoRifle: 14,
   shotgun: 40,
   lmg: 22,
   sniper: 46,
@@ -22,9 +24,10 @@ interface RumbleSpec {
   weak: number;
 }
 
-const WEAPON_RUMBLE: Record<WeaponId, RumbleSpec> = {
+const WEAPON_RUMBLE: Record<WeaponType, RumbleSpec> = {
   pistol: { duration: 55, strong: 0.35, weak: 0.6 },
   smg: { duration: 38, strong: 0.25, weak: 0.5 },
+  autoRifle: { duration: 46, strong: 0.34, weak: 0.55 },
   shotgun: { duration: 130, strong: 0.85, weak: 0.65 },
   lmg: { duration: 70, strong: 0.5, weak: 0.55 },
   sniper: { duration: 160, strong: 0.95, weak: 0.55 },
@@ -278,10 +281,11 @@ export class HapticsManager {
   }
 
   shot(weaponId: WeaponId): void {
-    const ms = WEAPON_PULSE_MS[weaponId] ?? 16;
-    const heavy = weaponId === 'shotgun' || weaponId === 'sniper';
-    const gap = weaponId === 'smg' ? 45 : 30;
-    this.pulse(ms, gap, heavy ? 2 : 1, WEAPON_RUMBLE[weaponId] ?? WEAPON_RUMBLE.pistol);
+    const type = WEAPONS[weaponId]?.weaponType ?? (weaponId as WeaponType);
+    const ms = WEAPON_PULSE_MS[type] ?? 16;
+    const heavy = type === 'shotgun' || type === 'sniper';
+    const gap = type === 'smg' || type === 'autoRifle' ? 45 : 30;
+    this.pulse(ms, gap, heavy ? 2 : 1, WEAPON_RUMBLE[type] ?? WEAPON_RUMBLE.pistol);
   }
 
   hit(headshot: boolean, kill: boolean): void {
