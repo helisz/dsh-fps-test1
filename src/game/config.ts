@@ -39,6 +39,14 @@ export const MAPS: readonly MapMeta[] = [
     mode: 'tdm',
   },
   {
+    id: 'shipment',
+    name: 'Shipment',
+    tag: 'Compact · 4-container core',
+    blurb: 'A tight shipping-container arena built around a central four-container cross.',
+    size: '40×40m',
+    mode: 'tdm',
+  },
+  {
     id: 'italian-town',
     name: 'Italian Town',
     tag: 'Asymmetric · Coastal',
@@ -575,6 +583,7 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
 export function sanitizeConfig(input: Partial<MatchConfig> | null | undefined): MatchConfig {
   const raw = input ?? {};
   const mapId: MapId =
+    raw.mapId === 'shipment' ||
     raw.mapId === 'italian-town' ||
     raw.mapId === 'spooky-house' ||
     raw.mapId === 'destiny-arena'

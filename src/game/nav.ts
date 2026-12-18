@@ -65,6 +65,8 @@ export interface NavBuildInput {
   clearance?: number;
   extraBlocked?: (x: number, z: number) => boolean;
   groundHeight?: (x: number, z: number) => number;
+  /** Optional custom map bounds; defaults to the original 60x40 Ice Arena grid. */
+  bounds?: { xMin: number; zMin: number; xMax: number; zMax: number; cell?: number };
 }
 
 /**
@@ -73,11 +75,15 @@ export interface NavBuildInput {
  * routes that would require jumping.
  */
 export class NavGrid {
-  readonly cols = NAV_COLS;
-  readonly rows = NAV_ROWS;
-  readonly cell = NAV_CELL;
-  private walkable = new Uint8Array(NAV_COLS * NAV_ROWS);
-  private heights = new Float32Array(NAV_COLS * NAV_ROWS);
+  readonly cols: number;
+  readonly rows: number;
+  readonly cell: number;
+  private readonly xMin: number;
+  private readonly zMin: number;
+  private readonly xMax: number;
+  private readonly zMax: number;
+  private walkable: Uint8Array;
+  private heights: Float32Array;
   private clearance: number;
   private blockers: Box3[];
   private extraBlocked?: (x: number, z: number) => boolean;
@@ -89,6 +95,23 @@ export class NavGrid {
     this.clearance = input.clearance ?? NAV_CLEARANCE;
     this.extraBlocked = input.extraBlocked;
     this.heightFn = input.groundHeight ?? groundHeightAt;
+    const bounds = input.bounds;
+    this.cell = bounds?.cell ?? NAV_CELL;
+    if (bounds) {
+      this.xMin = bounds.xMin;
+      this.zMin = bounds.zMin;
+      this.cols = Math.max(1, Math.floor((bounds.xMax - bounds.xMin) / this.cell + 1e-6) + 1);
+      this.rows = Math.max(1, Math.floor((bounds.zMax - bounds.zMin) / this.cell + 1e-6) + 1);
+    } else {
+      this.xMin = NAV_X_MIN;
+      this.zMin = NAV_Z_MIN;
+      this.cols = NAV_COLS;
+      this.rows = NAV_ROWS;
+    }
+    this.xMax = this.xMin + (this.cols - 1) * this.cell;
+    this.zMax = this.zMin + (this.rows - 1) * this.cell;
+    this.walkable = new Uint8Array(this.cols * this.rows);
+    this.heights = new Float32Array(this.cols * this.rows);
     this.rebuild();
   }
 
@@ -109,10 +132,14 @@ export class NavGrid {
   }
 
   private isPointBuildable(x: number, z: number): boolean {
-    if (Math.abs(x) > 29.62 || Math.abs(z) > 19.62) return false;
+    if (!this.isInBounds(x, z)) return false;
     if (!isClearOfBoxes(x, z, this.clearance, this.blockers)) return false;
     if (this.extraBlocked?.(x, z)) return false;
     return true;
+  }
+
+  private isInBounds(x: number, z: number): boolean {
+    return x >= this.xMin - 0.02 && x <= this.xMax + 0.02 && z >= this.zMin - 0.02 && z <= this.zMax + 0.02;
   }
 
   idx(i: number, j: number): number {
@@ -120,7 +147,7 @@ export class NavGrid {
   }
 
   center(i: number, j: number): { x: number; z: number } {
-    return { x: NAV_X_MIN + i * this.cell, z: NAV_Z_MIN + j * this.cell };
+    return { x: this.xMin + i * this.cell, z: this.zMin + j * this.cell };
   }
 
   isWalkableIndex(idx: number): boolean {
@@ -143,8 +170,8 @@ export class NavGrid {
   }
 
   private nearestWalkableIndex(x: number, z: number, maxRing = 8): number {
-    let i = Math.round((x - NAV_X_MIN) / this.cell);
-    let j = Math.round((z - NAV_Z_MIN) / this.cell);
+    let i = Math.round((x - this.xMin) / this.cell);
+    let j = Math.round((z - this.zMin) / this.cell);
     i = Math.max(0, Math.min(this.cols - 1, i));
     j = Math.max(0, Math.min(this.rows - 1, j));
     const startIdx = this.idx(i, j);
@@ -290,7 +317,7 @@ export class NavGrid {
       const t = s / steps;
       const x = a.x + dx * t;
       const z = a.z + dz * t;
-      if (Math.abs(x) > 29.62 || Math.abs(z) > 19.62) return false;
+      if (!this.isInBounds(x, z)) return false;
       if (!isClearOfBoxes(x, z, this.clearance - 0.02, this.blockers)) return false;
       if (this.extraBlocked?.(x, z)) return false;
       const h = this.heightFn(x, z);
@@ -302,10 +329,10 @@ export class NavGrid {
 
   /** Random walkable nav point in an XZ rectangle. */
   randomPointInRect(x1: number, x2: number, z1: number, z2: number, rng: () => number = Math.random): NavPoint | null {
-    const i1 = Math.max(0, Math.ceil((Math.min(x1, x2) - NAV_X_MIN) / this.cell));
-    const i2 = Math.min(this.cols - 1, Math.floor((Math.max(x1, x2) - NAV_X_MIN) / this.cell));
-    const j1 = Math.max(0, Math.ceil((Math.min(z1, z2) - NAV_Z_MIN) / this.cell));
-    const j2 = Math.min(this.rows - 1, Math.floor((Math.max(z1, z2) - NAV_Z_MIN) / this.cell));
+    const i1 = Math.max(0, Math.ceil((Math.min(x1, x2) - this.xMin) / this.cell));
+    const i2 = Math.min(this.cols - 1, Math.floor((Math.max(x1, x2) - this.xMin) / this.cell));
+    const j1 = Math.max(0, Math.ceil((Math.min(z1, z2) - this.zMin) / this.cell));
+    const j2 = Math.min(this.rows - 1, Math.floor((Math.max(z1, z2) - this.zMin) / this.cell));
     const candidates: number[] = [];
     for (let j = j1; j <= j2; j++) {
       for (let i = i1; i <= i2; i++) {

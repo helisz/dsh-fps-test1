@@ -24,6 +24,7 @@ describe('per-mode auto-fire preferences', () => {
   it('maps Spooky House to Zombie and TDM maps to TDM', () => {
     expect(autoFireModeForMap('spooky-house')).toBe('zombie');
     expect(autoFireModeForMap('ice-arena')).toBe('tdm');
+    expect(autoFireModeForMap('shipment')).toBe('tdm');
     expect(autoFireModeForMap('italian-town')).toBe('tdm');
   });
 

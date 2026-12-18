@@ -4,6 +4,7 @@ import type { MapId } from './types';
 
 const ENVIRONMENT_FILES: Record<MapId, string> = {
   'ice-arena': 'hdri/snowy_park_01_1k.hdr',
+  'shipment': 'hdri/snowy_park_01_1k.hdr',
   'italian-town': 'hdri/qwantani_afternoon_puresky_1k.hdr',
   'spooky-house': 'hdri/snowy_park_01_1k.hdr',
   'destiny-arena': 'hdri/snowy_park_01_1k.hdr',
@@ -11,6 +12,7 @@ const ENVIRONMENT_FILES: Record<MapId, string> = {
 
 export const ENVIRONMENT_INTENSITY: Record<MapId, number> = {
   'ice-arena': 0.7,
+  'shipment': 0.7,
   'italian-town': 0.85,
   'spooky-house': 0.45,
   'destiny-arena': 0.85,

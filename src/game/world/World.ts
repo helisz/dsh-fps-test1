@@ -63,6 +63,16 @@ import {
   destinyGroundHeightAt,
   destinyIsOnMap,
 } from './destinyArenaData';
+import { buildShipment } from './buildShipment';
+import {
+  SHIPMENT_HALF_X,
+  SHIPMENT_HALF_Z,
+  SHIPMENT_NAV_CELL,
+  SHIPMENT_NAV_HALF,
+  SHIPMENT_SPAWNS,
+  shipmentGroundHeightAt,
+  shipmentSpawnYaw,
+} from './shipmentData';
 
 export type SurfaceKind = ObstacleKind | 'wall' | 'platform' | 'floor' | 'ramp';
 
@@ -176,7 +186,7 @@ export class World {
 
   constructor(mapId: MapId = 'ice-arena') {
     this.mapId = mapId;
-    this.jumpableCover = mapId !== 'italian-town';
+    this.jumpableCover = mapId !== 'italian-town' && mapId !== 'shipment';
     if (mapId === 'italian-town') {
       this.spawns = ITALIAN_TEAM_SPAWNS;
       const built = buildItalianTown(
@@ -227,6 +237,28 @@ export class World {
         blockers: this.interiorBoxes,
         groundHeight: destinyGroundHeightAt,
         extraBlocked: (x, z) => !destinyIsOnMap(x, z),
+      });
+    } else if (mapId === 'shipment') {
+      this.spawns = SHIPMENT_SPAWNS;
+      this.setupLights();
+      this.buildSky();
+      buildShipment(
+        this.scene,
+        this.interiorBoxes,
+        this.raySolids,
+        this.boundaryBoxes,
+        (mat) => this.track(mat),
+      );
+      this.nav = new NavGrid({
+        blockers: this.interiorBoxes,
+        groundHeight: shipmentGroundHeightAt,
+        bounds: {
+          xMin: -SHIPMENT_NAV_HALF,
+          zMin: -SHIPMENT_NAV_HALF,
+          xMax: SHIPMENT_NAV_HALF,
+          zMax: SHIPMENT_NAV_HALF,
+          cell: SHIPMENT_NAV_CELL,
+        },
       });
     } else {
       this.spawns = TEAM_SPAWNS;
@@ -1140,6 +1172,7 @@ export class World {
   }
 
   spawnYaw(team: Team): number {
+    if (this.mapId === 'shipment') return shipmentSpawnYaw(team);
     if (this.mapId === 'italian-town') return italianSpawnYaw(team);
     if (this.mapId === 'spooky-house') return 0;
     if (this.mapId === 'destiny-arena') return 0;
@@ -1170,6 +1203,21 @@ export class World {
     lane: BotLane,
     isSniper: boolean,
   ): { minX: number; maxX: number; minZ: number; maxZ: number } {
+    if (this.mapId === 'shipment') {
+      const base =
+        lane === 'west'
+          ? { minX: -19.0, maxX: -10.2, minZ: -16.2, maxZ: 0.6 }
+          : lane === 'east'
+            ? { minX: 10.2, maxX: 19.0, minZ: -8.6, maxZ: 11.0 }
+            : { minX: -7.5, maxX: 7.5, minZ: -14.0, maxZ: 2.0 };
+      if (team === 'blue') return base;
+      return {
+        minX: -base.maxX,
+        maxX: -base.minX,
+        minZ: -base.maxZ,
+        maxZ: -base.minZ,
+      };
+    }
     if (this.mapId === 'italian-town') {
       return italianBotGoalRect(team, lane, isSniper);
     }
@@ -1197,7 +1245,9 @@ export class World {
    */
   groundHeight(x: number, z: number, feetY?: number): number {
     let best =
-      this.mapId === 'italian-town'
+      this.mapId === 'shipment'
+        ? 0
+        : this.mapId === 'italian-town'
         ? italianGroundHeightAt(x, z)
         : this.mapId === 'spooky-house'
           ? spookyGroundHeightAt(x, z)
@@ -1234,7 +1284,13 @@ export class World {
         ? feetY + JUMPABLE_COVER_STEP_TOLERANCE + 0.001
         : undefined;
     const resolved = resolveCircleXZ({ x, z }, radius, this.interiorBoxes, collisionY);
-    const clamped = clampToArena(resolved.x, resolved.z, radius);
+    const clamped =
+      this.mapId === 'shipment'
+        ? {
+            x: Math.max(-SHIPMENT_HALF_X + radius, Math.min(SHIPMENT_HALF_X - radius, resolved.x)),
+            z: Math.max(-SHIPMENT_HALF_Z + radius, Math.min(SHIPMENT_HALF_Z - radius, resolved.z)),
+          }
+        : clampToArena(resolved.x, resolved.z, radius);
     const moved = Math.hypot(clamped.x - x, clamped.z - z) > 1e-5;
     return { x: clamped.x, z: clamped.z, moved: moved || resolved.collided };
   }
@@ -1261,7 +1317,7 @@ export class World {
     let surface: SoundSurface =
       this.mapId === 'spooky-house'
         ? 'wood'
-        : this.mapId === 'italian-town' || this.mapId === 'destiny-arena'
+        : this.mapId === 'italian-town' || this.mapId === 'destiny-arena' || this.mapId === 'shipment'
           ? 'stone'
           : 'ice';
     if (feetY === undefined || this.surfaceBoxes.length === 0) return surface;
@@ -1279,7 +1335,9 @@ export class World {
   }
 
   isPointClear(x: number, z: number, clearance = 0.46): boolean {
-    if (Math.abs(x) > 29.62 || Math.abs(z) > 19.2) return false;
+    const limX = this.mapId === 'shipment' ? SHIPMENT_HALF_X - clearance : 29.62;
+    const limZ = this.mapId === 'shipment' ? SHIPMENT_HALF_Z - clearance : 19.2;
+    if (Math.abs(x) > limX || Math.abs(z) > limZ) return false;
     return isClearOfBoxes(x, z, clearance, this.interiorBoxes);
   }
 
@@ -1303,11 +1361,16 @@ export class World {
       floorHit &&
       (this.mapId === 'destiny-arena'
         ? destinyIsOnMap(floorHit.point.x, floorHit.point.z)
-        : Math.abs(floorHit.point.x) <= ARENA_HALF_X + 0.2 &&
-          Math.abs(floorHit.point.z) <= ARENA_HALF_Z + 0.2);
+        : this.mapId === 'shipment'
+          ? Math.abs(floorHit.point.x) <= SHIPMENT_HALF_X + 0.2 &&
+            Math.abs(floorHit.point.z) <= SHIPMENT_HALF_Z + 0.2
+          : Math.abs(floorHit.point.x) <= ARENA_HALF_X + 0.2 &&
+            Math.abs(floorHit.point.z) <= ARENA_HALF_Z + 0.2);
     if (floorHit && floorInBounds) {
       consider(floorHit, 'floor');
     }
+
+    if (this.mapId === 'shipment') return best;
 
     if (this.mapId === 'spooky-house') {
       const stair = SPOOKY_STAIR;

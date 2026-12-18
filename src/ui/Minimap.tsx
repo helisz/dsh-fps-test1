@@ -13,6 +13,14 @@ import {
   ITALIAN_HEALTH_PADS,
   ITALIAN_SOLIDS,
 } from '../game/world/italianTownData';
+import {
+  SHIPMENT_BARRELS,
+  SHIPMENT_CONTAINERS,
+  SHIPMENT_CRATES,
+  SHIPMENT_HALF_X,
+  SHIPMENT_HALF_Z,
+  SHIPMENT_NE_ANNEX,
+} from '../game/world/shipmentData';
 import type { MapId, RadarBlip } from '../game/types';
 
 interface MinimapProps {
@@ -28,6 +36,8 @@ export function Minimap({ mapId, blips }: MinimapProps) {
   const player = blips.find((b) => b.isPlayer);
   const cx = player?.x ?? 0;
   const cz = player?.z ?? 0;
+  const halfX = mapId === 'shipment' ? SHIPMENT_HALF_X : ARENA_HALF_X;
+  const halfZ = mapId === 'shipment' ? SHIPMENT_HALF_Z : ARENA_HALF_Z;
 
   return (
     <div className="hud-minimap" aria-label="Radar minimap">
@@ -51,14 +61,85 @@ export function Minimap({ mapId, blips }: MinimapProps) {
           <g transform={`translate(${-cx}, ${-cz})`}>
             {/* Outer arena perimeter wireframe */}
             <rect
-              x={-ARENA_HALF_X}
-              y={-ARENA_HALF_Z}
-              width={ARENA_HALF_X * 2}
-              height={ARENA_HALF_Z * 2}
+              x={-halfX}
+              y={-halfZ}
+              width={halfX * 2}
+              height={halfZ * 2}
               className="minimap-bounds"
             />
 
-            {mapId === 'italian-town' ? (
+            {mapId === 'shipment' ? (
+              <>
+                {SHIPMENT_CONTAINERS.map((def) => {
+                  if (def.kind === 'open') {
+                    const wallZ = def.d / 2 - 0.08;
+                    return (
+                      <g key={def.id} transform={`rotate(${def.rotDeg} ${def.x} ${def.z})`}>
+                        <rect
+                          x={def.x - def.w / 2}
+                          y={def.z - def.d / 2}
+                          width={def.w}
+                          height={def.d}
+                          className="minimap-zone"
+                        />
+                        <rect
+                          x={def.x - def.w / 2}
+                          y={def.z - wallZ - 0.08}
+                          width={def.w}
+                          height={0.16}
+                          className="minimap-building"
+                        />
+                        <rect
+                          x={def.x - def.w / 2}
+                          y={def.z + wallZ - 0.08}
+                          width={def.w}
+                          height={0.16}
+                          className="minimap-building"
+                        />
+                      </g>
+                    );
+                  }
+                  return (
+                    <g key={def.id} transform={`rotate(${def.rotDeg} ${def.x} ${def.z})`}>
+                      <rect
+                        x={def.x - def.w / 2}
+                        y={def.z - def.d / 2}
+                        width={def.w}
+                        height={def.d}
+                        className="minimap-building"
+                      />
+                    </g>
+                  );
+                })}
+                <rect
+                  x={SHIPMENT_NE_ANNEX.x - SHIPMENT_NE_ANNEX.w / 2}
+                  y={SHIPMENT_NE_ANNEX.z - SHIPMENT_NE_ANNEX.d / 2}
+                  width={SHIPMENT_NE_ANNEX.w}
+                  height={SHIPMENT_NE_ANNEX.d}
+                  className="minimap-cover"
+                />
+                {SHIPMENT_CRATES.map((def, idx) => (
+                  <rect
+                    key={`crate-${idx}`}
+                    x={def.x - def.w / 2}
+                    y={def.z - def.d / 2}
+                    width={def.w}
+                    height={def.d}
+                    transform={`rotate(${def.rotDeg} ${def.x} ${def.z})`}
+                    className="minimap-cover"
+                  />
+                ))}
+                {SHIPMENT_BARRELS.map((b, idx) => (
+                  <circle
+                    key={`barrel-${idx}`}
+                    cx={b.x}
+                    cy={b.z}
+                    r={b.r}
+                    className="minimap-cover"
+                  />
+                ))}
+              </>
+            ) : mapId === 'italian-town' ? (
               <>
                 {/* NE Castle elevated courtyard & 3 staircases */}
                 <rect

@@ -3,6 +3,7 @@ import {
   ALL_WEAPON_ORDER,
   DEFAULT_MATCH_CONFIG,
   DIFFICULTIES,
+  MAPS,
   PLAYER_GRAVITY,
   PLAYER_JUMP_HEIGHT,
   PLAYER_JUMP_VELOCITY,
@@ -53,6 +54,15 @@ describe('game configuration', () => {
     expect(reserveAmmoFor('pistol')).toBe(48);
     expect(reserveAmmoFor('smg')).toBe(90);
     expect(reserveAmmoFor('sniper')).toBe(10);
+  });
+
+  it('registers Shipment as a compact 40x40 TDM map', () => {
+    const shipment = MAPS.find((m) => m.id === 'shipment');
+    expect(shipment).toBeDefined();
+    expect(shipment?.name).toBe('Shipment');
+    expect(shipment?.mode).toBe('tdm');
+    expect(shipment?.size).toBe('40×40m');
+    expect(sanitizeConfig({ mapId: 'shipment' }).mapId).toBe('shipment');
   });
 
   it('defaults TDM options to Normal 5v5, 60 kills and 5 minutes, with 90/120 kill limits', () => {
