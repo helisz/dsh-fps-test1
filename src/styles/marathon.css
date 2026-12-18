@@ -2949,3 +2949,733 @@ kbd,
 .marathon-backdrop:not(.is-active) * {
   animation-play-state: paused !important;
 }
+
+/* --------------------------------------------------------------------------
+   Pause on small (<=1280) screens: score/actions header row on top,
+   settings panel below
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1280px) {
+  .ui-pause-panel {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: auto minmax(0, 1fr) !important;
+    align-content: stretch;
+    gap: 10px !important;
+    width: min(1180px, 100%) !important;
+  }
+
+  .ui-pause-main {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    flex-direction: row !important;
+    flex-wrap: wrap;
+    align-items: center;
+    align-self: stretch;
+    gap: 8px 16px;
+    min-height: 0;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(163, 215, 255, 0.14);
+  }
+
+  .ui-pause-main > .ui-panel-title {
+    margin: 0 !important;
+    font-size: clamp(30px, 3.4vw, 46px);
+    line-height: 0.9;
+    white-space: nowrap;
+  }
+
+  .ui-pause-main .ui-pause-stats {
+    flex: 0 0 auto;
+    min-height: 0;
+    gap: 8px;
+  }
+
+  .ui-pause-main .ui-pause-class {
+    flex: 1 1 240px;
+    min-width: 200px;
+    max-width: 420px;
+  }
+
+  .ui-pause-main .ui-pause-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-top: 0 !important;
+    margin-left: auto;
+    padding-top: 0 !important;
+    row-gap: 6px;
+  }
+
+  .ui-pause-main .ui-pause-resume {
+    margin-left: 0 !important;
+  }
+
+  .ui-pause-options {
+    grid-column: 1 !important;
+    grid-row: 2 !important;
+    align-self: stretch;
+    min-height: 0;
+    padding-top: 0 !important;
+    padding-right: 0 !important;
+    border-top: 0 !important;
+    border-right: 0 !important;
+    overflow: hidden;
+  }
+
+  .ui-pause-options > .ui-column-title {
+    flex: none;
+  }
+
+  .ui-pause-options .ui-pause-settings {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    padding-right: 4px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Home backdrop: stronger sci-fi glitch motion, slices, chroma split,
+   signal waveform and terminal error flashes
+   -------------------------------------------------------------------------- */
+
+.marathon-backdrop__glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 104%, rgba(0, 240, 255, 0.22), transparent 58%),
+    radial-gradient(circle at 86% 94%, rgba(255, 42, 133, 0.16), transparent 40%),
+    radial-gradient(circle at 12% 80%, rgba(226, 255, 0, 0.07), transparent 36%);
+  opacity: 0.75;
+  animation: marathonGlow 5.6s ease-in-out infinite alternate;
+}
+
+@keyframes marathonGlow {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.035);
+  }
+}
+
+.marathon-backdrop__streams {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.42;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 118px, rgba(0, 240, 255, 0.1) 118px 120px, transparent 120px 236px),
+    repeating-linear-gradient(0deg, transparent 0 37px, rgba(0, 240, 255, 0.16) 37px 39px, transparent 39px 118px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 74%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 74%, transparent);
+  mix-blend-mode: screen;
+  animation: marathonStreams 9s linear infinite;
+}
+
+@keyframes marathonStreams {
+  to {
+    background-position: 0 0, 0 236px;
+  }
+}
+
+.marathon-backdrop__grid {
+  opacity: 0.82;
+  animation-duration: 4.5s;
+}
+
+.marathon-backdrop__grid::before,
+.marathon-backdrop__grid::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+  animation:
+    marathonChroma 3.8s steps(1, end) infinite,
+    marathonGrid 4.5s linear infinite;
+}
+
+.marathon-backdrop__grid::before {
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 240, 255, 0.42) 0 1px, transparent 1px 72px),
+    repeating-linear-gradient(0deg, rgba(0, 240, 255, 0.34) 0 1px, transparent 1px 44px);
+}
+
+.marathon-backdrop__grid::after {
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 42, 133, 0.38) 0 1px, transparent 1px 72px),
+    repeating-linear-gradient(0deg, rgba(255, 42, 133, 0.3) 0 1px, transparent 1px 44px);
+  animation-delay: 0.16s, 0s;
+}
+
+@keyframes marathonChroma {
+  0%,
+  84%,
+  100% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  85% {
+    opacity: 0.72;
+    transform: translateX(-5px);
+  }
+  88% {
+    opacity: 0.24;
+    transform: translateX(3px);
+  }
+  91% {
+    opacity: 0.58;
+    transform: translateX(-3px);
+  }
+  94% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+}
+
+.marathon-backdrop__ring--a {
+  opacity: 0.86;
+  border-color: rgba(0, 240, 255, 0.28);
+  animation-duration: 20s;
+}
+
+.marathon-backdrop__ring--b {
+  opacity: 0.82;
+  border-color: rgba(255, 42, 133, 0.3);
+  animation-duration: 28s;
+}
+
+.marathon-backdrop__line {
+  opacity: 0.85;
+}
+
+.marathon-backdrop__line--a {
+  animation-duration: 5s;
+}
+
+.marathon-backdrop__line--b {
+  animation-duration: 7s;
+}
+
+@keyframes marathonLine {
+  from {
+    transform: translateX(-18%);
+    opacity: 0.22;
+  }
+  to {
+    transform: translateX(18%);
+    opacity: 0.8;
+  }
+}
+
+.marathon-backdrop__glitch {
+  height: 2px;
+  mix-blend-mode: screen;
+}
+
+.marathon-backdrop__glitch--a {
+  bottom: 23%;
+  animation: marathonGlitchA 2.8s steps(1, end) infinite;
+  background: linear-gradient(
+    90deg,
+    transparent 3%,
+    rgba(0, 240, 255, 0.88) 9%,
+    rgba(255, 255, 255, 0.72) 16%,
+    rgba(0, 240, 255, 0.18) 28%,
+    transparent 43%,
+    rgba(255, 42, 133, 0.76) 58%,
+    rgba(255, 255, 255, 0.42) 64%,
+    transparent 78%
+  );
+}
+
+.marathon-backdrop__glitch--b {
+  bottom: 8%;
+  height: 3px;
+  animation: marathonGlitchB 3.3s steps(1, end) infinite;
+  animation-delay: 0.55s;
+  background: linear-gradient(
+    90deg,
+    transparent 14%,
+    rgba(226, 255, 0, 0.72) 28%,
+    rgba(0, 240, 255, 0.78) 42%,
+    transparent 51%,
+    rgba(255, 255, 255, 0.6) 64%,
+    rgba(0, 240, 255, 0.64) 74%,
+    transparent 92%
+  );
+}
+
+.marathon-backdrop__glitch--c {
+  bottom: 15%;
+  height: 4px;
+  animation: marathonGlitchC 3.8s steps(1, end) infinite;
+  animation-delay: 1.4s;
+  background: linear-gradient(
+    90deg,
+    transparent 22%,
+    rgba(255, 42, 133, 0.82) 38%,
+    rgba(255, 255, 255, 0.5) 47%,
+    transparent 58%,
+    rgba(0, 240, 255, 0.62) 72%,
+    transparent 88%
+  );
+}
+
+.marathon-backdrop__glitch--d {
+  bottom: 33%;
+  height: 3px;
+  animation: marathonGlitchA 2.6s steps(1, end) infinite;
+  animation-delay: 1.9s;
+  background: linear-gradient(
+    90deg,
+    transparent 8%,
+    rgba(255, 42, 133, 0.78) 22%,
+    rgba(255, 255, 255, 0.58) 34%,
+    transparent 46%,
+    rgba(226, 255, 0, 0.62) 68%,
+    transparent 86%
+  );
+}
+
+.marathon-backdrop__glitch--e {
+  bottom: 42%;
+  height: 6px;
+  animation: marathonGlitchB 4.2s steps(1, end) infinite;
+  animation-delay: 2.3s;
+  background: linear-gradient(
+    90deg,
+    transparent 24%,
+    rgba(0, 240, 255, 0.75) 36%,
+    rgba(255, 255, 255, 0.72) 44%,
+    rgba(255, 42, 133, 0.65) 52%,
+    transparent 68%
+  );
+}
+
+.marathon-backdrop__glitch--f {
+  bottom: 61%;
+  height: 2px;
+  animation: marathonGlitchC 3s steps(1, end) infinite;
+  animation-delay: 0.9s;
+  background: linear-gradient(
+    90deg,
+    transparent 5%,
+    rgba(0, 240, 255, 0.68) 20%,
+    rgba(226, 255, 0, 0.5) 37%,
+    transparent 52%,
+    rgba(255, 255, 255, 0.55) 76%,
+    transparent 93%
+  );
+}
+
+.marathon-backdrop__glitch--g {
+  bottom: 70%;
+  height: 3px;
+  animation: marathonGlitchA 3.6s steps(1, end) infinite;
+  animation-delay: 3.1s;
+  background: linear-gradient(
+    90deg,
+    transparent 18%,
+    rgba(255, 42, 133, 0.65) 34%,
+    rgba(226, 255, 0, 0.55) 55%,
+    transparent 78%
+  );
+}
+
+.marathon-backdrop__glitch--h {
+  bottom: 54%;
+  height: 8px;
+  animation: marathonGlitchB 5s steps(1, end) infinite;
+  animation-delay: 3.6s;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.28) 0 1px, transparent 1px 3px),
+    linear-gradient(
+      90deg,
+      transparent 28%,
+      rgba(0, 240, 255, 0.55) 40%,
+      rgba(255, 255, 255, 0.72) 48%,
+      rgba(255, 42, 133, 0.48) 57%,
+      transparent 72%
+    );
+}
+
+@keyframes marathonGlitchA {
+  0%,
+  68%,
+  100% {
+    opacity: 0;
+    transform: translateX(0) scaleY(1);
+  }
+  69% {
+    opacity: 0.9;
+    transform: translateX(-8%) scaleY(2.4);
+  }
+  72% {
+    opacity: 0.35;
+    transform: translateX(6%) scaleY(1.2);
+  }
+  75% {
+    opacity: 0.95;
+    transform: translateX(-4%) scaleY(5);
+  }
+  78% {
+    opacity: 0.3;
+    transform: translateX(9%) scaleY(1.8);
+  }
+  81% {
+    opacity: 0.7;
+    transform: translateX(-6%) scaleY(3.2);
+  }
+  84% {
+    opacity: 0;
+  }
+}
+
+@keyframes marathonGlitchB {
+  0%,
+  72%,
+  100% {
+    opacity: 0;
+    transform: translateX(0) scaleY(1);
+  }
+  73% {
+    opacity: 0.88;
+    transform: translateX(8%) scaleY(2.6);
+  }
+  76% {
+    opacity: 0.35;
+    transform: translateX(-5%) scaleY(1.3);
+  }
+  79% {
+    opacity: 0.82;
+    transform: translateX(6%) scaleY(4);
+  }
+  82% {
+    opacity: 0.28;
+    transform: translateX(-7%) scaleY(1.6);
+  }
+  86% {
+    opacity: 0;
+  }
+}
+
+@keyframes marathonGlitchC {
+  0%,
+  74%,
+  100% {
+    opacity: 0;
+    transform: translateX(0) scaleY(1);
+  }
+  75% {
+    opacity: 0.75;
+    transform: translateX(-5%) scaleY(2);
+  }
+  78% {
+    opacity: 0.35;
+    transform: translateX(6%) scaleY(3.4);
+  }
+  81% {
+    opacity: 0.82;
+    transform: translateX(-3%) scaleY(2.4);
+  }
+  84% {
+    opacity: 0.25;
+    transform: translateX(4%) scaleY(1.5);
+  }
+  88% {
+    opacity: 0;
+  }
+}
+
+.marathon-backdrop__slice {
+  position: absolute;
+  left: -6%;
+  right: -6%;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  mix-blend-mode: screen;
+  clip-path: polygon(0 8%, 12% 0, 36% 6%, 58% 0, 82% 8%, 100% 2%, 100% 92%, 78% 100%, 54% 94%, 30% 100%, 12% 92%, 0 97%);
+}
+
+.marathon-backdrop__slice--a {
+  top: 27%;
+  height: 54px;
+  border-top: 1px solid rgba(0, 240, 255, 0.55);
+  border-bottom: 1px solid rgba(0, 240, 255, 0.22);
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 240, 255, 0.18) 0 1px, transparent 1px 4px),
+    linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.16) 12%, rgba(0, 240, 255, 0.34) 47%, rgba(255, 42, 133, 0.24) 58%, transparent 86%);
+  animation: marathonSliceA 3.6s steps(1, end) infinite;
+}
+
+.marathon-backdrop__slice--b {
+  top: 57%;
+  height: 78px;
+  border-top: 1px solid rgba(255, 42, 133, 0.5);
+  border-bottom: 1px solid rgba(255, 42, 133, 0.2);
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 42, 133, 0.16) 0 1px, transparent 1px 5px),
+    linear-gradient(90deg, transparent 4%, rgba(255, 42, 133, 0.2) 26%, rgba(255, 255, 255, 0.16) 44%, rgba(0, 240, 255, 0.28) 62%, transparent 92%);
+  animation: marathonSliceB 4.8s steps(1, end) infinite;
+  animation-delay: 1.7s;
+}
+
+.marathon-backdrop__slice--c {
+  top: 11%;
+  height: 38px;
+  border-top: 1px solid rgba(255, 255, 255, 0.34);
+  border-bottom: 1px solid rgba(226, 255, 0, 0.25);
+  background: linear-gradient(90deg, transparent 16%, rgba(255, 255, 255, 0.16) 34%, rgba(0, 240, 255, 0.26) 52%, rgba(226, 255, 0, 0.18) 68%, transparent 88%);
+  animation: marathonSliceA 5.8s steps(1, end) infinite;
+  animation-delay: 3.1s;
+}
+
+@keyframes marathonSliceA {
+  0%,
+  72%,
+  100% {
+    opacity: 0;
+    transform: translateX(0) skewX(0);
+  }
+  73% {
+    opacity: 0.9;
+    transform: translateX(-5%) skewX(-8deg);
+  }
+  76% {
+    opacity: 0.4;
+    transform: translateX(4.5%) skewX(5deg);
+  }
+  79% {
+    opacity: 0.8;
+    transform: translateX(-2.5%) skewX(-4deg);
+  }
+  82% {
+    opacity: 0.25;
+    transform: translateX(3%) skewX(2deg);
+  }
+  85% {
+    opacity: 0;
+    transform: translateX(0) skewX(0);
+  }
+}
+
+@keyframes marathonSliceB {
+  0%,
+  76%,
+  100% {
+    opacity: 0;
+    transform: translateX(0) skewX(0);
+  }
+  77% {
+    opacity: 0.85;
+    transform: translateX(6%) skewX(7deg);
+  }
+  80% {
+    opacity: 0.3;
+    transform: translateX(-4%) skewX(-3deg);
+  }
+  83% {
+    opacity: 0.7;
+    transform: translateX(2%) skewX(2deg);
+  }
+  86% {
+    opacity: 0;
+    transform: translateX(0) skewX(0);
+  }
+}
+
+.marathon-backdrop__wave {
+  position: absolute;
+  left: 7%;
+  right: 7%;
+  bottom: 17%;
+  height: 100px;
+  opacity: 0.45;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  animation: marathonWaveShift 5.4s steps(1, end) infinite;
+}
+
+.marathon-backdrop__wave svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.marathon-backdrop__wave-line {
+  fill: none;
+  stroke-width: 1.25;
+  stroke-dasharray: 18 5;
+  animation: marathonWaveDash 1.7s linear infinite;
+}
+
+.marathon-backdrop__wave-line--cyan {
+  stroke: rgba(0, 240, 255, 0.85);
+}
+
+.marathon-backdrop__wave-line--magenta {
+  stroke: rgba(255, 42, 133, 0.5);
+  transform: translate(6px, 2px);
+  animation-duration: 2.3s;
+  animation-direction: reverse;
+}
+
+@keyframes marathonWaveDash {
+  to {
+    stroke-dashoffset: -46;
+  }
+}
+
+@keyframes marathonWaveShift {
+  0%,
+  88%,
+  100% {
+    transform: translateX(0) skewX(0);
+  }
+  89% {
+    transform: translateX(-10px) skewX(-2deg);
+  }
+  91% {
+    transform: translateX(8px) skewX(1deg);
+  }
+  93% {
+    transform: translateX(-4px) skewX(0);
+  }
+  95% {
+    transform: translateX(0) skewX(0);
+  }
+}
+
+.marathon-backdrop__error {
+  position: absolute;
+  z-index: 1;
+  padding: 2px 6px;
+  border-left: 2px solid currentColor;
+  background: rgba(10, 12, 15, 0.42);
+  color: rgba(0, 240, 255, 0.62);
+  font-family: var(--body);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  text-shadow: 0 0 8px rgba(0, 240, 255, 0.35);
+  animation: marathonErrorA 4.8s steps(1, end) infinite;
+}
+
+.marathon-backdrop__error--a {
+  left: 7%;
+  top: 30%;
+}
+
+.marathon-backdrop__error--b {
+  right: 8%;
+  top: 43%;
+  color: rgba(255, 42, 133, 0.62);
+  text-shadow: 0 0 8px rgba(255, 42, 133, 0.35);
+  animation-name: marathonErrorB;
+  animation-duration: 5.7s;
+  animation-delay: 1.8s;
+}
+
+.marathon-backdrop__error--c {
+  left: 16%;
+  bottom: 27%;
+  color: rgba(226, 255, 0, 0.52);
+  text-shadow: 0 0 8px rgba(226, 255, 0, 0.25);
+  animation-duration: 6.4s;
+  animation-delay: 3.2s;
+}
+
+@keyframes marathonErrorA {
+  0%,
+  74%,
+  100% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  75% {
+    opacity: 0.85;
+    transform: translateX(-5px);
+  }
+  79% {
+    opacity: 0.3;
+  }
+  83% {
+    opacity: 0.75;
+    transform: translateX(6px);
+  }
+  88% {
+    opacity: 0;
+  }
+}
+
+@keyframes marathonErrorB {
+  0%,
+  78%,
+  100% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  79% {
+    opacity: 0.8;
+    transform: translateX(7px);
+  }
+  83% {
+    opacity: 0.25;
+  }
+  87% {
+    opacity: 0.65;
+    transform: translateX(-6px);
+  }
+  92% {
+    opacity: 0;
+  }
+}
+
+.marathon-backdrop__scan {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.55), rgba(255, 255, 255, 0.4), transparent);
+  animation-duration: 6.5s;
+}
+
+.marathon-backdrop__hazard {
+  opacity: 0.42;
+  animation-duration: 4.5s;
+}
+
+.marathon-backdrop__ticker {
+  color: rgba(0, 240, 255, 0.45);
+}
+
+.marathon-backdrop__ticker span {
+  animation-duration: 14s;
+}
+
+@media (max-width: 720px) {
+  .marathon-backdrop__slice--c,
+  .marathon-backdrop__glitch--g,
+  .marathon-backdrop__glitch--h,
+  .marathon-backdrop__error--c {
+    display: none;
+  }
+  .marathon-backdrop__streams {
+    opacity: 0.2;
+  }
+  .marathon-backdrop__wave {
+    height: 70px;
+    opacity: 0.28;
+  }
+}
