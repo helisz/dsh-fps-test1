@@ -182,6 +182,42 @@ export interface RealisticMaterialSet {
   decalWarning: THREE.MeshBasicMaterial;
   decalEliksni: THREE.MeshBasicMaterial;
   decalUnitMark: THREE.MeshBasicMaterial;
+  // TDM bots
+  botBlueAccent: THREE.MeshStandardMaterial;
+  botBlueDark: THREE.MeshStandardMaterial;
+  botVisorGlow: THREE.MeshStandardMaterial;
+  botVisorCore: THREE.MeshStandardMaterial;
+  botTan: THREE.MeshStandardMaterial;
+  botTanDark: THREE.MeshStandardMaterial;
+  botRedCloth: THREE.MeshStandardMaterial;
+  botRedClothDark: THREE.MeshStandardMaterial;
+  botPoncho: THREE.MeshStandardMaterial;
+  botSkin: THREE.MeshStandardMaterial;
+  botHair: THREE.MeshStandardMaterial;
+  botScarf: THREE.MeshStandardMaterial;
+  // Zombies
+  zombieSkin: THREE.MeshStandardMaterial;
+  zombieSkinDark: THREE.MeshStandardMaterial;
+  zombieMeat: THREE.MeshStandardMaterial;
+  zombieBone: THREE.MeshStandardMaterial;
+  zombieCloth: THREE.MeshStandardMaterial;
+  zombieClothDark: THREE.MeshStandardMaterial;
+  zombiePants: THREE.MeshStandardMaterial;
+  zombiePantsDark: THREE.MeshStandardMaterial;
+  zombieBoot: THREE.MeshStandardMaterial;
+  zombieBootDark: THREE.MeshStandardMaterial;
+  zombieSole: THREE.MeshStandardMaterial;
+  zombieRope: THREE.MeshStandardMaterial;
+  zombieGlow: THREE.MeshStandardMaterial;
+  zombieGlowHot: THREE.MeshStandardMaterial;
+  zombieGlowSoft: THREE.MeshStandardMaterial;
+  zombieSac: THREE.MeshStandardMaterial;
+  zombieTank: THREE.MeshStandardMaterial;
+  zombieShorts: THREE.MeshStandardMaterial;
+  zombieSneaker: THREE.MeshStandardMaterial;
+  zombieSneakerDark: THREE.MeshStandardMaterial;
+  zombieEyeRed: THREE.MeshStandardMaterial;
+  zombieEyePale: THREE.MeshStandardMaterial;
 }
 
 let materialSet: RealisticMaterialSet | null = null;
@@ -419,6 +455,107 @@ export function getRealisticMaterials(): RealisticMaterialSet {
       ],
       { width: 512, height: 128 },
     ),
+    // ---- TDM bot materials ----
+    botBlueAccent: new THREE.MeshStandardMaterial({
+      color: '#1c98aa', map: metalAlbedo, roughness: 0.42, metalness: 0.32,
+      emissive: new THREE.Color('#0c5560'), emissiveIntensity: 0.35, envMapIntensity: 1.2,
+      ...bump('secondary', metalBump, 0.008),
+    }),
+    botBlueDark: metalStandard('#155462', 0.48, 0.36),
+    botVisorGlow: new THREE.MeshStandardMaterial({
+      color: '#04181e', roughness: 0.16, metalness: 0.35,
+      emissive: new THREE.Color('#31e6ff'), emissiveIntensity: 2.1, envMapIntensity: 1.8,
+    }),
+    botVisorCore: new THREE.MeshStandardMaterial({
+      color: '#dffcff', roughness: 0.12, metalness: 0.1,
+      emissive: new THREE.Color('#d7fbff'), emissiveIntensity: 2.8,
+    }),
+    botTan: clothStandard('#b09a74'),
+    botTanDark: clothStandard('#6d5d45'),
+    botRedCloth: clothStandard('#a33a36'),
+    botRedClothDark: clothStandard('#712826'),
+    botPoncho: new THREE.MeshStandardMaterial({
+      color: '#a59273', map: clothMap, roughness: 0.94, metalness: 0.02, side: THREE.DoubleSide,
+      envMapIntensity: 0.8, ...bump('secondary', clothBump, 0.025),
+    }),
+    botSkin: new THREE.MeshStandardMaterial({
+      color: '#b37d58', map: leatherMap, roughness: 0.68, metalness: 0.0,
+      envMapIntensity: 0.4, ...bump('secondary', leatherMap, 0.012),
+    }),
+    botHair: new THREE.MeshStandardMaterial({
+      color: '#241b16', map: clothMap, roughness: 0.82, metalness: 0.02,
+      envMapIntensity: 0.4, ...bump('secondary', clothBump, 0.01),
+    }),
+    botScarf: clothStandard('#3d3d38'),
+    // ---- Zombie materials ----
+    zombieSkin: new THREE.MeshStandardMaterial({
+      color: '#7f8b77', map: leatherMap, roughness: 0.74, metalness: 0.0,
+      envMapIntensity: 0.35, ...bump('secondary', leatherMap, 0.014),
+    }),
+    zombieSkinDark: new THREE.MeshStandardMaterial({
+      color: '#515d4b', map: leatherMap, roughness: 0.78, metalness: 0.0,
+      envMapIntensity: 0.3, ...bump('secondary', leatherMap, 0.014),
+    }),
+    zombieMeat: new THREE.MeshStandardMaterial({
+      color: '#531f1f', map: leatherMap, roughness: 0.66, metalness: 0.0,
+      envMapIntensity: 0.35, ...bump('secondary', leatherMap, 0.014),
+    }),
+    zombieBone: new THREE.MeshStandardMaterial({
+      color: '#d7caa8', map: leatherMap, roughness: 0.66, metalness: 0.04,
+      envMapIntensity: 0.4, ...bump('secondary', leatherMap, 0.012),
+    }),
+    zombieCloth: new THREE.MeshStandardMaterial({
+      color: '#5c594e', map: clothMap, roughness: 0.95, metalness: 0.02, side: THREE.DoubleSide,
+      envMapIntensity: 0.75, ...bump('secondary', clothBump, 0.025),
+    }),
+    zombieClothDark: new THREE.MeshStandardMaterial({
+      color: '#403e35', map: clothMap, roughness: 0.95, metalness: 0.02, side: THREE.DoubleSide,
+      envMapIntensity: 0.7, ...bump('secondary', clothBump, 0.025),
+    }),
+    zombiePants: clothStandard('#44423b'),
+    zombiePantsDark: clothStandard('#2c2a26'),
+    zombieBoot: new THREE.MeshStandardMaterial({
+      color: '#5b4634', map: leatherMap, roughness: 0.74, metalness: 0.02,
+      envMapIntensity: 0.6, ...bump('secondary', clothBump, 0.015),
+    }),
+    zombieBootDark: new THREE.MeshStandardMaterial({
+      color: '#382b20', map: leatherMap, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.55,
+    }),
+    zombieSole: new THREE.MeshStandardMaterial({ color: '#1f1b17', roughness: 0.92, metalness: 0.02 }),
+    zombieRope: clothStandard('#a07d4c'),
+    zombieGlow: new THREE.MeshStandardMaterial({
+      color: '#3f4714', roughness: 0.36, metalness: 0.05,
+      emissive: new THREE.Color('#c9ff32'), emissiveIntensity: 1.35, envMapIntensity: 0.9,
+    }),
+    zombieGlowHot: new THREE.MeshStandardMaterial({
+      color: '#d7e98a', roughness: 0.3, metalness: 0.02,
+      emissive: new THREE.Color('#f2ffb4'), emissiveIntensity: 1.9, envMapIntensity: 0.8,
+    }),
+    zombieGlowSoft: new THREE.MeshStandardMaterial({
+      color: '#a8cf38', roughness: 0.4, metalness: 0.0, transparent: true, opacity: 0.35,
+      emissive: new THREE.Color('#c6ff56'), emissiveIntensity: 1.1, depthWrite: false,
+    }),
+    zombieSac: new THREE.MeshStandardMaterial({
+      color: '#4d6026', map: leatherMap, roughness: 0.52, metalness: 0.02,
+      emissive: new THREE.Color('#8fae2c'), emissiveIntensity: 0.55, envMapIntensity: 0.75,
+      ...bump('secondary', leatherMap, 0.02),
+    }),
+    zombieTank: clothStandard('#8a2c44'),
+    zombieShorts: clothStandard('#303033'),
+    zombieSneaker: new THREE.MeshStandardMaterial({
+      color: '#6d6458', map: leatherMap, roughness: 0.76, metalness: 0.03, envMapIntensity: 0.6,
+    }),
+    zombieSneakerDark: new THREE.MeshStandardMaterial({
+      color: '#403a33', map: leatherMap, roughness: 0.8, metalness: 0.03, envMapIntensity: 0.55,
+    }),
+    zombieEyeRed: new THREE.MeshStandardMaterial({
+      color: '#3b0c12', roughness: 0.25, metalness: 0.05,
+      emissive: new THREE.Color('#ff4278'), emissiveIntensity: 1.45, envMapIntensity: 0.8,
+    }),
+    zombieEyePale: new THREE.MeshStandardMaterial({
+      color: '#b8b08c', roughness: 0.35, metalness: 0.0,
+      emissive: new THREE.Color('#fff2bf'), emissiveIntensity: 0.95, envMapIntensity: 0.6,
+    }),
   };
   return materialSet;
 }

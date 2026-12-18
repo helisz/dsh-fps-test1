@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { addOutline, canvasTexture, makeFlareTexture, toonMaterial } from './artKit';
-import { autoRoundedBox, capsuleGeometry, detailRadial } from './geometryKit';
+import { makeFlareTexture } from './artKit';
 import {
   applyTierToObject,
   createBlobShadow,
@@ -10,6 +9,12 @@ import {
 } from './meshBatch';
 import type { SkillId, TdmClassId, Team, WeaponId } from './types';
 import { buildGunModel, type GunParts } from './weaponModels';
+import {
+  buildRealisticBotArm,
+  buildRealisticBotHead,
+  buildRealisticBotTorso,
+  makeRealisticBotLeg,
+} from './realisticBotModels';
 import {
   BOT_SHIN_FOOT_LEN,
   BOT_THIGH_LEN,
@@ -108,7 +113,6 @@ export interface BotRig {
 //   - Head centre at world y = 1.60 (matches BOT_HEAD_CENTER_HEIGHT = 1.60)
 // ---------------------------------------------------------------------------
 const HIP_Y = 0.85;
-const THIGH_LEN = 0.4;
 const WAIST_Y = 0.87;
 const HEAD_LOCAL_Y = 0.73; // WAIST_Y + 0.73 = 1.60 world
 const UPPER_ARM_LEN = 0.255;
@@ -126,289 +130,6 @@ const botShieldFlashMaterial = new THREE.MeshBasicMaterial({
 // ---------------------------------------------------------------------------
 // Shared materials (cached across rigs; Bot.dispose only frees geometries).
 // ---------------------------------------------------------------------------
-function charToon(
-  color: THREE.ColorRepresentation,
-  options: THREE.MeshStandardMaterialParameters & { vibrant?: boolean } = {},
-): THREE.MeshStandardMaterial {
-  return toonMaterial(color, options);
-}
-
-let redFaceTexture: THREE.CanvasTexture | null = null;
-
-/** Sharp desert-ranger face painted onto the head sphere UV (front is u = 0.75). */
-function getRedFaceTexture(): THREE.CanvasTexture {
-  if (redFaceTexture) return redFaceTexture;
-  const tex = canvasTexture(
-    512,
-    256,
-    (ctx) => {
-      ctx.fillStyle = '#EBBE90';
-      ctx.fillRect(0, 0, 512, 256);
-      ctx.fillStyle = 'rgba(196,138,92,0.32)';
-      ctx.beginPath();
-      ctx.ellipse(292, 128, 46, 96, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(476, 128, 46, 96, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,226,190,0.3)';
-      ctx.beginPath();
-      ctx.ellipse(384, 152, 36, 26, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      const eye = (x: number, y: number) => {
-        ctx.fillStyle = '#F9F5EC';
-        ctx.beginPath();
-        ctx.ellipse(x, y, 17, 12.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#74482A';
-        ctx.beginPath();
-        ctx.arc(x + 1, y + 0.5, 9.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#3A2414';
-        ctx.beginPath();
-        ctx.arc(x + 1, y + 1, 5.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#14100E';
-        ctx.beginPath();
-        ctx.arc(x + 1, y + 1, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.arc(x - 3.6, y - 4.6, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#171310';
-        ctx.lineWidth = 4.4;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(x - 19, y - 4);
-        ctx.quadraticCurveTo(x, y - 17, x + 19, y - 7);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(70,40,22,0.55)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(x - 12, y + 11);
-        ctx.quadraticCurveTo(x, y + 15, x + 13, y + 10);
-        ctx.stroke();
-      };
-      eye(352, 126);
-      eye(416, 126);
-
-      ctx.strokeStyle = '#141210';
-      ctx.lineCap = 'round';
-      ctx.lineWidth = 8;
-      ctx.beginPath();
-      ctx.moveTo(330, 101);
-      ctx.quadraticCurveTo(350, 101, 374, 111);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(438, 101);
-      ctx.quadraticCurveTo(418, 101, 394, 111);
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(120,70,40,0.75)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(384, 140);
-      ctx.quadraticCurveTo(387, 149, 381, 151);
-      ctx.stroke();
-      ctx.strokeStyle = '#5A3020';
-      ctx.lineWidth = 3.8;
-      ctx.beginPath();
-      ctx.moveTo(366, 168);
-      ctx.quadraticCurveTo(384, 163, 403, 169);
-      ctx.stroke();
-
-      // Cheek scar + faint blush
-      ctx.strokeStyle = '#9A4632';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(338, 136);
-      ctx.lineTo(347, 154);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(343, 146);
-      ctx.lineTo(351, 143);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(210,130,90,0.18)';
-      ctx.beginPath();
-      ctx.ellipse(342, 148, 14, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(426, 148, 14, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-    },
-    { srgb: true, anisotropy: 4 },
-  );
-  tex.userData.keep = true;
-  redFaceTexture = tex;
-  return tex;
-}
-
-interface BlueMats {
-  suit: THREE.MeshStandardMaterial;
-  suitDark: THREE.MeshStandardMaterial;
-  armor: THREE.MeshStandardMaterial;
-  armorLight: THREE.MeshStandardMaterial;
-  blue: THREE.MeshStandardMaterial;
-  blueDark: THREE.MeshStandardMaterial;
-  boot: THREE.MeshStandardMaterial;
-  sole: THREE.MeshStandardMaterial;
-  glove: THREE.MeshStandardMaterial;
-}
-
-interface RedMats {
-  shirt: THREE.MeshStandardMaterial;
-  shirtShade: THREE.MeshStandardMaterial;
-  pants: THREE.MeshStandardMaterial;
-  pantsShade: THREE.MeshStandardMaterial;
-  rig: THREE.MeshStandardMaterial;
-  rigLight: THREE.MeshStandardMaterial;
-  rigDark: THREE.MeshStandardMaterial;
-  red: THREE.MeshStandardMaterial;
-  redDark: THREE.MeshStandardMaterial;
-  skin: THREE.MeshStandardMaterial;
-  hair: THREE.MeshStandardMaterial;
-  hairLight: THREE.MeshStandardMaterial;
-  poncho: THREE.MeshStandardMaterial;
-  boot: THREE.MeshStandardMaterial;
-  bootDark: THREE.MeshStandardMaterial;
-  sole: THREE.MeshStandardMaterial;
-  glove: THREE.MeshStandardMaterial;
-  gloveDark: THREE.MeshStandardMaterial;
-  knee: THREE.MeshStandardMaterial;
-}
-
-interface CharMats {
-  ink: THREE.MeshStandardMaterial;
-  metal: THREE.MeshStandardMaterial;
-  visor: THREE.MeshBasicMaterial;
-  visorCore: THREE.MeshBasicMaterial;
-  redFace: THREE.MeshStandardMaterial;
-  blue: BlueMats;
-  red: RedMats;
-}
-
-let charMats: CharMats | null = null;
-
-function getMats(): CharMats {
-  if (charMats) return charMats;
-  const blue: BlueMats = {
-    suit: charToon('#242A31'),
-    suitDark: charToon('#171B20'),
-    armor: charToon('#323A44'),
-    armorLight: charToon('#4E5A67'),
-    blue: charToon('#00F0FF', { vibrant: true, roughness: 0.55, metalness: 0.1 }),
-    blueDark: charToon('#00A8C4', { vibrant: true, roughness: 0.6, metalness: 0.1 }),
-    boot: charToon('#1B1F24'),
-    sole: charToon('#0E1114'),
-    glove: charToon('#22272E'),
-  };
-  const red: RedMats = {
-    shirt: charToon('#B8AB94'),
-    shirtShade: charToon('#9C8F79'),
-    pants: charToon('#A89B85'),
-    pantsShade: charToon('#867A67'),
-    rig: charToon('#313842'),
-    rigLight: charToon('#4A5562'),
-    rigDark: charToon('#22272E'),
-    red: charToon('#FF2A85', { vibrant: true, roughness: 0.55, metalness: 0.1 }),
-    redDark: charToon('#FF3B30', { vibrant: true, roughness: 0.55, metalness: 0.1 }),
-    skin: charToon('#E9BC8F'),
-    hair: charToon('#1C1B20'),
-    hairLight: charToon('#2E2D35'),
-    poncho: charToon('#A69880', { side: THREE.DoubleSide }),
-    boot: charToon('#B08A5E'),
-    bootDark: charToon('#8C6A45'),
-    sole: charToon('#3A2E24'),
-    glove: charToon('#6E4E36'),
-    gloveDark: charToon('#543A28'),
-    knee: charToon('#B29C7C'),
-  };
-  charMats = {
-    ink: charToon('#15171B'),
-    metal: charToon('#2B3038'),
-    visor: new THREE.MeshBasicMaterial({ color: '#00F0FF' }),
-    visorCore: new THREE.MeshBasicMaterial({ color: '#E8FDFF' }),
-    redFace: charToon('#ffffff', { map: getRedFaceTexture() }),
-    blue,
-    red,
-  };
-  return charMats;
-}
-
-// ---------------------------------------------------------------------------
-// Small geometry helpers
-// ---------------------------------------------------------------------------
-interface PartOpts {
-  outline?: number;
-  rx?: number;
-  ry?: number;
-  rz?: number;
-  sx?: number;
-  sy?: number;
-  sz?: number;
-  shadow?: boolean;
-}
-
-function addPart(
-  parent: THREE.Object3D,
-  geo: THREE.BufferGeometry,
-  mat: THREE.Material,
-  x: number,
-  y: number,
-  z: number,
-  o: PartOpts = {},
-): THREE.Mesh {
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(x, y, z);
-  if (o.rx) mesh.rotation.x = o.rx;
-  if (o.ry) mesh.rotation.y = o.ry;
-  if (o.rz) mesh.rotation.z = o.rz;
-  if (o.sx !== undefined || o.sy !== undefined || o.sz !== undefined) {
-    mesh.scale.set(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1);
-  }
-  const shadow = o.shadow !== false;
-  mesh.castShadow = shadow;
-  mesh.receiveShadow = shadow;
-  if (o.outline && o.outline > 1) addOutline(mesh, o.outline);
-  parent.add(mesh);
-  return mesh;
-}
-
-const box = (parent: THREE.Object3D, mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, o: PartOpts = {}) =>
-  addPart(parent, autoRoundedBox(w, h, d, 2, 0.24, 'character'), mat, x, y, z, o);
-
-const sphere = (parent: THREE.Object3D, mat: THREE.Material, r: number, x: number, y: number, z: number, o: PartOpts = {}, ws = 10, hs = 8) =>
-  addPart(parent, new THREE.SphereGeometry(r, detailRadial(Math.max(ws, 16), 10), detailRadial(Math.max(hs, 12), 8)), mat, x, y, z, o);
-
-const cylinder = (parent: THREE.Object3D, mat: THREE.Material, rt: number, rb: number, h: number, x: number, y: number, z: number, o: PartOpts = {}, seg = 8, open = false) =>
-  addPart(parent, new THREE.CylinderGeometry(rt, rb, h, detailRadial(Math.max(seg, 14), 8), 1, open), mat, x, y, z, o);
-
-const cone = (parent: THREE.Object3D, mat: THREE.Material, r: number, h: number, x: number, y: number, z: number, o: PartOpts = {}, seg = 5) =>
-  addPart(parent, new THREE.ConeGeometry(r, h, detailRadial(Math.max(seg, 8), 6)), mat, x, y, z, o);
-
-const capsule = (parent: THREE.Object3D, mat: THREE.Material, radius: number, totalLen: number, x: number, y: number, z: number, o: PartOpts = {}) =>
-  addPart(parent, capsuleGeometry(radius, Math.max(0.005, totalLen - radius * 2), 12, 'y'), mat, x, y, z, o);
-
-function limbBetween(
-  a: THREE.Vector3,
-  b: THREE.Vector3,
-  thickness: number,
-  mat: THREE.Material,
-  outline = 1.05,
-): THREE.Mesh {
-  const dir = b.clone().sub(a);
-  const len = dir.length();
-  const mesh = new THREE.Mesh(capsuleGeometry(thickness * 0.5, Math.max(0.005, len - thickness), 8, 'z'), mat);
-  mesh.position.copy(a).addScaledVector(dir, 0.5);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize());
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  if (outline > 1) addOutline(mesh, outline);
-  return mesh;
-}
-
 interface WeaponHoldSpec {
   /** Gun root offset in weaponPivot local space (aiming). */
   aimPos: [number, number, number];
@@ -477,353 +198,12 @@ function weaponHold(weaponId: WeaponId): WeaponHoldSpec {
 // ---------------------------------------------------------------------------
 // Articulated 5-head Legs (hip -> thigh -> knee/shin -> boot touching y = 0)
 // ---------------------------------------------------------------------------
-function makeBlueLeg(
-  side: number,
-  m: BlueMats,
-): { leg: THREE.Group; shin: THREE.Group; foot: THREE.Group } {
-  const leg = new THREE.Group();
-  leg.position.set(side * 0.145, HIP_Y, 0);
-
-  // Thigh + blue thigh strap
-  box(leg, m.suit, 0.185, 0.39, 0.21, 0, -0.2, 0, { outline: 1.05 });
-  box(leg, m.blue, 0.2, 0.048, 0.225, 0, -0.12, 0, { outline: 1.07 });
-  box(leg, m.blue, 0.196, 0.036, 0.22, 0, -0.26, 0);
-
-  // Blue tactical thigh holster on right leg (+X) and pouch on left (-X)
-  if (side > 0) {
-    box(leg, m.blue, 0.075, 0.19, 0.115, 0.125, -0.19, 0.0, { outline: 1.06 });
-    box(leg, m.armor, 0.045, 0.12, 0.08, 0.145, -0.15, -0.02);
-  } else {
-    box(leg, m.blue, 0.06, 0.15, 0.1, -0.12, -0.2, 0.0, { outline: 1.06 });
-  }
-
-  const shin = new THREE.Group();
-  shin.position.set(0, -THIGH_LEN, 0);
-  leg.add(shin);
-  const foot = new THREE.Group();
-  foot.position.set(0, -0.34, 0);
-  shin.add(foot);
-
-  // Armored knee pad with bright blue plate
-  box(shin, m.armor, 0.175, 0.15, 0.095, 0, -0.02, -0.105, { outline: 1.06 });
-  box(shin, m.blue, 0.105, 0.085, 0.035, 0, -0.02, -0.156);
-
-  // Shin + ankle strap + tactical boot (bottom at y = -0.45 => world y = 0)
-  box(shin, m.suit, 0.165, 0.29, 0.185, 0, -0.16, 0.01, { outline: 1.05 });
-  box(shin, m.blue, 0.185, 0.035, 0.205, 0, -0.26, 0);
-  box(foot, m.boot, 0.185, 0.18, 0.27, 0, -0.005, -0.025, { outline: 1.05 });
-  box(foot, m.armor, 0.19, 0.095, 0.13, 0, -0.04, -0.155, { outline: 1.05 });
-  box(foot, m.sole, 0.2, 0.036, 0.32, 0, -0.092, -0.035);
-  box(foot, m.blue, 0.204, 0.018, 0.16, 0, -0.082, -0.1);
-
-  return { leg, shin, foot };
-}
-
-function makeRedLeg(
-  side: number,
-  m: RedMats,
-): { leg: THREE.Group; shin: THREE.Group; foot: THREE.Group } {
-  const leg = new THREE.Group();
-  leg.position.set(side * 0.145, HIP_Y, 0);
-
-  // Sand cargo trouser thigh
-  box(leg, m.pants, 0.185, 0.39, 0.21, 0, -0.2, 0, { outline: 1.05 });
-  if (side < 0) {
-    box(leg, m.pantsShade, 0.065, 0.15, 0.135, -0.118, -0.2, 0.015, { outline: 1.06 });
-    box(leg, m.pantsShade, 0.195, 0.035, 0.22, 0, -0.12, 0);
-  } else {
-    box(leg, m.red, 0.2, 0.048, 0.225, 0, -0.13, 0, { outline: 1.07 });
-    box(leg, m.redDark, 0.072, 0.16, 0.11, 0.122, -0.19, 0.015, { outline: 1.06 });
-  }
-
-  const shin = new THREE.Group();
-  shin.position.set(0, -THIGH_LEN, 0);
-  leg.add(shin);
-  const foot = new THREE.Group();
-  foot.position.set(0, -0.34, 0);
-  shin.add(foot);
-
-  // Tan knee pad with red straps
-  box(shin, m.knee, 0.175, 0.15, 0.095, 0, -0.02, -0.105, { outline: 1.06 });
-  box(shin, m.red, 0.075, 0.055, 0.035, 0, -0.02, -0.156);
-  box(shin, m.redDark, 0.19, 0.03, 0.205, 0, -0.01, 0);
-
-  // Trouser shin tucked into laced sand-brown boot
-  box(shin, m.pants, 0.165, 0.27, 0.185, 0, -0.155, 0.01, { outline: 1.05 });
-  box(shin, m.redDark, 0.185, 0.032, 0.2, 0, -0.255, 0);
-  box(foot, m.boot, 0.185, 0.19, 0.27, 0, 0, -0.025, { outline: 1.05 });
-  box(foot, m.bootDark, 0.19, 0.1, 0.13, 0, -0.04, -0.155, { outline: 1.05 });
-  // Red boot laces accent
-  for (let i = 0; i < 3; i++) {
-    box(shin, m.red, 0.08, 0.016, 0.02, 0, -0.285 - i * 0.036, -0.162);
-  }
-  box(foot, m.sole, 0.2, 0.036, 0.32, 0, -0.092, -0.035);
-
-  return { leg, shin, foot };
-}
-
-// ---------------------------------------------------------------------------
-// 5-head Torsos (local y = 0 is WAIST_Y = 0.87; top of shoulders ~ y = 0.54)
-// ---------------------------------------------------------------------------
-function buildBlueTorso(pelvis: THREE.Group, torso: THREE.Group, m: BlueMats): void {
-  // Pelvis & utility belt on hips
-  box(pelvis, m.suitDark, 0.43, 0.15, 0.26, 0, HIP_Y - 0.01, 0, { outline: 1.04 });
-  box(pelvis, m.suitDark, 0.49, 0.095, 0.3, 0, HIP_Y + 0.04, 0, { outline: 1.04 });
-  box(pelvis, m.armorLight, 0.095, 0.065, 0.045, 0, HIP_Y + 0.04, -0.165, { outline: 1.06 });
-  box(pelvis, m.blue, 0.045, 0.03, 0.04, 0, HIP_Y + 0.04, -0.174);
-  for (const sx of [-1, 1]) {
-    box(pelvis, m.armor, 0.1, 0.12, 0.1, sx * 0.21, HIP_Y + 0.01, -0.11, { outline: 1.05 });
-  }
-
-  // Torso core + sculpted charcoal armor plates
-  box(torso, m.suit, 0.46, 0.5, 0.27, 0, 0.28, 0, { outline: 1.04 });
-  box(torso, m.armor, 0.38, 0.28, 0.09, 0, 0.34, -0.155, { outline: 1.05 });
-  box(torso, m.armorLight, 0.3, 0.09, 0.075, 0, 0.47, -0.15, { outline: 1.06 });
-  box(torso, m.armor, 0.33, 0.12, 0.08, 0, 0.16, -0.15, { outline: 1.05 });
-
-  // Rounded pauldrons with blue trim + armored collar
-  for (const sx of [-1, 1]) {
-    sphere(torso, m.armor, 0.125, sx * 0.33, 0.47, 0, { sx: 0.92, sy: 0.72, sz: 1.12, rz: -sx * 0.18, outline: 1.06 }, 10, 7);
-    box(torso, m.blue, 0.055, 0.028, 0.2, sx * 0.345, 0.54, 0, { rz: -sx * 0.18 });
-  }
-  box(torso, m.armor, 0.27, 0.09, 0.22, 0, 0.55, 0.01, { outline: 1.05 });
-
-  // Compact tactical back pack with glowing-blue vertical strip
-  box(torso, m.suitDark, 0.26, 0.28, 0.11, 0, 0.3, 0.2, { outline: 1.06 });
-  box(torso, m.blue, 0.055, 0.26, 0.03, 0, 0.3, 0.262);
-
-  // Signature bright blue chest harness + buckle + abdominal side accents
-  for (const sx of [-1, 1]) {
-    box(torso, m.blue, 0.062, 0.24, 0.04, sx * 0.135, 0.39, -0.205, { outline: 1.08, rz: -sx * 0.1 });
-    box(torso, m.blue, 0.062, 0.045, 0.29, sx * 0.145, 0.535, -0.02, { rz: -sx * 0.08 });
-    box(torso, m.blue, 0.045, 0.18, 0.035, sx * 0.12, 0.18, -0.195, { rz: sx * 0.35 });
-  }
-  box(torso, m.blue, 0.28, 0.05, 0.04, 0, 0.31, -0.21, { outline: 1.08 });
-  box(torso, m.armorLight, 0.1, 0.075, 0.05, 0, 0.31, -0.225, { outline: 1.06 });
-  box(torso, m.blue, 0.05, 0.036, 0.045, 0, 0.31, -0.238);
-}
-
-function buildRedTorso(pelvis: THREE.Group, torso: THREE.Group, m: RedMats): void {
-  // Pelvis + red sash belt + red utility pouches
-  box(pelvis, m.pantsShade, 0.43, 0.15, 0.26, 0, HIP_Y - 0.01, 0, { outline: 1.04 });
-  box(pelvis, m.red, 0.5, 0.105, 0.31, 0, HIP_Y + 0.04, 0, { outline: 1.05 });
-  box(pelvis, m.rigLight, 0.095, 0.07, 0.045, 0, HIP_Y + 0.04, -0.172, { outline: 1.06 });
-  for (const sx of [-1, 1]) {
-    box(pelvis, m.red, 0.11, 0.13, 0.11, sx * 0.22, HIP_Y + 0.01, -0.07, { outline: 1.06 });
-    box(pelvis, m.redDark, 0.115, 0.045, 0.118, sx * 0.22, HIP_Y + 0.068, -0.074);
-  }
-
-  // Sand shirt torso + dark tactical 4-mag chest rig + cummerbund
-  box(torso, m.shirt, 0.45, 0.5, 0.26, 0, 0.28, 0, { outline: 1.04 });
-  box(torso, m.rig, 0.39, 0.31, 0.1, 0, 0.3, -0.15, { outline: 1.05 });
-  box(torso, m.rig, 0.46, 0.12, 0.28, 0, 0.14, 0, { outline: 1.05 });
-  for (const sx of [-1, 1]) {
-    box(torso, m.rigDark, 0.058, 0.2, 0.04, sx * 0.14, 0.47, -0.145, { outline: 1.06 });
-  }
-  for (const px of [-0.135, -0.045, 0.045, 0.135]) {
-    box(torso, m.rigDark, 0.078, 0.155, 0.068, px, 0.21, -0.215, { outline: 1.06 });
-  }
-  box(torso, m.rigLight, 0.35, 0.038, 0.075, 0, 0.278, -0.218);
-
-  // Signature sand poncho shawl + cowl + red geometric zig-zag trim
-  const gap = 1.25;
-  const phiStart = Math.PI * 1.5 + gap / 2;
-  const phiLen = Math.PI * 2 - gap;
-  addPart(
-    torso,
-    new THREE.SphereGeometry(1, 16, 12, phiStart, phiLen, 0, Math.PI * 0.5),
-    m.poncho,
-    0,
-    0.37,
-    0.02,
-    { sx: 0.44, sy: 0.23, sz: 0.33, outline: 1.035 },
-  );
-  cylinder(torso, m.poncho, 0.13, 0.19, 0.09, 0, 0.57, 0.015, { sz: 0.9, outline: 1.05 }, 10, true);
-  addPart(torso, new THREE.TorusGeometry(0.145, 0.042, 6, 12), m.poncho, 0, 0.605, 0.015, {
-    rx: Math.PI / 2,
-    sz: 0.9,
-    outline: 1.06,
-  });
-
-  // Red front V-trim & hem stripe + zig-zag teeth
-  for (const sx of [-1, 1]) {
-    torso.add(
-      limbBetween(
-        new THREE.Vector3(sx * 0.13, 0.56, -0.14),
-        new THREE.Vector3(sx * 0.25, 0.38, -0.27),
-        0.028,
-        m.red,
-        1.0,
-      ),
-    );
-  }
-  const segs = 6;
-  for (let i = 0; i < segs; i++) {
-    const phi = phiStart + ((i + 0.5) / segs) * phiLen;
-    const rx = 0.445;
-    const rz = 0.335;
-    const tx = Math.sin(phi) * rx;
-    const tz = Math.cos(phi) * rz;
-    box(torso, m.red, 0.34, 0.036, 0.03, -Math.cos(phi) * rx, 0.375, 0.02 + Math.sin(phi) * rz, {
-      ry: Math.atan2(-tz, tx),
-    });
-  }
-  for (let i = 0; i < 4; i++) {
-    const phi = phiStart + ((i + 0.6) / 4) * phiLen;
-    cone(torso, m.red, 0.038, 0.06, -Math.cos(phi) * 0.435, 0.335, 0.02 + Math.sin(phi) * 0.325, {
-      rx: Math.PI,
-      sz: 0.7,
-    }, 3);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 5-head Heads (local y = 0 is world y = 1.60; head height ~0.37–0.40m)
-// ---------------------------------------------------------------------------
-function buildBlueHead(head: THREE.Group, m: BlueMats, c: CharMats): void {
-  cylinder(head, m.suitDark, 0.095, 0.105, 0.14, 0, -0.2, 0.01, {}, 8);
-
-  // Full tactical helmet shell + NVG front mount + crest
-  sphere(head, m.armor, 0.195, 0, 0.025, 0.015, { sy: 0.98, outline: 1.045 }, 12, 9);
-  box(head, m.armorLight, 0.072, 0.04, 0.21, 0, 0.21, 0.02, { outline: 1.06 });
-  // Front NVG bracket
-  box(head, m.armorLight, 0.068, 0.072, 0.048, 0, 0.135, -0.172, { outline: 1.07 });
-  box(head, m.suitDark, 0.038, 0.038, 0.052, 0, 0.135, -0.184);
-  box(head, m.armor, 0.28, 0.088, 0.06, 0, 0.045, -0.165, { outline: 1.05 });
-
-  // Glowing cyan-blue V-visor
-  box(head, c.visor, 0.19, 0.042, 0.03, 0, 0.04, -0.2, {});
-  box(head, c.visorCore, 0.105, 0.018, 0.034, 0, 0.04, -0.203, {});
-  const wingL = box(head, c.visor, 0.09, 0.036, 0.03, -0.125, 0.058, -0.172);
-  wingL.rotation.set(0, 0.62, -0.3);
-  const wingR = box(head, c.visor, 0.09, 0.036, 0.03, 0.125, 0.058, -0.172);
-  wingR.rotation.set(0, -0.62, 0.3);
-
-  // Respirator jaw mask + angular cheek plates + vent slits
-  box(head, m.suitDark, 0.225, 0.16, 0.13, 0, -0.1, -0.105, { outline: 1.05 });
-  const chL = box(head, m.armor, 0.068, 0.13, 0.085, -0.095, -0.058, -0.132, { outline: 1.06 });
-  chL.rotation.y = 0.42;
-  const chR = box(head, m.armor, 0.068, 0.13, 0.085, 0.095, -0.058, -0.132, { outline: 1.06 });
-  chR.rotation.y = -0.42;
-  for (const yy of [-0.105, -0.14]) box(head, c.ink, 0.045, 0.015, 0.02, 0, yy, -0.172);
-
-  // Ear pods + left boom mic + right radio antenna
-  for (const sx of [-1, 1]) {
-    const pod = cylinder(head, m.armor, 0.062, 0.062, 0.058, sx * 0.185, 0.015, 0.015, { outline: 1.07 }, 10);
-    pod.rotation.z = Math.PI / 2;
-  }
-  const ear = cylinder(head, m.armorLight, 0.042, 0.042, 0.042, -0.204, 0.015, 0, { outline: 1.08 }, 8);
-  ear.rotation.z = Math.PI / 2;
-  head.add(limbBetween(new THREE.Vector3(-0.21, -0.02, -0.03), new THREE.Vector3(-0.125, -0.1, -0.168), 0.022, c.ink, 1.08));
-  box(head, c.ink, 0.04, 0.032, 0.04, -0.115, -0.105, -0.178, { outline: 1.08 });
-
-  const base = cylinder(head, c.metal, 0.028, 0.032, 0.055, 0.195, 0.1, 0.055, {}, 6);
-  base.rotation.z = -0.14;
-  const rod = cylinder(head, c.metal, 0.01, 0.012, 0.14, 0.212, 0.175, 0.055, { outline: 1.1 }, 5);
-  rod.rotation.z = -0.14;
-  const band = cylinder(head, m.blue, 0.016, 0.016, 0.036, 0.21, 0.228, 0.055, {}, 5);
-  band.rotation.z = -0.14;
-}
-
-function buildRedHead(head: THREE.Group, m: RedMats, c: CharMats): THREE.Group {
-  cylinder(head, m.skin, 0.09, 0.1, 0.14, 0, -0.2, 0.01, {}, 8);
-
-  // Face sphere with sharp cartoon expression
-  sphere(head, c.redFace, 0.17, 0, 0.015, 0, { sy: 1.02, sz: 0.95, outline: 1.045 }, 18, 12);
-
-  // Hair cap + spiky black hair crown
-  addPart(
-    head,
-    new THREE.SphereGeometry(0.184, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
-    m.hair,
-    0,
-    0.032,
-    0.02,
-    { rx: 0.38, outline: 1.05 },
-  );
-
-  const spikes: Array<[number, number, number, number, number, number, boolean, THREE.MeshStandardMaterial?]> = [
-    [0.0, 0.185, 0.01, -0.18, 0.02, 0.06, true],
-    [-0.1, 0.175, -0.025, -0.1, 0.0, 0.5, true],
-    [0.1, 0.175, -0.025, -0.1, 0.0, -0.5, true],
-    [0.01, 0.188, 0.11, 0.6, 0.0, 0.05, false],
-    [-0.11, 0.152, 0.115, 0.62, 0.0, 0.42, false],
-    [0.11, 0.152, 0.115, 0.62, 0.0, -0.42, false],
-    [-0.125, 0.152, -0.085, -0.9, 0.0, 0.42, false, m.hairLight],
-    [0.125, 0.152, -0.085, -0.9, 0.0, -0.42, false, m.hairLight],
-    [0.01, 0.168, -0.108, -0.72, 0.0, 0.06, false],
-  ];
-  for (const [x, y, z, rx, ry, rz, outline, mat] of spikes) {
-    cone(head, mat ?? m.hair, 0.062, 0.125, x, y, z, { rx, ry, rz, outline: outline ? 1.07 : 0 }, 5);
-  }
-  box(head, m.hair, 0.03, 0.082, 0.058, -0.164, -0.01, -0.025);
-  box(head, m.hair, 0.03, 0.082, 0.058, 0.164, -0.01, -0.025);
-
-  // Red headband + knot + dual flowing tails
-  cylinder(head, m.red, 0.16, 0.164, 0.064, 0, 0.104, 0, { sz: 0.97, outline: 1.06 }, 14, true);
-  sphere(head, m.red, 0.048, -0.135, 0.108, 0.115, { outline: 1.08 }, 8, 6);
-  const tail = new THREE.Group();
-  tail.position.set(-0.14, 0.108, 0.085);
-  head.add(tail);
-  box(tail, m.red, 0.06, 0.034, 0.145, -0.06, 0.016, 0.016, { ry: -0.85, rx: -0.05 });
-  box(tail, m.red, 0.052, 0.03, 0.13, -0.15, -0.005, 0.042, { ry: -1.05, rx: -0.15 });
-  box(tail, m.redDark, 0.046, 0.026, 0.12, -0.24, -0.042, 0.058, { ry: -1.25, rx: -0.25 });
-  box(tail, m.redDark, 0.054, 0.028, 0.125, -0.05, -0.042, 0, { ry: -0.65, rx: 0.08 });
-  box(tail, m.redDark, 0.048, 0.025, 0.115, -0.135, -0.08, 0.016, { ry: -0.9, rx: 0.12 });
-  box(tail, m.red, 0.042, 0.023, 0.1, -0.21, -0.122, 0.025, { ry: -1.1, rx: 0.15 });
-
-  // Single left earpiece + boom mic
-  const ear = cylinder(head, m.rigDark, 0.04, 0.04, 0.046, -0.175, 0, 0.01, { outline: 1.08 }, 8);
-  ear.rotation.z = Math.PI / 2;
-  head.add(limbBetween(new THREE.Vector3(-0.186, -0.018, -0.016), new THREE.Vector3(-0.1, -0.084, -0.154), 0.019, c.ink, 1.08));
-  box(head, c.ink, 0.038, 0.03, 0.038, -0.088, -0.088, -0.165, { outline: 1.08 });
-
-  return tail;
-}
-
-// ---------------------------------------------------------------------------
-// Articulated 2-Bone IK Arms (upper arm + forearm/hand extending along -Y)
-// ---------------------------------------------------------------------------
 interface ArticulatedArm {
   upper: THREE.Group;
   fore: THREE.Group;
   meshes: THREE.Mesh[];
 }
 
-function buildArticulatedArm(torso: THREE.Group, team: Team, side: number, c: CharMats): ArticulatedArm {
-  const upper = new THREE.Group();
-  const fore = new THREE.Group();
-  const meshes: THREE.Mesh[] = [];
-  const push = (m: THREE.Mesh) => {
-    meshes.push(m);
-    return m;
-  };
-
-  if (team === 'blue') {
-    const m = c.blue;
-    // Upper arm sleeve
-    push(capsule(upper, m.suit, 0.064, UPPER_ARM_LEN, 0, -UPPER_ARM_LEN / 2, 0, { outline: 1.05 }));
-    // Forearm + layered armored bracer + blue wrist strap + tactical glove
-    push(capsule(fore, m.suitDark, 0.054, FORE_ARM_LEN * 0.88, 0, -FORE_ARM_LEN * 0.44, 0, { outline: 1.05 }));
-    push(box(fore, m.armor, 0.142, FORE_ARM_LEN * 0.5, 0.142, 0, -FORE_ARM_LEN * 0.42, 0, { outline: 1.06 }));
-    push(box(fore, m.blue, 0.132, 0.038, 0.132, 0, -FORE_ARM_LEN * 0.78, 0));
-    push(box(fore, m.glove, 0.115, 0.125, 0.115, 0, -FORE_ARM_LEN - 0.035, 0, { outline: 1.05 }));
-    push(box(fore, m.blue, 0.075, 0.05, 0.03, 0, -FORE_ARM_LEN - 0.035, side * 0.055));
-  } else {
-    const m = c.red;
-    // Rolled beige shirt upper sleeve + folded cuff
-    push(capsule(upper, m.shirt, 0.065, UPPER_ARM_LEN * 0.88, 0, -UPPER_ARM_LEN * 0.44, 0, { outline: 1.05 }));
-    push(box(upper, m.shirtShade, 0.155, 0.068, 0.155, 0, -UPPER_ARM_LEN * 0.84, 0, { outline: 1.06 }));
-    // Bare tan forearm + red wrist bandage + brown fingerless glove
-    push(capsule(fore, m.skin, 0.052, FORE_ARM_LEN * 0.88, 0, -FORE_ARM_LEN * 0.44, 0, { outline: 1.05 }));
-    push(box(fore, m.red, 0.126, 0.062, 0.126, 0, -FORE_ARM_LEN * 0.72, 0, { outline: 1.06 }));
-    push(box(fore, m.glove, 0.114, 0.088, 0.114, 0, -FORE_ARM_LEN - 0.015, 0, { outline: 1.05 }));
-    push(box(fore, m.skin, 0.098, 0.055, 0.098, 0, -FORE_ARM_LEN - 0.072, 0, { outline: 1.05 }));
-  }
-
-  torso.add(upper, fore);
-  return { upper, fore, meshes };
-}
 
 /** Exact analytical 2-bone arm IK in torso-local coordinates. */
 function solveTwoBoneArm(
@@ -1002,7 +382,6 @@ function createStunStars(): { group: THREE.Group; stars: THREE.Mesh[] } {
 const botBoneTemplateCache = new Map<Team, BotBoneTemplates>();
 
 export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
-  const c = getMats();
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -1084,8 +463,8 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
     armLeft = { upper: lUpper, fore: lFore, meshes: lMeshes };
   } else {
     // ---- Articulated Legs (thigh + knee/shin) ----
-    const leftLeg = team === 'blue' ? makeBlueLeg(-1, c.blue) : makeRedLeg(-1, c.red);
-    const rightLeg = team === 'blue' ? makeBlueLeg(1, c.blue) : makeRedLeg(1, c.red);
+    const leftLeg = makeRealisticBotLeg(team, -1);
+    const rightLeg = makeRealisticBotLeg(team, 1);
     legL = leftLeg.leg;
     shinL = leftLeg.shin;
     footL = leftLeg.foot;
@@ -1095,16 +474,14 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
     body.add(legL, legR);
 
     // ---- Pelvis + Articulated Upper Torso ----
-    if (team === 'blue') buildBlueTorso(body, torso, c.blue);
-    else buildRedTorso(body, torso, c.red);
+    buildRealisticBotTorso(team, body, torso);
 
     // ---- Head ----
-    if (team === 'blue') buildBlueHead(head, c.blue, c);
-    else tail = buildRedHead(head, c.red, c);
+    tail = buildRealisticBotHead(team, head);
 
     // ---- Articulated IK Arms ----
-    armRight = buildArticulatedArm(torso, team, 1, c);
-    armLeft = buildArticulatedArm(torso, team, -1, c);
+    armRight = buildRealisticBotArm(team, torso, 1);
+    armLeft = buildRealisticBotArm(team, torso, -1);
 
     // Bake each rigid bone's static meshes by material and cache across all bots of this team.
     const bodyT = mergeGroupByMaterial(body, {
