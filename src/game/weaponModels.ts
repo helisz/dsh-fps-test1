@@ -428,8 +428,14 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
     if (fp) {
       const type = WEAPONS[weapon].weaponType;
       if (type === 'pistol') {
-        parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.095, 0.13], [0.2, -0.29, 0.32]);
-        parts.leftArm = addArm(group, m, 'left', team, [-0.05, -0.085, 0.09], [-0.17, -0.3, 0.27]);
+        if (weapon === 'hawkmoon') {
+          // Imported Hawkmoon grip sits slightly higher/shorter than the procedural revolver.
+          parts.rightArm = addArm(group, m, 'right', team, [0.018, -0.032, 0.145], [0.2, -0.29, 0.32]);
+          parts.leftArm = addArm(group, m, 'left', team, [-0.048, -0.078, 0.112], [-0.17, -0.3, 0.27]);
+        } else {
+          parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.095, 0.13], [0.2, -0.29, 0.32]);
+          parts.leftArm = addArm(group, m, 'left', team, [-0.05, -0.085, 0.09], [-0.17, -0.3, 0.27]);
+        }
       } else if (type === 'smg' || type === 'autoRifle') {
         parts.rightArm = addArm(group, m, 'right', team, [0.01, -0.1, 0.11], [0.21, -0.32, 0.34]);
         parts.leftArm = addArm(group, m, 'left', team, [-0.015, -0.105, -0.385], [-0.18, -0.33, 0.16]);

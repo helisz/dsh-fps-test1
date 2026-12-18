@@ -113,6 +113,16 @@ const ADS_SUPPORT_OFFSET: Partial<Record<WeaponType, { x: number; y: number; z: 
   lmg: { x: 0, y: 0, z: 0 },
 };
 
+/** Per-weapon ADS overrides for models whose sight line differs from the procedural type pose. */
+const WEAPON_ADS_POSES: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
+  // Imported Hawkmoon GLB: sit ~3cm lower so the leveled iron sights line up with the crosshair.
+  hawkmoon: { pos: [0.0, -0.116, -0.56], rot: [0.012, 0.0, 0.0] },
+};
+
+const WEAPON_ADS_SUPPORT_OFFSETS: Partial<Record<WeaponId, { x: number; y: number; z: number }>> = {
+  hawkmoon: { x: 0.025, y: -0.02, z: 0.045 },
+};
+
 /**
  * Exaggerated cartoon-arcade reload choreography:
  * tilt/lift the gun, fling the old magazine spinning out of frame, swing a fresh
@@ -708,7 +718,7 @@ export class ViewModel {
       const idle = Math.sin(this.elapsed * 1.55 + w.idleSeed);
       const idle2 = Math.sin(this.elapsed * 0.8 + w.idleSeed * 0.7);
 
-      const adsPose = ADS_POSE[type];
+      const adsPose = WEAPON_ADS_POSES[id] ?? ADS_POSE[type];
       const baseX = adsPose ? THREE.MathUtils.lerp(w.basePos.x, adsPose.pos[0], ads) : w.basePos.x;
       const baseY = adsPose ? THREE.MathUtils.lerp(w.basePos.y, adsPose.pos[1], ads) : w.basePos.y;
       const baseZ = adsPose ? THREE.MathUtils.lerp(w.basePos.z, adsPose.pos[2], ads) : w.basePos.z;
@@ -724,7 +734,7 @@ export class ViewModel {
       let rz = baseRz;
 
       // While aiming, move the support hand onto the magazine (pistol) or foregrip (SMG).
-      const supportAds = ADS_SUPPORT_OFFSET[type];
+      const supportAds = WEAPON_ADS_SUPPORT_OFFSETS[id] ?? ADS_SUPPORT_OFFSET[type];
       if (w.parts.leftArm && supportAds) {
         w.parts.leftArm.position.x += supportAds.x * ads;
         w.parts.leftArm.position.y += supportAds.y * ads;

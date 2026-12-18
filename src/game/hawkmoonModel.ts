@@ -85,12 +85,23 @@ function stripAttributes(geo: THREE.BufferGeometry): THREE.BufferGeometry {
 
 function buildTemplate(gltfScene: THREE.Object3D): HawkmoonTemplate {
   gltfScene.updateMatrixWorld(true);
-  // Sketchfab scene lies along +X with muzzle at -X. Normalize it to the game's
-  // convention: barrel down -Z, top +Y, roughly procedural revolver dimensions.
+  // Sketchfab adds a decorative viewer tilt on Sketchfab_model. Strip that off so
+  // the FBX root frame is perfectly level: +X muzzle-to-grip, +Y thickness, +Z up.
+  const sketchfabRoot = gltfScene.getObjectByName('Sketchfab_model');
+  const removeViewerTilt = sketchfabRoot
+    ? new THREE.Matrix4().copy(sketchfabRoot.matrixWorld).invert()
+    : new THREE.Matrix4();
+  // Remap FBX axes to the game's gun convention (barrel -Z, top +Y) and scale/place
+  // the grip where the first-person hands hold it.
+  const orient = new THREE.Matrix4().makeBasis(
+    new THREE.Vector3(0, 0, 1),
+    new THREE.Vector3(1, 0, 0),
+    new THREE.Vector3(0, 1, 0),
+  );
   const normalize = new THREE.Matrix4().compose(
-    new THREE.Vector3(0, -0.03, -0.06),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)),
-    new THREE.Vector3(0.47, 0.47, 0.47),
+    new THREE.Vector3(0, -0.034, -0.112),
+    new THREE.Quaternion().setFromRotationMatrix(orient),
+    new THREE.Vector3(0.54, 0.54, 0.54),
   );
   const materialCache = new Map<THREE.Material, THREE.Material>();
   const buckets = new Map<string, { category: PieceCategory; material: THREE.Material; geos: THREE.BufferGeometry[] }>();
@@ -114,7 +125,7 @@ function buildTemplate(gltfScene: THREE.Object3D): HawkmoonTemplate {
         ? 'hammer'
         : 'body';
     const geo = stripAttributes(mesh.geometry.clone());
-    const matrix = normalize.clone().multiply(mesh.matrixWorld);
+    const matrix = normalize.clone().multiply(removeViewerTilt).multiply(mesh.matrixWorld);
     geo.applyMatrix4(matrix);
     geo.computeBoundingBox();
     if (geo.boundingBox) {
@@ -166,9 +177,9 @@ function buildTemplate(gltfScene: THREE.Object3D): HawkmoonTemplate {
   }
 
   const muzzle = new THREE.Vector3(
-    -0.019,
-    0.083,
-    (allBox.isEmpty() ? -0.59 : allBox.min.z) + 0.004,
+    0,
+    0.17,
+    (allBox.isEmpty() ? -0.68 : allBox.min.z) + 0.004,
   );
 
   return { pieces, magazineCenter, hammerCenter, muzzle };
