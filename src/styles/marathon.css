@@ -223,6 +223,37 @@ kbd,
   text-transform: uppercase;
 }
 
+.ui-menu--deploy::after {
+  display: none;
+}
+
+.rotate-device {
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 240, 255, 0.05) 0 1px, transparent 1px 38px),
+    repeating-linear-gradient(90deg, rgba(0, 240, 255, 0.05) 0 1px, transparent 1px 38px),
+    #0a0c0f !important;
+  color: var(--text) !important;
+}
+
+.rotate-device svg {
+  color: var(--acid) !important;
+  filter: none !important;
+}
+
+.rotate-device strong {
+  color: var(--acid);
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.rotate-device span {
+  color: var(--cyan);
+  font-family: var(--body);
+  letter-spacing: 0.08em;
+}
+
 .ui-menu--title {
   background:
     linear-gradient(180deg, rgba(10, 12, 15, 0.3), rgba(10, 12, 15, 0.12) 52%, rgba(10, 12, 15, 0.58)) !important;
@@ -704,6 +735,11 @@ kbd,
     linear-gradient(180deg, rgba(10, 12, 15, 0.34), rgba(10, 12, 15, 0.08) 48%, rgba(10, 12, 15, 0.5));
 }
 
+.ui-overlay--shop,
+.ui-overlay--results {
+  padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
 .ui-overlay--pause,
 .ui-overlay--shop,
 .ui-overlay--results,
@@ -717,6 +753,7 @@ kbd,
 .ui-panel,
 .ui-modal {
   min-height: 0;
+  flex-shrink: 0;
   border: 1px solid rgba(0, 240, 255, 0.28) !important;
   border-radius: 0 !important;
   background:
@@ -1004,6 +1041,100 @@ kbd,
 .ui-score-label.ui-score-red,
 .feed-name--red {
   color: var(--magenta) !important;
+}
+
+.ui-result-score {
+  border: 1px solid rgba(190, 205, 218, 0.22) !important;
+  border-radius: 0 !important;
+  background: #12161b !important;
+  box-shadow: none !important;
+}
+
+/* Scoreboard tables: flat carbon team panels. */
+.scoreboard-team {
+  border: 1px solid rgba(190, 205, 218, 0.2) !important;
+  border-radius: 0 !important;
+  background: #12161b !important;
+  box-shadow: none !important;
+}
+
+.scoreboard-team--blue {
+  border-left: 3px solid var(--cyan) !important;
+}
+
+.scoreboard-team--red {
+  border-left: 3px solid var(--magenta) !important;
+}
+
+.scoreboard-team-head {
+  border-bottom: 1px solid rgba(190, 205, 218, 0.16) !important;
+  background: #0d1014 !important;
+  font-family: var(--body);
+}
+
+.scoreboard-team-name {
+  font-family: var(--body);
+  font-weight: 600;
+}
+
+.scoreboard-team-name .dot {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.scoreboard-row {
+  border-bottom: 1px solid rgba(190, 205, 218, 0.1) !important;
+  background: transparent !important;
+  font-family: var(--body);
+}
+
+.scoreboard-row.is-player {
+  background: rgba(226, 255, 0, 0.07) !important;
+}
+
+.status-dot {
+  border-radius: 0 !important;
+  background: var(--muted-dim) !important;
+  box-shadow: none !important;
+  transform: rotate(45deg);
+}
+
+.status-dot.is-up {
+  background: var(--acid) !important;
+}
+
+.you-badge,
+.bot-badge {
+  border-radius: 0 !important;
+  font-family: var(--body);
+  box-shadow: none !important;
+}
+
+.you-badge {
+  border-color: rgba(226, 255, 0, 0.45) !important;
+  background: rgba(226, 255, 0, 0.12) !important;
+  color: var(--acid) !important;
+}
+
+.bot-badge {
+  border-color: rgba(190, 205, 218, 0.2) !important;
+  background: #0d1014 !important;
+  color: var(--muted) !important;
+}
+
+.scoreboard-cols {
+  font-family: var(--body);
+}
+
+.score-k {
+  color: var(--text);
+  font-family: var(--display);
+  font-weight: 700;
+}
+
+.score-d {
+  color: var(--muted);
+  font-family: var(--display);
 }
 
 .ui-stat,
@@ -1847,6 +1978,21 @@ kbd,
   flex: none;
 }
 
+/* Pause: keep action buttons visible while the options column scrolls. */
+.ui-pause-panel {
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+}
+
+.ui-pause-panel .ui-pause-settings {
+  max-height: calc(100vh - 190px);
+  max-height: calc(100dvh - 190px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
 /* Mode selection: normal flow directly below the top bar, three across on desktop. */
 .ui-menu--mode {
   display: flex !important;
@@ -2490,6 +2636,65 @@ kbd,
     height: 44px;
     padding: 0 18px;
     font-size: 18px;
+  }
+}
+
+@media (max-width: 960px) {
+  .ui-menu--title::before {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .ui-pause-panel .ui-pause-settings {
+    max-height: none;
+    overflow: visible;
+    padding-right: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .ui-results--tdm .ui-result-actions {
+    flex-wrap: wrap !important;
+    justify-content: stretch !important;
+    gap: 8px !important;
+  }
+  .ui-results--tdm .ui-result-actions .ui-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 10px;
+  }
+  .ui-results--tdm .ui-result-actions .ui-cta {
+    order: 2;
+    flex: 1 1 100% !important;
+    width: 100%;
+    min-width: 0 !important;
+    height: 48px;
+    padding: 0 16px;
+    font-size: 19px;
+  }
+}
+
+@media (max-width: 480px) {
+  .setting-row:has(.aim-assist-presets) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .setting-row > .aim-assist-presets {
+    width: 100%;
+    flex: 0 0 auto;
+  }
+  .aim-assist-presets button {
+    min-width: 0;
+    padding: 0 2px;
+    font-size: 9px;
+  }
+}
+
+@media (max-height: 500px) {
+  .marathon-backdrop__ticker {
+    display: none;
   }
 }
 
