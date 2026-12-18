@@ -551,6 +551,12 @@ export default function App() {
     else audioEngine.uiError();
   }, []);
 
+  const handleDestinyLoadoutBack = useCallback(() => {
+    setPauseLoadoutOpen(false);
+    setMenuLandingView('deploy');
+    gameRef.current?.quitToMenu();
+  }, []);
+
   const handleApplyDestinyLoadout = useCallback((ids: WeaponId[]) => {
     if (gameRef.current?.updateDestinyLoadout(ids)) audioEngine.uiConfirm();
     else audioEngine.uiError();
@@ -682,7 +688,12 @@ export default function App() {
       )}
 
       {gameVisible && phase === 'playing' && snapshot.destiny?.stage === 'weaponSelect' && (
-        <DestinyWeaponSelect snapshot={snapshot} mode="start" onConfirm={handleDestinyLoadout} />
+        <DestinyWeaponSelect
+          snapshot={snapshot}
+          mode="start"
+          onConfirm={handleDestinyLoadout}
+          onBack={handleDestinyLoadoutBack}
+        />
       )}
 
       {gameVisible && phase === 'playing' && snapshot.destiny?.stage === 'levelClear' && (
@@ -734,7 +745,7 @@ export default function App() {
           snapshot={snapshot}
           mode="pause"
           onConfirm={handleApplyDestinyLoadout}
-          onCancel={() => setPauseLoadoutOpen(false)}
+          onBack={() => setPauseLoadoutOpen(false)}
         />
       )}
 

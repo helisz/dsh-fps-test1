@@ -101,7 +101,7 @@ export function WeaponIcon({ weapon, size, ...props }: IconProps & { weapon: Kil
     return (
       <img
         className={className}
-        src={`/guns/${weapon}.png`}
+        src={`${import.meta.env.BASE_URL}guns/${weapon}.png`}
         alt=""
         draggable={false}
         style={{ width, height: Math.round(width * 0.5), objectFit: 'contain', ...style }}

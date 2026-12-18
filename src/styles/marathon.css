@@ -3916,3 +3916,69 @@ kbd,
 .ui-layer .destiny-loadout-slot-info em {
   font-family: var(--display);
 }
+
+/* --- Destiny compact Equipping + Armory modal ----------------------------- */
+.ui-layer .destiny-equip-slot,
+.ui-layer .destiny-armory-types,
+.ui-layer .destiny-armory-listbox {
+  border-radius: 0 !important;
+}
+
+.ui-layer .destiny-equip-slot {
+  background: #12161b !important;
+  border-color: rgba(190, 205, 218, 0.22) !important;
+}
+
+.ui-layer .destiny-equip-slot.is-filled {
+  border-color: var(--cyan) !important;
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.1), #12161b) !important;
+}
+
+.ui-layer .destiny-equip-slot-info strong,
+.ui-layer .destiny-armory-list-head strong {
+  color: #fff;
+  font-family: var(--display);
+}
+
+.ui-layer .destiny-section-title {
+  color: var(--cyan);
+  font-family: var(--display);
+}
+
+.ui-layer .destiny-armory-type {
+  border-radius: 0 !important;
+  font-family: var(--display);
+}
+
+.ui-layer .destiny-armory-type.is-active {
+  background: rgba(226, 255, 0, 0.08) !important;
+  border-color: var(--acid) !important;
+}
+
+.ui-layer .destiny-armory-row {
+  border-radius: 0 !important;
+  background: #12161b !important;
+  border-color: rgba(190, 205, 218, 0.2) !important;
+}
+
+.ui-layer .destiny-armory-row:hover {
+  border-color: var(--cyan) !important;
+  background: #171d23 !important;
+}
+
+.ui-layer .destiny-armory-row.is-selected {
+  border-color: var(--acid) !important;
+  background:
+    repeating-linear-gradient(135deg, rgba(226, 255, 0, 0.045) 0 10px, transparent 10px 20px),
+    #151a1f !important;
+  box-shadow: inset 3px 0 0 var(--acid) !important;
+}
+
+.ui-layer .destiny-armory-row-name {
+  color: #fff;
+  font-family: var(--display);
+}
+
+.ui-layer .destiny-armory-row-stats b {
+  color: var(--acid);
+}
