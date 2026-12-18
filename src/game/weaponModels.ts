@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { addOutline, metalMaterial, toonMaterial } from './artKit';
 import { autoRoundedBox, capsuleGeometry } from './geometryKit';
-import { createCartoonSMG } from './smgModel';
-import { createCartoonPistol } from './pistolModel';
-import { createCartoonShotgun } from './shotgunModel';
-import { createCartoonSniper } from './sniperModel';
-import { createCartoonHmg } from './hmgModel';
+import {
+  createRealisticHmg,
+  createRealisticPistol,
+  createRealisticShotgun,
+  createRealisticSMG,
+  createRealisticSniper,
+} from './realisticGunsSet';
 import { instantiateTemplates, mergeGroupByMaterial, type MergedMeshTemplate } from './meshBatch';
 import { createDestinyGunModel } from './destinyGunModels';
 import { WEAPONS } from './config';
@@ -443,20 +445,8 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
       }
     }
     group.userData.muzzle = destinyModel.muzzlePoint;
-    if (fp && weapon === 'surosRegime') {
-      // Realistic high-detail gun: merge static body parts by material so the viewmodel keeps a handful of draw calls.
-      const exclude = new Set<THREE.Object3D>();
-      for (const key of DYNAMIC_GUN_PART_KEYS) {
-        const dynamicPart = parts[key];
-        if (dynamicPart) exclude.add(dynamicPart);
-      }
-      if (parts.rightArm) exclude.add(parts.rightArm);
-      if (parts.leftArm) exclude.add(parts.leftArm);
-      if (destinyModel.muzzlePoint) exclude.add(destinyModel.muzzlePoint);
-      mergeGroupByMaterial(group, { exclude });
-    }
   } else if (weapon === 'pistol') {
-    const pistol = createCartoonPistol(outline);
+    const pistol = createRealisticPistol();
     group.add(pistol.group);
     parts.slide = pistol.reloadParts.slide;
     attachMagazine(group, parts, pistol.reloadParts.magazine, fp);
@@ -468,7 +458,7 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
   } else if (weapon === 'smg') {
     // The reusable cartoon SMG from the reference sheet: holo sight, orange
     // handguard, energy cell, PEW PEW receiver, taped grip and skeleton stock.
-    const smg = createCartoonSMG({ outlineScale: outline });
+    const smg = createRealisticSMG();
     group.add(smg.group);
     attachMagazine(group, parts, smg.reloadParts.magazine, fp);
     parts.bolt = smg.reloadParts.chargingHandle;
@@ -482,7 +472,7 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
     group.userData.muzzle = smg.muzzlePoint;
   } else if (weapon === 'shotgun') {
     // The reusable pump shotgun: twin tubes, orange pump, reflex sight and shell saddle.
-    const shotgun = createCartoonShotgun(outline);
+    const shotgun = createRealisticShotgun();
     group.add(shotgun.group);
     parts.bolt = shotgun.reloadParts.pump;
     parts.loadingShell = shotgun.reloadParts.loadingShell;
@@ -493,7 +483,7 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
     group.userData.muzzle = shotgun.muzzlePoint;
   } else if (weapon === 'lmg') {
     // The reusable cartoon HMG: perforated shroud, carry handle, ammo box and belt.
-    const hmg = createCartoonHmg(outline);
+    const hmg = createRealisticHmg();
     group.add(hmg.group);
     attachMagazine(group, parts, hmg.reloadParts.ammoBox, fp);
     parts.bolt = hmg.reloadParts.chargingHandle;
@@ -505,7 +495,7 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
     group.userData.muzzle = hmg.muzzlePoint;
   } else {
     // The reusable cartoon anti-materiel sniper: long barrel, big scope, box mag and thumbhole stock.
-    const sniper = createCartoonSniper(outline);
+    const sniper = createRealisticSniper();
     group.add(sniper.group);
     attachMagazine(group, parts, sniper.reloadParts.magazine, fp);
     parts.bolt = sniper.reloadParts.bolt;
@@ -514,6 +504,26 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
       parts.leftArm = addArm(group, m, 'left', team, [-0.015, 0.02, -0.34], [-0.2, -0.3, 0.1]);
     }
     group.userData.muzzle = sniper.muzzlePoint;
+  }
+
+  if (fp) {
+    // Merge every realistic first-person gun's static body by material; keep only animated parts/arms/optics separate.
+    const exclude = new Set<THREE.Object3D>();
+    const optReticle = group.userData.opticReticle as THREE.Object3D | undefined;
+    for (const key of DYNAMIC_GUN_PART_KEYS) {
+      const dynamicPart = parts[key];
+      if (dynamicPart) exclude.add(dynamicPart);
+    }
+    if (parts.magazineSpare) exclude.add(parts.magazineSpare);
+    if (parts.rightArm) exclude.add(parts.rightArm);
+    if (parts.leftArm) exclude.add(parts.leftArm);
+    if (optReticle) exclude.add(optReticle);
+    const muzzleObj = group.userData.muzzle as THREE.Object3D | undefined;
+    if (muzzleObj) exclude.add(muzzleObj);
+    group.traverse((obj) => {
+      if (obj.name === 'smgOpticGlass' || obj.name === 'lmgOpticGlass') exclude.add(obj);
+    });
+    mergeGroupByMaterial(group, { exclude });
   }
 
   if (!fp) {
