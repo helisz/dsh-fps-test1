@@ -332,6 +332,23 @@ kbd,
   gap: 6px;
 }
 
+.ui-version {
+  position: absolute;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  z-index: 2;
+  color: rgba(156, 168, 180, 0.72);
+  font-family: var(--body);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  text-transform: uppercase;
+  transform: translateX(-50%);
+}
+
 .ui-fullscreen-btn {
   width: auto !important;
   padding: 0 14px !important;

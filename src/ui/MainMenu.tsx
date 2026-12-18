@@ -15,6 +15,7 @@ import { SettingsFields } from './SettingsFields';
 import { useFullscreen } from './fullscreen';
 import { CrownIcon, FullscreenIcon, SkullIcon, SnowflakeIcon } from './icons';
 import { BackIcon, CloseIcon, FlagIcon, QuestionIcon, SettingsIcon } from './uiIcons';
+import { APP_VERSION } from '../version';
 
 interface MainMenuProps {
   config: MatchConfig;
@@ -468,6 +469,9 @@ export function MainMenu({
         <button type="button" className="ui-play" onClick={() => setView('mode')}>
           PLAY
         </button>
+      </div>
+      <div className="ui-version" aria-label={`Version ${APP_VERSION}`}>
+        v{APP_VERSION}
       </div>
       {modalOverlay}
     </div>
