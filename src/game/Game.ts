@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { AudioManager, audioEngine } from './audio';
 import { Bot } from './bot';
-import { DestinyMode, type DestinyHost } from './destiny/DestinyMode';
+import {
+  DestinyMode,
+  type DestinyBossRayHit,
+  type DestinyHost,
+  type DestinyZombieRayHit,
+} from './destiny/DestinyMode';
 import {
   DESTINY_BASE_REGEN,
   DESTINY_BASE_VITALS,
@@ -36,6 +41,9 @@ import {
   SPAWN_PROTECTION_TIME,
   VITALS_CONFIG,
   WEAPONS,
+  MAX_PENETRATION_TARGETS,
+  damageFalloffAt,
+  penetrationDamageMult,
   reserveAmmoFor,
   accuracyPercent,
   clamp,
@@ -3704,7 +3712,104 @@ export class Game implements ZombieHost, DestinyHost {
     countHitStat = true,
   ): ShotResult {
     const mode = this.destiny;
+    const weaponDef = WEAPONS[weaponId];
     if (mode) {
+      if (weaponId === 'sniper') {
+        type Target =
+          | { kind: 'boss'; distance: number; point: THREE.Vector3; bossHit: DestinyBossRayHit }
+          | { kind: 'zombie'; distance: number; point: THREE.Vector3; zombieHit: DestinyZombieRayHit }
+          | {
+              kind: 'bot';
+              distance: number;
+              point: THREE.Vector3;
+              actor: Combatant;
+              hit: ReturnType<typeof rayCharacter> & object;
+            };
+        const targets: Target[] = [];
+        for (const hit of mode.raycastBossHits(origin, dir, maxDistance)) {
+          targets.push({ kind: 'boss', distance: hit.distance, point: hit.point, bossHit: hit });
+        }
+        for (const hit of mode.raycastZombieHits(origin, dir, maxDistance)) {
+          targets.push({ kind: 'zombie', distance: hit.distance, point: hit.point, zombieHit: hit });
+        }
+        for (const bot of this.bots) {
+          if (!bot.alive || bot.team === this.player.team) continue;
+          const hit = rayCharacter(origin, dir, this.buildCharacterBox(bot), maxDistance);
+          if (!hit) continue;
+          targets.push({ kind: 'bot', distance: hit.distance, point: hit.point, actor: bot, hit });
+        }
+        const worldHit = this.world.raycast(origin, dir, maxDistance);
+        const worldDist = worldHit ? worldHit.distance : Infinity;
+        const valid = targets
+          .filter((t) => t.distance < worldDist - 0.01)
+          .sort((a, b) => a.distance - b.distance)
+          .slice(0, MAX_PENETRATION_TARGETS);
+        if (valid.length > 0) {
+          let anyKill = false;
+          let anyHeadshot = false;
+          let anyDamaged = false;
+          let anyImmune = false;
+          let lastPoint = valid[valid.length - 1].point;
+          const gore = this.effects.gore;
+          for (let i = 0; i < valid.length; i++) {
+            const target = valid[i];
+            const penMult = penetrationDamageMult(i);
+            const falloff = damageFalloffAt(target.distance, weaponDef);
+            lastPoint = target.point;
+            if (target.kind === 'boss') {
+              const damageBase = baseDamage * penMult * falloff;
+              const applied = mode.applyBossHit(target.bossHit, damageBase, dir, weaponId, headMult);
+              if (applied) {
+                this.finishDestinySpecialHit(applied, damageBase, headMult, false);
+                anyKill = anyKill || applied.kill;
+                anyHeadshot = anyHeadshot || applied.headshot;
+                anyDamaged = true;
+              }
+            } else if (target.kind === 'zombie') {
+              const damageBase = baseDamage * penMult * falloff;
+              const applied = mode.applyZombieHit(target.zombieHit, damageBase, dir, weaponId, headMult);
+              if (applied) {
+                this.finishDestinySpecialHit(applied, damageBase, headMult, false);
+                anyKill = anyKill || applied.kill;
+                anyHeadshot = anyHeadshot || applied.headshot;
+                anyDamaged = true;
+              }
+            } else {
+              const headshot = target.hit.headshot;
+              const damage = baseDamage * penMult * falloff * (headshot ? headMult : 1);
+              const applied = this.applyCharacterHit(
+                this.player,
+                target.actor,
+                target.hit,
+                damage,
+                headshot,
+                weaponId,
+                dir,
+              );
+              anyKill = anyKill || applied.kill;
+              anyHeadshot = anyHeadshot || headshot;
+              anyDamaged = anyDamaged || applied.damaged;
+              anyImmune = anyImmune || applied.immune;
+            }
+          }
+          if (countHitStat && anyDamaged) this.shotsHit++;
+          if (worldHit) {
+            this.effects.spawnWorldImpact(worldHit.kind, worldHit.point, worldHit.normal, gore);
+            this.audio.worldImpact(
+              this.impactSurface(worldHit.kind, worldHit.point.x, worldHit.point.z),
+              worldHit.point,
+            );
+          }
+          const endPoint = worldHit ? worldHit.point : lastPoint;
+          return {
+            hitCharacter: true,
+            kill: anyKill,
+            headshot: anyHeadshot,
+            endPoint,
+            immune: !anyDamaged && anyImmune,
+          };
+        }
+      } else {
       const bossHit = mode.raycastBoss(origin, dir, maxDistance);
       const zombieHit = mode.raycastZombie(origin, dir, maxDistance);
       let botNearest = Infinity;
@@ -3719,18 +3824,21 @@ export class Game implements ZombieHost, DestinyHost {
       const zombieDist = zombieHit ? zombieHit.distance : Infinity;
 
       if (bossHit && bossDist <= Math.min(zombieDist, botNearest, worldDist) - 0.01) {
-        const applied = mode.applyBossHit(bossHit, baseDamage, dir, weaponId, headMult);
+        const damageBase = baseDamage * damageFalloffAt(bossDist, weaponDef);
+        const applied = mode.applyBossHit(bossHit, damageBase, dir, weaponId, headMult);
         if (applied) {
-          this.finishDestinySpecialHit(applied, baseDamage, headMult, countHitStat);
+          this.finishDestinySpecialHit(applied, damageBase, headMult, countHitStat);
           return { hitCharacter: true, kill: applied.kill, headshot: applied.headshot, endPoint: bossHit.point };
         }
       }
       if (zombieHit && zombieDist <= Math.min(bossDist, botNearest, worldDist) - 0.01) {
-        const applied = mode.applyZombieHit(zombieHit, baseDamage, dir, weaponId, headMult);
+        const damageBase = baseDamage * damageFalloffAt(zombieDist, weaponDef);
+        const applied = mode.applyZombieHit(zombieHit, damageBase, dir, weaponId, headMult);
         if (applied) {
-          this.finishDestinySpecialHit(applied, baseDamage, headMult, countHitStat);
+          this.finishDestinySpecialHit(applied, damageBase, headMult, countHitStat);
           return { hitCharacter: true, kill: applied.kill, headshot: applied.headshot, endPoint: zombieHit.point };
         }
+      }
       }
     }
     return this.resolveBallistic(
@@ -3784,111 +3892,62 @@ export class Game implements ZombieHost, DestinyHost {
     weaponId: WeaponId,
     countHitStat = true,
   ): ShotResult {
-    let nearestHit: { hit: ReturnType<typeof rayCharacter> & object; actor: Combatant } | null = null;
+    type ActorHit = { hit: ReturnType<typeof rayCharacter> & object; actor: Combatant };
+    const candidates: ActorHit[] = [];
     const combatants = this.getCombatants();
     for (const actor of combatants) {
+      // Friendly combatants never take damage and never block the shot.
       if (!actor.alive || actor.id === shooter.id || actor.team === shooter.team) continue;
       const hit = rayCharacter(origin, dir, this.buildCharacterBox(actor), maxDistance);
       if (!hit) continue;
-      if (!nearestHit || hit.distance < nearestHit.hit.distance) {
-        nearestHit = { hit, actor };
-      }
+      candidates.push({ hit, actor });
     }
+    candidates.sort((a, b) => a.hit.distance - b.hit.distance);
 
     const worldHit = this.world.raycast(origin, dir, maxDistance);
-    const characterIsFirst =
-      nearestHit !== null && (worldHit === null || nearestHit.hit.distance < worldHit.distance - 0.01);
+    const worldDist = worldHit ? worldHit.distance : Infinity;
+    const valid = candidates
+      .filter(({ hit }) => hit.distance < worldDist - 0.01)
+      .slice(0, weaponId === 'sniper' ? MAX_PENETRATION_TARGETS : 1);
 
-    if (characterIsFirst && nearestHit) {
-      const { actor, hit } = nearestHit;
-      const headshot = hit.headshot;
-      if (this.isProtected(actor)) {
-        // Spawn protection absorbs the shot without damage or blood effects.
-        if (actor instanceof Bot) actor.flashProtected();
-        if (shooter.isPlayer) {
-          this.audio.immune();
-          this.store.emit({ type: 'immune' });
-        }
-        return { hitCharacter: true, kill: false, headshot, endPoint: hit.point, immune: true };
+    if (valid.length > 0) {
+      const def = WEAPONS[weaponId];
+      let anyKill = false;
+      let anyHeadshot = false;
+      let anyDamaged = false;
+      let anyImmune = false;
+      let lastPoint = valid[valid.length - 1].hit.point;
+      for (let i = 0; i < valid.length; i++) {
+        const { actor, hit } = valid[i];
+        const headshot = hit.headshot;
+        anyHeadshot = anyHeadshot || headshot;
+        lastPoint = hit.point;
+        const damage =
+          baseDamage *
+          (headshot ? headMult : 1) *
+          damageFalloffAt(hit.distance, def) *
+          penetrationDamageMult(i);
+        const applied = this.applyCharacterHit(shooter, actor, hit, damage, headshot, weaponId, dir);
+        anyKill = anyKill || applied.kill;
+        anyDamaged = anyDamaged || applied.damaged;
+        anyImmune = anyImmune || applied.immune;
       }
-      let damage = baseDamage * (headshot ? headMult : 1);
-      if (this.destiny && actor.isPlayer) {
-        damage *= DESTINY_DIFFICULTY[this.matchConfig.difficulty].damageTakenMult;
+      if (shooter.isPlayer && countHitStat && anyDamaged) this.shotsHit++;
+      if (weaponId === 'sniper' && worldHit) {
+        this.effects.spawnWorldImpact(worldHit.kind, worldHit.point, worldHit.normal, this.effects.gore);
+        this.audio.worldImpact(
+          this.impactSurface(worldHit.kind, worldHit.point.x, worldHit.point.z),
+          worldHit.point,
+        );
       }
-      const result = this.applyDamageTo(actor, damage);
-      const lethal = result.lethal;
-      const gore = this.effects.gore;
-
-      if (result.healthDamage > 0) {
-        this.effects.spawnBloodBurst(hit.point, dir, lethal, headshot, gore);
-        if (gore && !lethal && Math.random() < (headshot ? 0.45 : 0.18)) {
-          const sx = actor.x + (Math.random() - 0.5) * 0.9;
-          const sz = actor.z + (Math.random() - 0.5) * 0.9;
-          this.effects.spawnBloodPool(sx, this.world.groundHeight(sx, sz), sz, 0.45 + Math.random() * 0.45, true);
-        }
-      }
-
-      if (shooter.isPlayer) {
-        if (countHitStat) this.shotsHit++;
-        this.playerDamage += damage;
-      }
-
-      if (lethal) {
-        if (actor.isPlayer) {
-          this.audio.playerHit(true);
-          this.haptics.damage(true);
-          this.store.emit({
-            type: 'player-hit',
-            damage,
-            health: 0,
-            shield: 0,
-            lethal: true,
-            fromX: shooter.x,
-            fromZ: shooter.z,
-            cause: 'bullet',
-            attackerId: shooter.id,
-            attackerName: shooter.name,
-            shieldOnly: false,
-          });
-        }
-        this.registerKill(shooter, actor, weaponId, headshot, dir, hit.point);
-        return { hitCharacter: true, kill: true, headshot, endPoint: hit.point };
-      }
-
-      if (actor.isPlayer) {
-        this.audio.playerHit(false);
-        this.haptics.damage(false);
-        this.store.emit({
-          type: 'player-hit',
-          damage,
-          health: this.playerVitals.health,
-          shield: this.playerVitals.shield,
-          lethal: false,
-          fromX: shooter.x,
-          fromZ: shooter.z,
-          cause: 'bullet',
-          attackerId: shooter.id,
-          attackerName: shooter.name,
-          shieldOnly: result.healthDamage === 0 && result.shieldDamage > 0,
-        });
-        this.recoilPitch += Math.min(0.035, 0.012 + damage * 0.0007);
-        this.recoilYaw += (Math.random() - 0.5) * 0.025;
-      } else {
-        const botActor = actor as Bot;
-        if (result.healthDamage === 0 && result.shieldDamage > 0) {
-          botActor.shieldHit(dir);
-        } else {
-          botActor.flinch(headshot, dir);
-        }
-      }
-      if (shooter.isPlayer) {
-        const shieldOnlyHit = result.healthDamage === 0 && result.shieldDamage > 0;
-        if (shieldOnlyHit) this.audio.shieldHit();
-        this.audio.hitmarker(headshot ? 'headshot' : 'hit');
-        this.haptics.hit(headshot, false);
-        this.store.emit({ type: 'hitmarker', kill: false, headshot, shield: shieldOnlyHit });
-      }
-      return { hitCharacter: true, kill: false, headshot, endPoint: hit.point };
+      const endPoint = weaponId === 'sniper' && worldHit ? worldHit.point : lastPoint;
+      return {
+        hitCharacter: true,
+        kill: anyKill,
+        headshot: anyHeadshot,
+        endPoint,
+        immune: !anyDamaged && anyImmune,
+      };
     }
 
     if (worldHit) {
@@ -3906,6 +3965,98 @@ export class Game implements ZombieHost, DestinyHost {
       headshot: false,
       endPoint: origin.clone().addScaledVector(dir, maxDistance),
     };
+  }
+
+  /** Applies one resolved character hit (shared by hitscan bullets and sniper penetration). */
+  private applyCharacterHit(
+    shooter: Combatant,
+    actor: Combatant,
+    hit: { headshot: boolean; point: THREE.Vector3; distance: number },
+    damage: number,
+    headshot: boolean,
+    weaponId: WeaponId,
+    dir: THREE.Vector3,
+  ): { kill: boolean; immune: boolean; damaged: boolean } {
+    if (this.isProtected(actor)) {
+      // Spawn protection absorbs the shot without damage or blood effects.
+      if (actor instanceof Bot) actor.flashProtected();
+      if (shooter.isPlayer) {
+        this.audio.immune();
+        this.store.emit({ type: 'immune' });
+      }
+      return { kill: false, immune: true, damaged: false };
+    }
+    let finalDamage = damage;
+    if (this.destiny && actor.isPlayer) {
+      finalDamage *= DESTINY_DIFFICULTY[this.matchConfig.difficulty].damageTakenMult;
+    }
+    const result = this.applyDamageTo(actor, finalDamage);
+    const lethal = result.lethal;
+    const gore = this.effects.gore;
+    if (result.healthDamage > 0) {
+      this.effects.spawnBloodBurst(hit.point, dir, lethal, headshot, gore);
+      if (gore && !lethal && Math.random() < (headshot ? 0.45 : 0.18)) {
+        const sx = actor.x + (Math.random() - 0.5) * 0.9;
+        const sz = actor.z + (Math.random() - 0.5) * 0.9;
+        this.effects.spawnBloodPool(sx, this.world.groundHeight(sx, sz), sz, 0.45 + Math.random() * 0.45, true);
+      }
+    }
+    if (shooter.isPlayer) this.playerDamage += finalDamage;
+    if (lethal) {
+      if (actor.isPlayer) {
+        this.audio.playerHit(true);
+        this.haptics.damage(true);
+        this.store.emit({
+          type: 'player-hit',
+          damage: finalDamage,
+          health: 0,
+          shield: 0,
+          lethal: true,
+          fromX: shooter.x,
+          fromZ: shooter.z,
+          cause: 'bullet',
+          attackerId: shooter.id,
+          attackerName: shooter.name,
+          shieldOnly: false,
+        });
+      }
+      this.registerKill(shooter, actor, weaponId, headshot, dir, hit.point);
+      return { kill: true, immune: false, damaged: true };
+    }
+    if (actor.isPlayer) {
+      this.audio.playerHit(false);
+      this.haptics.damage(false);
+      this.store.emit({
+        type: 'player-hit',
+        damage: finalDamage,
+        health: this.playerVitals.health,
+        shield: this.playerVitals.shield,
+        lethal: false,
+        fromX: shooter.x,
+        fromZ: shooter.z,
+        cause: 'bullet',
+        attackerId: shooter.id,
+        attackerName: shooter.name,
+        shieldOnly: result.healthDamage === 0 && result.shieldDamage > 0,
+      });
+      this.recoilPitch += Math.min(0.035, 0.012 + finalDamage * 0.0007);
+      this.recoilYaw += (Math.random() - 0.5) * 0.025;
+    } else {
+      const botActor = actor as Bot;
+      if (result.healthDamage === 0 && result.shieldDamage > 0) {
+        botActor.shieldHit(dir);
+      } else {
+        botActor.flinch(headshot, dir);
+      }
+    }
+    if (shooter.isPlayer) {
+      const shieldOnlyHit = result.healthDamage === 0 && result.shieldDamage > 0;
+      if (shieldOnlyHit) this.audio.shieldHit();
+      this.audio.hitmarker(headshot ? 'headshot' : 'hit');
+      this.haptics.hit(headshot, false);
+      this.store.emit({ type: 'hitmarker', kill: false, headshot, shield: shieldOnlyHit });
+    }
+    return { kill: false, immune: false, damaged: true };
   }
 
   private registerKill(

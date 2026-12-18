@@ -4,12 +4,15 @@ import {
   DEFAULT_MATCH_CONFIG,
   DIFFICULTIES,
   MAPS,
+  MAX_PENETRATION_TARGETS,
   PLAYER_GRAVITY,
   PLAYER_JUMP_HEIGHT,
   PLAYER_JUMP_VELOCITY,
   SCORE_LIMIT_OPTIONS,
   WEAPONS,
   accuracyPercent,
+  damageFalloffAt,
+  penetrationDamageMult,
   reserveAmmoFor,
   resolveGraphicsOptions,
   sanitizeConfig,
@@ -225,5 +228,32 @@ describe('game configuration', () => {
   it('formats accuracy safely', () => {
     expect(accuracyPercent(0, 0)).toBe(0);
     expect(accuracyPercent(3, 10)).toBe(30);
+  });
+
+  it('balances shotgun damage, falloff and sniper penetration', () => {
+    const shotgun = WEAPONS.shotgun;
+    expect(shotgun.damage).toBe(24);
+    expect(shotgun.pellets).toBe(8);
+    expect(shotgun.headMult).toBe(1.5);
+    expect(shotgun.fireInterval).toBeCloseTo(0.7, 5);
+    expect(shotgun.spreadStanding).toBeCloseTo(0.038, 5);
+    expect(shotgun.damageFalloff).toEqual({
+      fullRange: 8,
+      falloffEnd: 20,
+      midMult: 0.55,
+      minMult: 0.3,
+    });
+    expect(damageFalloffAt(5, shotgun)).toBe(1);
+    expect(damageFalloffAt(8, shotgun)).toBe(1);
+    expect(damageFalloffAt(20, shotgun)).toBeCloseTo(0.55, 5);
+    expect(damageFalloffAt(32, shotgun)).toBeCloseTo(0.3, 5);
+    expect(damageFalloffAt(14, shotgun)).toBeCloseTo(0.775, 5);
+    expect(damageFalloffAt(10, WEAPONS.sniper)).toBe(1);
+
+    expect(MAX_PENETRATION_TARGETS).toBe(3);
+    expect(penetrationDamageMult(0)).toBe(1);
+    expect(penetrationDamageMult(1)).toBeCloseTo(0.7, 5);
+    expect(penetrationDamageMult(2)).toBeCloseTo(0.5, 5);
+    expect(penetrationDamageMult(3)).toBe(0);
   });
 });

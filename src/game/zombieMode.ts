@@ -6,6 +6,7 @@ import type { GameStore } from './store';
 import type { AimAssistTarget } from '../systems/AimAssistSystem';
 import type { Combatant, Difficulty, NavPoint, WeaponId, ZombieRunResult } from './types';
 import { rayCharacter, type CharacterBox } from './physics';
+import { MAX_PENETRATION_TARGETS, WEAPONS, damageFalloffAt, penetrationDamageMult } from './config';
 import {
   GOO_AOE_RADIUS,
   firstGooImpact,
@@ -1012,52 +1013,75 @@ export class ZombieMode {
     maxDistance: number,
     baseDamage: number,
     headMult: number,
-    _weaponId: WeaponId,
+    weaponId: WeaponId,
   ): ZombieShotResult {
-    let nearest: { actor: ZombieActor; hit: ReturnType<typeof rayCharacter> & object } | null = null;
+    const hits: Array<{ actor: ZombieActor; hit: ReturnType<typeof rayCharacter> & object }> = [];
     for (const a of this.actors) {
       if (!a.alive) continue;
       const hit = rayCharacter(origin, dir, this.buildBox(a), maxDistance);
       if (!hit) continue;
-      if (!nearest || hit.distance < nearest.hit.distance) {
-        nearest = { actor: a, hit };
-      }
+      hits.push({ actor: a, hit });
     }
+    hits.sort((a, b) => a.hit.distance - b.hit.distance);
     const worldHit = this.host.world.raycast(origin, dir, maxDistance);
-    const actorFirst = nearest !== null && (worldHit === null || nearest.hit.distance < worldHit.distance - 0.01);
-    if (actorFirst && nearest) {
-      const { actor, hit } = nearest;
-      const headshot = hit.headshot;
-      const damage = baseDamage * (headshot ? headMult : 1);
+    const maxTargets = weaponId === 'sniper' ? MAX_PENETRATION_TARGETS : 1;
+    const valid = hits
+      .filter(({ hit }) => worldHit === null || hit.distance < worldHit.distance - 0.01)
+      .slice(0, maxTargets);
+    if (valid.length > 0) {
+      let anyKill = false;
+      let anyHeadshot = false;
+      let lastPoint = valid[valid.length - 1].hit.point;
       const gore = this.host.effects.gore;
-      this.host.effects.spawnBloodBurst(hit.point, dir, actor.hp - damage <= 0, headshot, gore);
-      if (actor.hp - damage <= 0) {
-        actor.hp = 0;
-        this.killActor(actor, headshot, damage, dir);
-        return { hit: true, kill: true, headshot, endPoint: hit.point };
+      const weaponDef = WEAPONS[weaponId];
+      for (let i = 0; i < valid.length; i++) {
+        const { actor, hit } = valid[i];
+        const headshot = hit.headshot;
+        anyHeadshot = anyHeadshot || headshot;
+        lastPoint = hit.point;
+        const damage =
+          baseDamage *
+          (headshot ? headMult : 1) *
+          damageFalloffAt(hit.distance, weaponDef) *
+          penetrationDamageMult(i);
+        this.host.effects.spawnBloodBurst(hit.point, dir, actor.hp - damage <= 0, headshot, gore);
+        if (actor.hp - damage <= 0) {
+          actor.hp = 0;
+          this.killActor(actor, headshot, damage, dir);
+          anyKill = true;
+          continue;
+        }
+        actor.hp -= damage;
+        if (actor.kind !== 'brute') {
+          const len = Math.hypot(dir.x, dir.z) || 1;
+          const sx = -dir.x / len;
+          const sz = -dir.z / len;
+          const rx = Math.cos(actor.yaw);
+          const rz = -Math.sin(actor.yaw);
+          const fx = -Math.sin(actor.yaw);
+          const fz = -Math.cos(actor.yaw);
+          actor.hitSide = clamp(sx * rx + sz * rz, -1, 1);
+          actor.hitFront = clamp(sx * fx + sz * fz, -1, 1);
+          actor.staggerUntil = Math.max(actor.staggerUntil, this.clock + (headshot ? 0.28 : 0.16));
+        }
+        if (gore && Math.random() < (headshot ? 0.4 : 0.16)) {
+          const sx = actor.x + (Math.random() - 0.5) * 0.8;
+          const sz = actor.z + (Math.random() - 0.5) * 0.8;
+          this.host.effects.spawnBloodPool(sx, this.host.world.groundHeight(sx, sz), sz, 0.42 + Math.random() * 0.4, true);
+        }
+        this.host.audio.hitmarker(headshot ? 'headshot' : 'hit');
+        this.host.haptics.hit(headshot, false);
+        this.host.store.emit({ type: 'hitmarker', kill: false, headshot });
       }
-      actor.hp -= damage;
-      if (actor.kind !== 'brute') {
-        const len = Math.hypot(dir.x, dir.z) || 1;
-        const sx = -dir.x / len;
-        const sz = -dir.z / len;
-        const rx = Math.cos(actor.yaw);
-        const rz = -Math.sin(actor.yaw);
-        const fx = -Math.sin(actor.yaw);
-        const fz = -Math.cos(actor.yaw);
-        actor.hitSide = clamp(sx * rx + sz * rz, -1, 1);
-        actor.hitFront = clamp(sx * fx + sz * fz, -1, 1);
-        actor.staggerUntil = Math.max(actor.staggerUntil, this.clock + (headshot ? 0.28 : 0.16));
+      if (weaponId === 'sniper' && worldHit) {
+        this.host.effects.spawnWorldImpact(worldHit.kind, worldHit.point, worldHit.normal, gore);
+        this.host.audio.worldImpact(
+          this.host.world.surfaceAt(worldHit.point.x, worldHit.point.z),
+          worldHit.point,
+        );
       }
-      if (gore && Math.random() < (headshot ? 0.4 : 0.16)) {
-        const sx = actor.x + (Math.random() - 0.5) * 0.8;
-        const sz = actor.z + (Math.random() - 0.5) * 0.8;
-        this.host.effects.spawnBloodPool(sx, this.host.world.groundHeight(sx, sz), sz, 0.42 + Math.random() * 0.4, true);
-      }
-      this.host.audio.hitmarker(headshot ? 'headshot' : 'hit');
-      this.host.haptics.hit(headshot, false);
-      this.host.store.emit({ type: 'hitmarker', kill: false, headshot });
-      return { hit: true, kill: false, headshot, endPoint: hit.point };
+      const endPoint = weaponId === 'sniper' && worldHit ? worldHit.point : lastPoint;
+      return { hit: true, kill: anyKill, headshot: anyHeadshot, endPoint };
     }
     if (worldHit) {
       this.host.effects.spawnWorldImpact(worldHit.kind, worldHit.point, worldHit.normal, this.host.effects.gore);

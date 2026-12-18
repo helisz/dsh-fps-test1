@@ -1204,21 +1204,25 @@ export class DestinyMode {
 
   /** Ray test against living Destiny bosses without applying damage. */
   raycastBoss(origin: THREE.Vector3, dir: THREE.Vector3, maxDistance: number): DestinyBossRayHit | null {
-    let best: DestinyBossRayHit | null = null;
+    return this.raycastBossHits(origin, dir, maxDistance)[0] ?? null;
+  }
+
+  /** All living boss hits along a ray, nearest first. */
+  raycastBossHits(origin: THREE.Vector3, dir: THREE.Vector3, maxDistance: number): DestinyBossRayHit[] {
+    const hits: DestinyBossRayHit[] = [];
     for (const boss of this.bosses) {
       if (!boss.alive) continue;
       const hit = rayCharacter(origin, dir, this.buildBossBox(boss), maxDistance);
       if (!hit) continue;
-      if (!best || hit.distance < best.distance) {
-        best = {
-          bossId: boss.id,
-          distance: hit.distance,
-          point: hit.point,
-          headshot: hit.headshot,
-        };
-      }
+      hits.push({
+        bossId: boss.id,
+        distance: hit.distance,
+        point: hit.point,
+        headshot: hit.headshot,
+      });
     }
-    return best;
+    hits.sort((a, b) => a.distance - b.distance);
+    return hits;
   }
 
   applyBossHit(
@@ -1283,21 +1287,29 @@ export class DestinyMode {
     dir: THREE.Vector3,
     maxDistance: number,
   ): DestinyZombieRayHit | null {
-    let best: DestinyZombieRayHit | null = null;
+    return this.raycastZombieHits(origin, dir, maxDistance)[0] ?? null;
+  }
+
+  /** All living Destiny zombie hits along a ray, nearest first. */
+  raycastZombieHits(
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    maxDistance: number,
+  ): DestinyZombieRayHit[] {
+    const hits: DestinyZombieRayHit[] = [];
     for (const zombie of this.zombies) {
       if (!zombie.alive) continue;
       const hit = rayCharacter(origin, dir, this.buildZombieBox(zombie), maxDistance);
       if (!hit) continue;
-      if (!best || hit.distance < best.distance) {
-        best = {
-          zombieId: zombie.id,
-          distance: hit.distance,
-          point: hit.point,
-          headshot: hit.headshot,
-        };
-      }
+      hits.push({
+        zombieId: zombie.id,
+        distance: hit.distance,
+        point: hit.point,
+        headshot: hit.headshot,
+      });
     }
-    return best;
+    hits.sort((a, b) => a.distance - b.distance);
+    return hits;
   }
 
   applyZombieHit(

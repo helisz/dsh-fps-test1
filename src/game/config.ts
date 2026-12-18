@@ -74,6 +74,26 @@ export const MAPS: readonly MapMeta[] = [
 
 export const PLAYER_MAX_HEALTH = 100;
 export const RESPAWN_TIME = 3;
+/** Sniper penetration: up to 3 enemy targets with 100% / 70% / 50% damage. */
+export const MAX_PENETRATION_TARGETS = 3;
+export const PENETRATION_DAMAGE_MULTS = [1, 0.7, 0.5] as const;
+
+export function penetrationDamageMult(index: number): number {
+  return PENETRATION_DAMAGE_MULTS[index] ?? 0;
+}
+
+/** Applies optional weapon distance falloff (used by the shotgun). */
+export function damageFalloffAt(distance: number, def: WeaponDef): number {
+  const falloff = def.damageFalloff;
+  if (!falloff) return 1;
+  if (distance <= falloff.fullRange) return 1;
+  if (distance <= falloff.falloffEnd) {
+    const t = (distance - falloff.fullRange) / Math.max(0.001, falloff.falloffEnd - falloff.fullRange);
+    return 1 + (falloff.midMult - 1) * t;
+  }
+  const t = Math.min(1, (distance - falloff.falloffEnd) / Math.max(0.001, def.range - falloff.falloffEnd));
+  return falloff.midMult + (falloff.minMult - falloff.midMult) * t;
+}
 /** TDM spawn protection window for the player and bots (seconds). */
 export const SPAWN_PROTECTION_TIME = 1.0;
 
@@ -285,21 +305,21 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     shortName: 'RUSTBORE',
     blurb: 'Pump-action. Eight pellets of close-range problem solving.',
     mode: 'semi',
-    damage: 16,
-    headMult: 1.35,
+    damage: 24,
+    headMult: 1.5,
     magSize: 6,
     reserveMags: 4,
-    fireInterval: 0.82,
+    fireInterval: 0.7,
     reloadTime: 2.35,
     range: 32,
-    spreadStanding: 0.052,
-    spreadMoving: 0.074,
-    spreadJumping: 0.095,
+    spreadStanding: 0.038,
+    spreadMoving: 0.054,
+    spreadJumping: 0.07,
     bloomPerShot: 0.006,
     maxBloom: 0.018,
     bloomRecovery: 0.03,
-    scopedSpread: 0.038,
-    scopedMovingSpread: 0.058,
+    scopedSpread: 0.028,
+    scopedMovingSpread: 0.044,
     scopeFov: 86,
     scopeSens: 0.9,
     scopedMoveMult: 0.85,
@@ -309,6 +329,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     crosshairMinPx: 14,
     pellets: 8,
     pelletSpreadMult: 1,
+    damageFalloff: { fullRange: 8, falloffEnd: 20, midMult: 0.55, minMult: 0.3 },
     moveSpeedMult: 1,
     botAimErrorDeg: 2.6,
     botRangeMin: 2,

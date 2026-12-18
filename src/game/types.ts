@@ -123,6 +123,13 @@ export interface WeaponDef {
   pellets?: number;
   /** Extra spread multiplier applied to each pellet. Defaults to 1. */
   pelletSpreadMult?: number;
+  /** Optional shotgun-style damage falloff bands. Omit for full damage across range. */
+  damageFalloff?: {
+    fullRange: number;
+    falloffEnd: number;
+    midMult: number;
+    minMult: number;
+  };
   /** Movement speed multiplier while the weapon is held. Defaults to 1. */
   moveSpeedMult?: number;
   botAimErrorDeg: number;
