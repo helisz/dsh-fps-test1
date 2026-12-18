@@ -361,13 +361,15 @@ export default function App() {
     (config: MatchConfig, reason: 'new' | 'again' | 'restart' = 'new') => {
       const game = gameRef.current;
       if (!game) return;
+      // Launching always dismisses the deploy/class overlay, including the
+      // immediate-restart path where the map is already loaded.
+      setClassMenu(null);
       if (!game.needsMapLoad(config.mapId)) {
         game.startMatch(config, reason);
         return;
       }
       const meta = MAPS.find((map) => map.id === config.mapId);
       const name = meta?.name ?? config.mapId;
-      setClassMenu(null);
       // Desktop TDM / Zombie starts need pointer lock inside a real click gesture,
       // so build the map behind the curtain and let the player click ENTER.
       const needsGesture = !touchMode && config.mapId !== 'destiny-arena';
