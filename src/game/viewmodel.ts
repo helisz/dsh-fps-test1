@@ -4,6 +4,7 @@ import { createMuzzleFlash, type MuzzleFlashInstance } from './muzzleFlash.js';
 import { createFlashbang, createFragGrenade, type ThrowableModel } from './throwableModels.js';
 import type { ThrowableId, WeaponId, WeaponType } from './types';
 import { buildGunModel, type GunParts } from './weaponModels';
+import { preloadHawkmoonModel } from './hawkmoonModel';
 
 export interface ViewState {
   visible: boolean;
@@ -309,6 +310,9 @@ export class ViewModel {
     };
 
     this.rebuildWeapons(initialTeam);
+    preloadHawkmoonModel(() => {
+      this.rebuildWeapons(this.team);
+    });
   }
 
   setScopeFlashHandler(handler: ((info: { color: string; duration: number }) => void) | null): void {
