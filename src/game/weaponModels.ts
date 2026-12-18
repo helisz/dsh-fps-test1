@@ -443,6 +443,18 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
       }
     }
     group.userData.muzzle = destinyModel.muzzlePoint;
+    if (fp && weapon === 'surosRegime') {
+      // Realistic high-detail gun: merge static body parts by material so the viewmodel keeps a handful of draw calls.
+      const exclude = new Set<THREE.Object3D>();
+      for (const key of DYNAMIC_GUN_PART_KEYS) {
+        const dynamicPart = parts[key];
+        if (dynamicPart) exclude.add(dynamicPart);
+      }
+      if (parts.rightArm) exclude.add(parts.rightArm);
+      if (parts.leftArm) exclude.add(parts.leftArm);
+      if (destinyModel.muzzlePoint) exclude.add(destinyModel.muzzlePoint);
+      mergeGroupByMaterial(group, { exclude });
+    }
   } else if (weapon === 'pistol') {
     const pistol = createCartoonPistol(outline);
     group.add(pistol.group);

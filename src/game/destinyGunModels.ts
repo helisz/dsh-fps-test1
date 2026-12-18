@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { toonMaterial } from './artKit';
 import { createGunKit } from './cartoonGunKit';
 import type { WeaponId } from './types';
+import { createRealisticSuros } from './destinyRealisticGuns';
 
 export interface DestinyGunReloadParts {
   magazine?: THREE.Group;
@@ -563,7 +564,7 @@ export function createDestinyGunModel(id: WeaponId, outlineScale = 1.05): Destin
     case 'hawkmoon':
       return buildHawkmoon(outlineScale);
     case 'surosRegime':
-      return buildAutoRifle(outlineScale, 'suros');
+      return createRealisticSuros();
     case 'necrochasm':
       return buildAutoRifle(outlineScale, 'necro');
     case 'iceBreaker':

@@ -98,7 +98,7 @@ const ADS_POSE: Partial<Record<WeaponType, { pos: [number, number, number]; rot:
   pistol: { pos: [0.0, -0.078, -0.56], rot: [0.012, 0.0, 0.0] },
   // SMG / HMG are lowered slightly so the mounted optic glass sits at screen center.
   smg: { pos: [0.0, -0.1441, -0.52], rot: [0.015, 0.0, 0.0] },
-  autoRifle: { pos: [0.0, -0.142, -0.5], rot: [0.015, 0.0, 0.0] },
+  autoRifle: { pos: [0.0, -0.112, -0.455], rot: [0.015, 0.0, 0.0] },
   shotgun: { pos: [0.0, -0.129, -0.54], rot: [0.02, 0.0, 0.0] },
   lmg: { pos: [0.0, -0.1548, -0.56], rot: [0.02, 0.0, 0.0] },
 };
@@ -275,12 +275,12 @@ export class ViewModel {
 
   constructor(initialTeam: 'blue' | 'red' = 'blue') {
     this.team = initialTeam;
-    this.scene.add(new THREE.AmbientLight('#9fb6cc', 0.18));
-    this.scene.add(new THREE.HemisphereLight('#8da9c4', '#2c353f', 0.55));
-    const key = new THREE.DirectionalLight('#fff2dc', 2.1);
+    this.scene.add(new THREE.AmbientLight('#9fb6cc', 0.24));
+    this.scene.add(new THREE.HemisphereLight('#9db9d4', '#303a45', 0.68));
+    const key = new THREE.DirectionalLight('#fff2dc', 2.35);
     key.position.set(1.2, 2.4, 1.8);
     this.scene.add(key);
-    const rim = new THREE.DirectionalLight('#4fe3ff', 0.65);
+    const rim = new THREE.DirectionalLight('#9fe9ff', 0.85);
     rim.position.set(-1.4, 0.4, -1.2);
     this.scene.add(rim);
     this.camera.position.set(0, 0, 0);

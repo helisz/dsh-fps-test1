@@ -3982,3 +3982,17 @@ kbd,
 .ui-layer .destiny-armory-row-stats b {
   color: var(--acid);
 }
+
+/* Full-screen loadout page overrides */
+.ui-layer .destiny-loadout-panel {
+  border: none !important;
+  border-radius: 0 !important;
+  clip-path: none !important;
+  background:
+    linear-gradient(180deg, rgba(17, 22, 29, 0.985), rgba(7, 10, 15, 0.995)) !important;
+}
+
+.ui-layer .destiny-armory-listbox {
+  background:
+    linear-gradient(180deg, rgba(6, 9, 14, 0.82), rgba(6, 9, 14, 0.9)) !important;
+}

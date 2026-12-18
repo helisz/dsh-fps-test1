@@ -11,6 +11,7 @@ import {
   type MergedMeshTemplate,
 } from '../meshBatch';
 import { FALLEN_COLORS, CAPTAIN_SCALE, SEPIKS_SCALE, type FallenKind } from './fallenData';
+import { buildSepiksRealistic, buildVandalRealistic } from './realisticFallenModels';
 
 export type FallenAnim =
   | 'idle'
@@ -325,47 +326,12 @@ function buildShank(b: RigBuilder, g: Record<string, THREE.Group>): void {
   b.cyl(body, 0.04, 0.04, 0.28, MAT.metal, 0.16, 0.34, 0.05, 0, 0, -0.12);
 }
 
-function buildSepiks(b: RigBuilder, g: Record<string, THREE.Group>): void {
-  const core = g.core;
-  b.sphere(core, 0.88, MAT.metalDark, 0, 0, 0, 1, 1, 1, { outline: 1.05 }, 16, 12);
-  // Layered purple armor plates around the sphere.
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const x = Math.sin(a) * 0.7;
-    const z = Math.cos(a) * 0.7;
-    b.box(core, 0.46, 0.3, 0.32, MAT.purple, x, 0.48, z, 0.55, 0, 0, { outline: 1.04 });
-    b.box(core, 0.5, 0.34, 0.3, MAT.purpleDark, x, -0.47, z, -0.55, 0, 0, { outline: 1.04 });
-    b.box(core, 0.38, 0.5, 0.32, i % 2 === 0 ? MAT.purple : MAT.purpleDark, x, 0, z, 0, a, 0, { outline: 1.04 });
-  }
-  // Top/bottom caps.
-  b.cyl(core, 0.46, 0.62, 0.24, MAT.purple, 0, 0.82, 0, 0, 0, 0, { outline: 1.04 }, 12);
-  b.cyl(core, 0.5, 0.38, 0.3, MAT.metalDark, 0, -0.75, 0, 0, 0, 0, { outline: 1.04 }, 12);
-  // Glowing seams.
-  for (let i = 0; i < 4; i++) {
-    b.torus(core, 0.88, 0.025, GLOW.void, 0, 0, 0, (i * Math.PI) / 4, 0, Math.PI / 2, { shadow: false }, 5, 16);
-  }
-  b.cyl(core, 0.43, 0.43, 0.12, MAT.metal, 0, 0, -0.82, Math.PI / 2, 0, 0);
-  b.torus(core, 0.38, 0.055, MAT.rustDark, 0, 0, -0.89, 0, 0, 0, { shadow: false }, 6, 16);
-  b.torus(core, 0.2, 0.035, GLOW.void, 0, 0, -0.9, 0, 0, 0, { shadow: false }, 5, 14);
-  // Hanging cables beneath.
-  for (const [dx, dz, len] of [
-    [-0.35, 0.12, 0.55],
-    [0.35, 0.12, 0.55],
-    [0, -0.16, 0.7],
-    [-0.16, 0.32, 0.48],
-    [0.16, 0.32, 0.48],
-  ] as const) {
-    b.capsule(core, 0.035, len, MAT.metalDark, dx, -0.95 - len * 0.4, dz, 0, 0, dx * 0.6);
-    b.sphere(core, 0.05, GLOW.void, dx, -0.95 - len * 0.82, dz, 1, 1, 1, { shadow: false }, 6, 5);
-  }
-}
-
 function buildMeshes(kind: FallenKind, b: RigBuilder, groups: Record<string, THREE.Group>): void {
   if (kind === 'dreg') buildDreg(b, groups);
-  else if (kind === 'vandal') buildVandal(b, groups, false);
+  else if (kind === 'vandal') buildVandalRealistic(b, groups);
   else if (kind === 'captain') buildVandal(b, groups, true);
   else if (kind === 'shank') buildShank(b, groups);
-  else buildSepiks(b, groups);
+  else buildSepiksRealistic(b, groups);
   if (kind === 'shank') {
     const body = groups.body;
     // Extra antenna + top fin.
