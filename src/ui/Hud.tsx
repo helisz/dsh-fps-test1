@@ -84,9 +84,9 @@ function buildDamageArcPath(halfAngle = Math.PI / 7, innerR = 42.5, outerR = 49)
 const DAMAGE_ARC_PATH = buildDamageArcPath();
 
 function KillSkullBadge({ headshot }: { headshot: boolean; streak: number }) {
-  const accent = headshot ? '#ff4d4d' : '#c9d2dc';
-  const rim = headshot ? '#ffb3a8' : '#ffffff';
-  const skullFill = headshot ? '#ff5a55' : '#cfd6df';
+  const accent = headshot ? '#ff2a85' : '#00f0ff';
+  const rim = headshot ? '#e2ff00' : '#d7dde2';
+  const skullFill = headshot ? '#ff3b30' : '#d7dde2';
   return (
     <svg
       className="kill-badge-svg"
@@ -98,9 +98,9 @@ function KillSkullBadge({ headshot }: { headshot: boolean; streak: number }) {
     >
       <defs>
         <radialGradient id="kb-core" cx="50%" cy="44%" r="54%">
-          <stop offset="0%" stopColor={accent} stopOpacity="0.45" />
-          <stop offset="68%" stopColor="#120c14" stopOpacity="0.88" />
-          <stop offset="100%" stopColor="#070a12" stopOpacity="0.96" />
+          <stop offset="0%" stopColor={accent} stopOpacity="0.38" />
+          <stop offset="68%" stopColor="#161a20" stopOpacity="0.9" />
+          <stop offset="100%" stopColor="#0a0c0f" stopOpacity="0.96" />
         </radialGradient>
       </defs>
       {/* Crossed angular flare spikes (CF-style combat star) */}
@@ -121,8 +121,8 @@ function KillSkullBadge({ headshot }: { headshot: boolean; streak: number }) {
       {headshot && (
         <path
           d="M32 23l5 5 7-8 7 8 5-5-2.5 8.5h-19z"
-          fill="#ffd24c"
-          stroke="#4d2600"
+          fill="#e2ff00"
+          stroke="#0a0c0f"
           strokeWidth="1.2"
           strokeLinejoin="round"
         />
