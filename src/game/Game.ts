@@ -1622,7 +1622,7 @@ export class Game implements ZombieHost, DestinyHost {
 
   private applyShadowQuality(): void {
     const wantEnabled = this.gfx.shadows !== 'off';
-    const wantType = this.gfx.shadows === 'high' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
+    const wantType = THREE.PCFSoftShadowMap;
     const shadowChanged =
       this.renderer.shadowMap.enabled !== wantEnabled || this.renderer.shadowMap.type !== wantType;
 

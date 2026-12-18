@@ -11,6 +11,9 @@ import {
   CASTLE_MIN_X,
   CASTLE_RAMPS,
   ITALIAN_HEALTH_PADS,
+  ITALIAN_HALF_X,
+  ITALIAN_HALF_Z,
+  ITALIAN_PIAZZA,
   ITALIAN_SOLIDS,
 } from '../game/world/italianTownData';
 import {
@@ -36,8 +39,10 @@ export function Minimap({ mapId, blips }: MinimapProps) {
   const player = blips.find((b) => b.isPlayer);
   const cx = player?.x ?? 0;
   const cz = player?.z ?? 0;
-  const halfX = mapId === 'shipment' ? SHIPMENT_HALF_X : ARENA_HALF_X;
-  const halfZ = mapId === 'shipment' ? SHIPMENT_HALF_Z : ARENA_HALF_Z;
+  const halfX =
+    mapId === 'shipment' ? SHIPMENT_HALF_X : mapId === 'italian-town' ? ITALIAN_HALF_X : ARENA_HALF_X;
+  const halfZ =
+    mapId === 'shipment' ? SHIPMENT_HALF_Z : mapId === 'italian-town' ? ITALIAN_HALF_Z : ARENA_HALF_Z;
 
   return (
     <div className="hud-minimap" aria-label="Radar minimap">
@@ -144,9 +149,9 @@ export function Minimap({ mapId, blips }: MinimapProps) {
                 {/* NE Castle elevated courtyard & 3 staircases */}
                 <rect
                   x={CASTLE_MIN_X}
-                  y={-ARENA_HALF_Z}
-                  width={ARENA_HALF_X - CASTLE_MIN_X}
-                  height={CASTLE_MAX_Z - -ARENA_HALF_Z}
+                  y={-ITALIAN_HALF_Z}
+                  width={ITALIAN_HALF_X - CASTLE_MIN_X}
+                  height={CASTLE_MAX_Z - -ITALIAN_HALF_Z}
                   className="minimap-zone"
                 />
                 {[CASTLE_RAMPS.main, CASTLE_RAMPS.north, CASTLE_RAMPS.east].map((r, idx) => (
@@ -160,7 +165,7 @@ export function Minimap({ mapId, blips }: MinimapProps) {
                   />
                 ))}
                 {/* Central piazza circle */}
-                <circle cx={3} cy={0} r={5.4} className="minimap-zone" />
+                <circle cx={ITALIAN_PIAZZA.x} cy={ITALIAN_PIAZZA.z} r={ITALIAN_PIAZZA.radius - 0.2} className="minimap-zone" />
                 {/* Town buildings, canal, fountain, walls & cover */}
                 {ITALIAN_SOLIDS.map((s, idx) => (
                   <rect
@@ -170,11 +175,9 @@ export function Minimap({ mapId, blips }: MinimapProps) {
                     width={s.w}
                     height={s.d}
                     className={
-                      s.kind === 'canal'
-                        ? 'minimap-water'
-                        : s.kind === 'house' || s.kind === 'castle'
-                          ? 'minimap-building'
-                          : 'minimap-cover'
+                      s.kind === 'house' || s.kind === 'castle'
+                        ? 'minimap-building'
+                        : 'minimap-cover'
                     }
                   />
                 ))}

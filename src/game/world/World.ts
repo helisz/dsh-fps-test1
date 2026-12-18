@@ -46,6 +46,10 @@ import {
   CASTLE_MIN_X,
   CASTLE_RAMPS,
   ITALIAN_CASTLE_HEIGHT,
+  ITALIAN_HALF_X,
+  ITALIAN_HALF_Z,
+  ITALIAN_NAV_HALF_X,
+  ITALIAN_NAV_HALF_Z,
   ITALIAN_TEAM_SPAWNS,
   italianBotGoalRect,
   italianGroundHeightAt,
@@ -202,6 +206,12 @@ export class World {
       this.nav = new NavGrid({
         blockers: this.interiorBoxes,
         groundHeight: italianGroundHeightAt,
+        bounds: {
+          xMin: -ITALIAN_NAV_HALF_X,
+          zMin: -ITALIAN_NAV_HALF_Z,
+          xMax: ITALIAN_NAV_HALF_X,
+          zMax: ITALIAN_NAV_HALF_Z,
+        },
       });
     } else if (mapId === 'spooky-house') {
       this.spawns = { blue: [{ x: 0, z: 7.2 }], red: [] };
@@ -308,30 +318,37 @@ export class World {
   }
 
   private setupLights(): void {
-    const hemi = new THREE.HemisphereLight('#e8f7ff', '#6f90b8', 0.8);
+    // Cool, slightly darker ambient fill keeps shadowed faces from floating.
+    const ambient = new THREE.AmbientLight('#9fb6cc', 0.3);
+    this.scene.add(ambient);
+
+    const hemi = new THREE.HemisphereLight('#8fa8c8', '#3a4450', 0.46);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff1d4', 1.5);
-    sun.position.set(26, 44, 30);
+    // Warm key light from a ~45 degree elevation for clear warm/cool contrast.
+    const sun = new THREE.DirectionalLight('#fff1d6', 2.15);
+    sun.position.set(28, 40, 28);
     sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const cam = sun.shadow.camera;
-    cam.left = -38;
-    cam.right = 38;
-    cam.top = 36;
-    cam.bottom = -36;
+    const compactShadow = this.mapId === 'shipment';
+    const extent = compactShadow ? 32 : 38;
+    cam.left = -extent;
+    cam.right = extent;
+    cam.top = compactShadow ? 32 : 38;
+    cam.bottom = compactShadow ? -32 : -38;
     cam.near = 1;
-    cam.far = 110;
-    sun.shadow.bias = -0.00035;
-    sun.shadow.normalBias = 0.03;
+    cam.far = compactShadow ? 90 : 120;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.02;
     this.scene.add(sun, sun.target);
 
-    const fill = new THREE.DirectionalLight('#83bdff', 0.28);
+    const fill = new THREE.DirectionalLight('#6fa8df', 0.2);
     fill.position.set(-30, 18, -26);
     this.scene.add(fill);
 
-    const rim = new THREE.DirectionalLight('#83e6ff', 0.36);
+    const rim = new THREE.DirectionalLight('#7cc4ef', 0.22);
     rim.position.set(-28, 20, -30);
     this.scene.add(rim);
   }
@@ -1290,6 +1307,11 @@ export class World {
             x: Math.max(-SHIPMENT_HALF_X + radius, Math.min(SHIPMENT_HALF_X - radius, resolved.x)),
             z: Math.max(-SHIPMENT_HALF_Z + radius, Math.min(SHIPMENT_HALF_Z - radius, resolved.z)),
           }
+        : this.mapId === 'italian-town'
+          ? {
+              x: Math.max(-ITALIAN_HALF_X + radius, Math.min(ITALIAN_HALF_X - radius, resolved.x)),
+              z: Math.max(-ITALIAN_HALF_Z + radius, Math.min(ITALIAN_HALF_Z - radius, resolved.z)),
+            }
         : clampToArena(resolved.x, resolved.z, radius);
     const moved = Math.hypot(clamped.x - x, clamped.z - z) > 1e-5;
     return { x: clamped.x, z: clamped.z, moved: moved || resolved.collided };
@@ -1335,8 +1357,18 @@ export class World {
   }
 
   isPointClear(x: number, z: number, clearance = 0.46): boolean {
-    const limX = this.mapId === 'shipment' ? SHIPMENT_HALF_X - clearance : 29.62;
-    const limZ = this.mapId === 'shipment' ? SHIPMENT_HALF_Z - clearance : 19.2;
+    const limX =
+      this.mapId === 'shipment'
+        ? SHIPMENT_HALF_X - clearance
+        : this.mapId === 'italian-town'
+          ? ITALIAN_HALF_X - clearance
+          : 29.62;
+    const limZ =
+      this.mapId === 'shipment'
+        ? SHIPMENT_HALF_Z - clearance
+        : this.mapId === 'italian-town'
+          ? ITALIAN_HALF_Z - clearance
+          : 19.2;
     if (Math.abs(x) > limX || Math.abs(z) > limZ) return false;
     return isClearOfBoxes(x, z, clearance, this.interiorBoxes);
   }
@@ -1364,6 +1396,9 @@ export class World {
         : this.mapId === 'shipment'
           ? Math.abs(floorHit.point.x) <= SHIPMENT_HALF_X + 0.2 &&
             Math.abs(floorHit.point.z) <= SHIPMENT_HALF_Z + 0.2
+          : this.mapId === 'italian-town'
+            ? Math.abs(floorHit.point.x) <= ITALIAN_HALF_X + 0.2 &&
+              Math.abs(floorHit.point.z) <= ITALIAN_HALF_Z + 0.2
           : Math.abs(floorHit.point.x) <= ARENA_HALF_X + 0.2 &&
             Math.abs(floorHit.point.z) <= ARENA_HALF_Z + 0.2);
     if (floorHit && floorInBounds) {
@@ -1410,10 +1445,10 @@ export class World {
       // NE Castle terrace top & stone retaining wall (minX, maxX, minY, maxY, minZ, maxZ).
       const castleBox = makeBox(
         CASTLE_MIN_X,
-        ARENA_HALF_X,
+        ITALIAN_HALF_X,
         0,
         ITALIAN_CASTLE_HEIGHT,
-        -ARENA_HALF_Z,
+        -ITALIAN_HALF_Z,
         CASTLE_MAX_Z,
       );
       consider(rayBox(origin, direction, castleBox, maxDistance), 'platform');

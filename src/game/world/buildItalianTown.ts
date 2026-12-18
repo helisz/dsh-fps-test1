@@ -9,12 +9,15 @@ import {
   CASTLE_RAMPS,
   ITALIAN_CASTLE_HEIGHT,
   ITALIAN_HEALTH_PADS,
+  ITALIAN_HALF_X,
+  ITALIAN_HALF_Z,
+  ITALIAN_PIAZZA,
   ITALIAN_SOLIDS,
   ITALIAN_TEAM_SPAWNS,
   type HealthPadDef,
   type TownSolidDef,
 } from './italianTownData';
-import { ARENA_HALF_X, ARENA_HALF_Z, WALL_THICKNESS } from './mapData';
+import { WALL_THICKNESS } from './mapData';
 import type { SurfaceKind } from './World';
 
 export interface RaySolid {
@@ -93,7 +96,7 @@ function makeStoneTileTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(16, 11);
+  tex.repeat.set(19, 13);
   return tex;
 }
 
@@ -402,7 +405,7 @@ export function buildItalianTown(
   // ---------------------------------------------------------------------------
   // 3. Base town floor, sea, central piazza, north ruins grass, & castle terrace
   // ---------------------------------------------------------------------------
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(62, 42), floorMat);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(ITALIAN_HALF_X * 2 + 2, ITALIAN_HALF_Z * 2 + 2), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
@@ -414,35 +417,38 @@ export function buildItalianTown(
   scene.add(sea);
 
   // Sandy coastal beach & rocky hillside outside N/E boundaries
-  const hillBase = new THREE.Mesh(new THREE.BoxGeometry(240, 1.2, 160), track(toonMaterial('#7ea256', { flatShading: true })));
-  hillBase.position.set(28, -0.62, -96);
+  const hillBase = new THREE.Mesh(new THREE.BoxGeometry(280, 1.2, 180), track(toonMaterial('#7ea256', { flatShading: true })));
+  hillBase.position.set(34, -0.62, -115);
   scene.add(hillBase);
-  const eastHillBase = new THREE.Mesh(new THREE.BoxGeometry(160, 1.2, 220), track(toonMaterial('#b3956e', { flatShading: true })));
-  eastHillBase.position.set(108, -0.62, 12);
+  const eastHillBase = new THREE.Mesh(new THREE.BoxGeometry(190, 1.2, 260), track(toonMaterial('#b3956e', { flatShading: true })));
+  eastHillBase.position.set(128, -0.62, 14);
   scene.add(eastHillBase);
 
   // Circular Central Piazza stone medallion
-  const piazzaDisc = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.7, 0.04, 24), piazzaMat);
-  piazzaDisc.position.set(3.0, 0.01, 0.0);
+  const piazzaDisc = new THREE.Mesh(
+    new THREE.CylinderGeometry(ITALIAN_PIAZZA.radius, ITALIAN_PIAZZA.radius + 0.12, 0.04, 24),
+    piazzaMat,
+  );
+  piazzaDisc.position.set(ITALIAN_PIAZZA.x, 0.01, ITALIAN_PIAZZA.z);
   piazzaDisc.receiveShadow = true;
   scene.add(piazzaDisc);
-  const piazzaRing = new THREE.Mesh(new THREE.RingGeometry(4.5, 4.9, 24), castleStoneMat);
+  const piazzaRing = new THREE.Mesh(new THREE.RingGeometry(5.4, 5.88, 24), castleStoneMat);
   piazzaRing.rotation.x = -Math.PI / 2;
-  piazzaRing.position.set(3.0, 0.035, 0.0);
+  piazzaRing.position.set(ITALIAN_PIAZZA.x, 0.035, ITALIAN_PIAZZA.z);
   scene.add(piazzaRing);
 
   // North Ruins grassy ground patch
-  const ruinsGrass = new THREE.Mesh(new THREE.PlaneGeometry(21, 9.5), grassMat);
+  const ruinsGrass = new THREE.Mesh(new THREE.PlaneGeometry(25.2, 11.4), grassMat);
   ruinsGrass.rotation.x = -Math.PI / 2;
-  ruinsGrass.position.set(1.5, 0.015, -15.0);
+  ruinsGrass.position.set(1.8, 0.015, -18.0);
   ruinsGrass.receiveShadow = true;
   scene.add(ruinsGrass);
 
   // NE Castle Courtyard high-ground terrace (y = 1.6)
-  const castleW = ARENA_HALF_X - CASTLE_MIN_X;
-  const castleD = CASTLE_MAX_Z - -ARENA_HALF_Z;
-  const castleCx = (CASTLE_MIN_X + ARENA_HALF_X) / 2;
-  const castleCz = (-ARENA_HALF_Z + CASTLE_MAX_Z) / 2;
+  const castleW = ITALIAN_HALF_X - CASTLE_MIN_X;
+  const castleD = CASTLE_MAX_Z - -ITALIAN_HALF_Z;
+  const castleCx = (CASTLE_MIN_X + ITALIAN_HALF_X) / 2;
+  const castleCz = (-ITALIAN_HALF_Z + CASTLE_MAX_Z) / 2;
   const castleTerrace = new THREE.Mesh(
     new THREE.BoxGeometry(castleW, ITALIAN_CASTLE_HEIGHT, castleD),
     castleStoneMat,
@@ -533,53 +539,14 @@ export function buildItalianTown(
     strip.receiveShadow = true;
     scene.add(strip);
   };
-  addWalkway(-22.2, 2.0, 3.6, 22.0); // Port Passage
-  addWalkway(-16.0, 15.2, 16.0, 4.2); // SW Harbor Quay
-  addWalkway(-1.0, 17.2, 24.0, 3.0); // South Waterfront
-  addWalkway(18.0, 4.5, 4.4, 15.0); // East Alley
+  addWalkway(-26.64, 2.4, 4.32, 26.4); // Port Passage
+  addWalkway(-19.2, 18.24, 19.2, 5.04); // SW Harbor Quay
+  addWalkway(-1.2, 20.64, 28.8, 3.6); // South Waterfront
+  addWalkway(21.6, 5.4, 5.28, 18.0); // East Alley
 
   // ---------------------------------------------------------------------------
-  // 4. Three wide stone bridges over the shallow canal
-  //    Bridge roadway is completely open (>= 3.8m wide); ONLY the 0.24m side
-  //    parapets (h = 0.95m half-cover) have BulletHitbox + PlayerCollider.
+  // 4. Hollow Stone Archways
   // ---------------------------------------------------------------------------
-  const addBridge = (x: number, z: number, w: number, d: number, railsAlong: 'x' | 'z') => {
-    const deck = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), walkwayMat), 'VisualOnly');
-    deck.position.set(x, 0.04, z);
-    deck.receiveShadow = true;
-    scene.add(deck);
-    const railH = 0.95;
-    if (railsAlong === 'x') {
-      for (const s of [-1, 1]) {
-        const rz = z + s * (d / 2 - 0.12);
-        const rail = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(w, railH, 0.24), castleStoneMat), 'BulletHitbox');
-        rail.position.set(x, railH / 2, rz);
-        rail.castShadow = true;
-        rail.receiveShadow = true;
-        scene.add(rail);
-        const railBox = centeredBox(x, 0, rz, w, railH, 0.24);
-        interiorBoxes.push(railBox);
-        raySolids.push({ box: railBox, kind: 'wall' });
-      }
-    } else {
-      for (const s of [-1, 1]) {
-        const rx = x + s * (w / 2 - 0.12);
-        const rail = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(0.24, railH, d), castleStoneMat), 'BulletHitbox');
-        rail.position.set(rx, railH / 2, z);
-        rail.castShadow = true;
-        rail.receiveShadow = true;
-        scene.add(rail);
-        const railBox = centeredBox(rx, 0, z, 0.24, railH, d);
-        interiorBoxes.push(railBox);
-        raySolids.push({ box: railBox, kind: 'wall' });
-      }
-    }
-  };
-  // North/Port bridge, Central Piazza bridge, South Canal bridge
-  addBridge(-7.5, -11.2, 4.4, 4.0, 'x');
-  addBridge(-4.2, 0.5, 5.0, 5.2, 'x');
-  addBridge(13.4, 13.8, 4.4, 4.8, 'z');
-
   // Hollow Stone Archways (clearance >= 2.8m height, >= 3.2m width — NEVER blocked by an oversized AABB)
   const addHollowArch = (
     cx: number,
@@ -618,10 +585,10 @@ export function buildItalianTown(
     scene.add(lintel);
     raySolids.push({ box: centeredBox(cx, baseY + clearHeight, cz, lw, lintelH, ld), kind: 'wall' });
   };
-  // Castle main gatehouse lintel spanning over the main staircase (width 3.4m, clearance 3.0m above terrace)
-  addHollowArch(13.0, ITALIAN_CASTLE_HEIGHT, -9.9, 3.4, 3.0, 0.75, 1.5, 1.1, 'z');
-  // North Ruins ancient stone arch spanning the north flank passage (width 3.4m, clearance 2.9m)
-  addHollowArch(-14.0, 0, -11.4, 3.4, 2.9, 0.7, 0.9, 0.95, 'x');
+  // Castle main gatehouse lintel spanning over the main staircase (width 4.08m, clearance 3.0m above terrace)
+  addHollowArch(15.6, ITALIAN_CASTLE_HEIGHT, -11.88, 4.08, 3.0, 0.9, 1.8, 1.1, 'z');
+  // North Ruins ancient stone arch spanning the north flank passage (width 4.08m, clearance 2.9m)
+  addHollowArch(-16.8, 0, -13.68, 4.08, 2.9, 0.84, 1.08, 0.95, 'x');
 
   // ---------------------------------------------------------------------------
   // 5. Solids (1:1 visual/collider alignment across BulletHitbox & PlayerCollider)
@@ -630,29 +597,6 @@ export function buildItalianTown(
 
   const addSolid = (def: TownSolidDef) => {
     const baseY = def.baseY ?? 0;
-
-    if (def.kind === 'canal') {
-      // Shallow wadeable Mediterranean canal: VisualOnly water + flush stone trim.
-      // ZERO green PlayerCollider or red BulletHitbox blocking walking or shooting!
-      const water = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w - 0.24, 0.06, def.d - 0.24), waterMat), 'VisualOnly');
-      water.position.set(def.x, 0.02, def.z);
-      scene.add(water);
-      const trimH = 0.06;
-      for (const s of [-1, 1]) {
-        const cz = def.z + s * (def.d / 2 - 0.09);
-        const trimX = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w, trimH, 0.18), castleStoneMat), 'VisualOnly');
-        trimX.position.set(def.x, trimH / 2, cz);
-        trimX.receiveShadow = true;
-        scene.add(trimX);
-
-        const cx = def.x + s * (def.w / 2 - 0.09);
-        const trimZ = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(0.18, trimH, def.d), castleStoneMat), 'VisualOnly');
-        trimZ.position.set(cx, trimH / 2, def.z);
-        trimZ.receiveShadow = true;
-        scene.add(trimZ);
-      }
-      return;
-    }
 
     if (def.kind === 'barrel') {
       // Tight per-barrel 1:1 colliders (NO oversized group AABB in either layer!)
@@ -1123,8 +1067,8 @@ export function buildItalianTown(
   //    Inland (N/E): >= 3.5m fortress walls (5.2m). Coastal (W/S): 1.65m breakwater seawall.
   // ---------------------------------------------------------------------------
   const t = WALL_THICKNESS;
-  const fullW = ARENA_HALF_X * 2 + t * 2;
-  const fullD = ARENA_HALF_Z * 2 + t * 2;
+  const fullW = ITALIAN_HALF_X * 2 + t * 2;
+  const fullD = ITALIAN_HALF_Z * 2 + t * 2;
 
   const addPerimeterBarrier = (x: number, z: number, w: number, d: number, h: number, mat: THREE.Material) => {
     const m = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat), 'OutOfBounds');
@@ -1138,26 +1082,26 @@ export function buildItalianTown(
   };
 
   // North & East tall fortress walls (5.2m >= 3.5m)
-  addPerimeterBarrier(0, -ARENA_HALF_Z - t / 2, fullW, t, 5.2, castleStoneMat);
-  addPerimeterBarrier(ARENA_HALF_X + t / 2, 0, t, fullD, 5.2, castleStoneMat);
+  addPerimeterBarrier(0, -ITALIAN_HALF_Z - t / 2, fullW, t, 5.2, castleStoneMat);
+  addPerimeterBarrier(ITALIAN_HALF_X + t / 2, 0, t, fullD, 5.2, castleStoneMat);
   // West & South continuous stone harbor breakwater seawalls (1.65m, exact visible height)
-  addPerimeterBarrier(-ARENA_HALF_X - t / 2, 0, t, fullD, 1.65, castleStoneMat);
-  addPerimeterBarrier(0, ARENA_HALF_Z + t / 2, fullW, t, 1.65, castleStoneMat);
+  addPerimeterBarrier(-ITALIAN_HALF_X - t / 2, 0, t, fullD, 1.65, castleStoneMat);
+  addPerimeterBarrier(0, ITALIAN_HALF_Z + t / 2, fullW, t, 1.65, castleStoneMat);
 
   // Harbor stone bollards & wooden dock posts along West & South seawalls (VisualOnly accents)
-  for (let z = -16; z <= 18; z += 5.5) {
-    details.addBox(castleDarkMat, 0.65, 2.05, 0.65, -ARENA_HALF_X - t * 0.25, 1.025, z, 0, 0, 0, true);
+  for (let z = -19.2; z <= 21.6; z += 6.6) {
+    details.addBox(castleDarkMat, 0.65, 2.05, 0.65, -ITALIAN_HALF_X - t * 0.25, 1.025, z, 0, 0, 0, true);
   }
-  for (let x = -26; x <= 26; x += 6.5) {
-    details.addBox(castleDarkMat, 0.65, 2.05, 0.65, x, 1.025, ARENA_HALF_Z + t * 0.25, 0, 0, 0, true);
+  for (let x = -31.2; x <= 31.2; x += 7.8) {
+    details.addBox(castleDarkMat, 0.65, 2.05, 0.65, x, 1.025, ITALIAN_HALF_Z + t * 0.25, 0, 0, 0, true);
   }
 
   // Round castle watchtowers on NE corners
   const towerCoords: Array<[number, number]> = [
-    [13.0, -20.5],
-    [29.8, -20.5],
-    [29.8, -8.0],
-    [-11.5, -20.5],
+    [15.6, -24.6],
+    [35.76, -24.6],
+    [35.76, -9.6],
+    [-13.8, -24.6],
   ];
   towerCoords.forEach(([tx, tz], index) => {
     const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.25, 7.2, 10), castleStoneMat);
@@ -1187,16 +1131,16 @@ export function buildItalianTown(
     boat.rotation.y = rotY;
     scene.add(boat);
   };
-  const pier1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.25, 8.5), woodMat);
-  pier1.position.set(-32.2, -0.1, 14.5);
+  const pier1 = new THREE.Mesh(new THREE.BoxGeometry(2.64, 0.25, 10.2), woodMat);
+  pier1.position.set(-38.64, -0.1, 17.4);
   scene.add(pier1);
-  const pier2 = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.25, 2.2), woodMat);
-  pier2.position.set(-22.0, -0.1, 22.4);
+  const pier2 = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.25, 2.64), woodMat);
+  pier2.position.set(-26.4, -0.1, 26.88);
   scene.add(pier2);
-  addBoat(-34.6, 13.0, 0.18);
-  addBoat(-33.8, 19.5, -0.45);
-  addBoat(-26.5, 24.4, 1.35);
-  addBoat(-17.5, 24.2, 1.72);
+  addBoat(-41.52, 15.6, 0.18);
+  addBoat(-40.56, 23.4, -0.45);
+  addBoat(-31.8, 29.28, 1.35);
+  addBoat(-21.0, 29.04, 1.72);
 
   // Low-poly Mediterranean cypress & rounded olive trees around ruins, castle, and hills
   const cypressMat = track(toonMaterial('#3c7838', { flatShading: true }));
@@ -1231,17 +1175,17 @@ export function buildItalianTown(
   };
 
   // Scenic trees inside castle/ruins corners (outside main lanes) & outside perimeter
-  addTree(28.0, ITALIAN_CASTLE_HEIGHT, -10.0, false, 1.0);
-  addTree(20.5, ITALIAN_CASTLE_HEIGHT, -18.8, true, 1.05);
-  addTree(14.5, ITALIAN_CASTLE_HEIGHT, -18.8, false, 0.85);
-  addTree(8.5, 0, -18.8, true, 1.0);
-  addTree(-11.2, 0, -18.8, false, 0.9);
-  addTree(-26.0, 0, -24.5, true, 1.3);
-  addTree(-18.0, 0, -25.0, false, 1.35);
-  addTree(0.0, 0, -25.5, true, 1.4);
-  addTree(18.0, 0, -26.0, true, 1.45);
-  addTree(35.0, 0, -14.0, false, 1.4);
-  addTree(35.0, 0, 8.0, true, 1.35);
+  addTree(33.6, ITALIAN_CASTLE_HEIGHT, -12.0, false, 1.0);
+  addTree(24.6, ITALIAN_CASTLE_HEIGHT, -22.56, true, 1.05);
+  addTree(17.0, ITALIAN_CASTLE_HEIGHT, -22.8, false, 0.85);
+  addTree(10.2, 0, -22.56, true, 1.0);
+  addTree(-13.44, 0, -22.56, false, 0.9);
+  addTree(-31.2, 0, -29.4, true, 1.3);
+  addTree(-21.6, 0, -30.0, false, 1.35);
+  addTree(0.0, 0, -30.6, true, 1.4);
+  addTree(21.6, 0, -31.2, true, 1.45);
+  addTree(42.0, 0, -16.8, false, 1.4);
+  addTree(42.0, 0, 9.6, true, 1.35);
 
   // Subtle team spawn pad rings (Blue at SW Harbor, Red at NE Castle)
   const bluePadMat = track(

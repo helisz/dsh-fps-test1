@@ -21,8 +21,7 @@ function detectTouchDevice(): boolean {
 
 export function SettingsFields({ settings, onChange, touchMode }: SettingsFieldsProps) {
   const prefix = useId();
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [tab, setTab] = useState<'general' | 'controller' | 'audio'>('general');
+  const [tab, setTab] = useState<'general' | 'graphics' | 'controller' | 'audio'>('general');
   const fill = (value: number, min: number, max: number) =>
     ({ '--pct': `${Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100))}%` }) as CSSProperties;
   const set = <K extends keyof GameSettings>(key: K, value: GameSettings[K]) => {
@@ -41,11 +40,6 @@ export function SettingsFields({ settings, onChange, touchMode }: SettingsFields
 
   const touchDevice = touchMode ?? detectTouchDevice();
   const resolved = resolveGraphicsOptions(settings, touchDevice);
-  const hasCustomOverride =
-    settings.shadows !== 'auto' ||
-    settings.resolutionScale > 0 ||
-    settings.outlines !== 'auto' ||
-    settings.postProcessing !== 'auto';
 
   const fovPresets = [60, 75, 90, 105, 120];
   const qualityPresets = [
@@ -69,6 +63,170 @@ export function SettingsFields({ settings, onChange, touchMode }: SettingsFields
   ];
   const activeTouchAim =
     touchAimOptions.find((option) => option.id === settings.touchAimAssistPreset) ?? touchAimOptions[2];
+
+  const graphicsTab = (
+    <>
+      <div className="setting-row">
+        <label className="setting-label" htmlFor={prefix + '-fov'}>
+          FOV
+        </label>
+        <div className="setting-control">
+          <div className="setting-inline">
+            <input
+              id={prefix + '-fov'}
+              className="range-input"
+              type="range"
+              min={60}
+              max={120}
+              step={5}
+              value={settings.fov}
+              style={fill(settings.fov, 60, 120)}
+              onChange={(e) => set('fov', Number(e.target.value))}
+            />
+            <output htmlFor={prefix + '-fov'}>{settings.fov}°</output>
+          </div>
+          <div className="fov-presets" role="group" aria-label="FOV presets">
+            {fovPresets.map((fov) => (
+              <button
+                key={fov}
+                type="button"
+                aria-pressed={settings.fov === fov}
+                className={settings.fov === fov ? 'is-active' : ''}
+                onClick={() => set('fov', fov)}
+              >
+                {fov}°
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="setting-row">
+        <span className="setting-label">Quality</span>
+        <div className="fov-presets quality-presets" role="group" aria-label="Graphics quality">
+          {qualityPresets.map((quality) => (
+            <button
+              key={quality.id}
+              type="button"
+              aria-pressed={settings.graphics === quality.id}
+              className={settings.graphics === quality.id ? 'is-active' : ''}
+              onClick={() => applyQualityPreset(quality.id)}
+            >
+              {quality.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="setting-row setting-row--toggle">
+        <span className="setting-label">Anti-aliasing</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={resolved.antiAlias}
+          className={'toggle' + (resolved.antiAlias ? ' is-on' : '')}
+          onClick={() => set('antiAlias', !resolved.antiAlias)}
+          aria-label="Toggle anti-aliasing"
+        >
+          <span className="toggle-knob" />
+        </button>
+      </div>
+
+      <div className="setting-row">
+        <span className="setting-label">Shadows</span>
+        <div className="fov-presets quality-presets" role="group" aria-label="Shadow quality">
+          {shadowPresets.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              aria-pressed={resolved.shadows === preset.id}
+              className={resolved.shadows === preset.id ? 'is-active' : ''}
+              onClick={() => set('shadows', preset.id)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="setting-row">
+        <label className="setting-label" htmlFor={prefix + '-scale'}>
+          Resolution
+        </label>
+        <div className="setting-control">
+          <div className="setting-inline">
+            <input
+              id={prefix + '-scale'}
+              className="range-input"
+              type="range"
+              min={0.6}
+              max={1.5}
+              step={0.05}
+              value={resolved.resolutionScale}
+              style={fill(resolved.resolutionScale, 0.6, 1.5)}
+              onChange={(e) => set('resolutionScale', Number(e.target.value))}
+            />
+            <output htmlFor={prefix + '-scale'}>{scalePct}%</output>
+          </div>
+          <div className="fov-presets" role="group" aria-label="Resolution scale presets">
+            {scalePresets.map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={Math.abs(resolved.resolutionScale - s) < 0.01}
+                className={Math.abs(resolved.resolutionScale - s) < 0.01 ? 'is-active' : ''}
+                onClick={() => set('resolutionScale', s)}
+              >
+                {Math.round(s * 100)}%
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="setting-row setting-row--toggle">
+        <span className="setting-label">Outlines</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={resolved.outlines}
+          className={'toggle' + (resolved.outlines ? ' is-on' : '')}
+          onClick={() => set('outlines', resolved.outlines ? 'off' : 'on')}
+          aria-label="Toggle cartoon outlines"
+        >
+          <span className="toggle-knob" />
+        </button>
+      </div>
+
+      <div className="setting-row setting-row--toggle">
+        <span className="setting-label">Post-processing</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={resolved.postProcessing}
+          className={'toggle' + (resolved.postProcessing ? ' is-on' : '')}
+          onClick={() => set('postProcessing', resolved.postProcessing ? 'off' : 'on')}
+          aria-label="Toggle post-processing bloom and ambient occlusion"
+        >
+          <span className="toggle-knob" />
+        </button>
+      </div>
+
+      <div className="setting-row setting-row--toggle">
+        <span className="setting-label">Show FPS</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.showFps}
+          className={'toggle' + (settings.showFps ? ' is-on' : '')}
+          onClick={() => set('showFps', !settings.showFps)}
+          aria-label="Toggle FPS counter"
+        >
+          <span className="toggle-knob" />
+        </button>
+      </div>
+    </>
+  );
 
   return (
     <div className="settings-fields">
@@ -103,6 +261,15 @@ export function SettingsFields({ settings, onChange, touchMode }: SettingsFields
         <button
           type="button"
           role="tab"
+          aria-selected={tab === 'graphics'}
+          className={'settings-tab' + (tab === 'graphics' ? ' is-active' : '')}
+          onClick={() => setTab('graphics')}
+        >
+          Graphics
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={tab === 'audio'}
           className={'settings-tab' + (tab === 'audio' ? ' is-active' : '')}
           onClick={() => setTab('audio')}
@@ -124,6 +291,8 @@ export function SettingsFields({ settings, onChange, touchMode }: SettingsFields
 
       {tab === 'audio' ? (
         <AudioSettingsFields settings={settings} onChange={onChange} />
+      ) : tab === 'graphics' ? (
+        graphicsTab
       ) : tab === 'general' || !settings.gamepadEnabled ? (
         <>
       <div className="setting-row">
@@ -143,41 +312,6 @@ export function SettingsFields({ settings, onChange, touchMode }: SettingsFields
             onChange={(e) => set('sensitivity', Number(e.target.value))}
           />
           <output htmlFor={prefix + '-sens'}>{settings.sensitivity.toFixed(2)}×</output>
-        </div>
-      </div>
-
-      <div className="setting-row">
-        <label className="setting-label" htmlFor={prefix + '-fov'}>
-          FOV
-        </label>
-        <div className="setting-control">
-          <div className="setting-inline">
-            <input
-              id={prefix + '-fov'}
-              className="range-input"
-              type="range"
-              min={60}
-              max={120}
-              step={5}
-              value={settings.fov}
-              style={fill(settings.fov, 60, 120)}
-              onChange={(e) => set('fov', Number(e.target.value))}
-            />
-            <output htmlFor={prefix + '-fov'}>{settings.fov}°</output>
-          </div>
-          <div className="fov-presets" role="group" aria-label="FOV presets">
-            {fovPresets.map((fov) => (
-              <button
-                key={fov}
-                type="button"
-                aria-pressed={settings.fov === fov}
-                className={settings.fov === fov ? 'is-active' : ''}
-                onClick={() => set('fov', fov)}
-              >
-                {fov}°
-              </button>
-            ))}
-          </div>
         </div>
       </div>
 
@@ -293,154 +427,6 @@ export function SettingsFields({ settings, onChange, touchMode }: SettingsFields
             ))}
           </div>
         </div>
-      </div>
-
-      <div className="setting-row">
-        <span className="setting-label">Quality</span>
-        <div className="fov-presets quality-presets" role="group" aria-label="Graphics quality">
-          {qualityPresets.map((quality) => (
-            <button
-              key={quality.id}
-              type="button"
-              aria-pressed={settings.graphics === quality.id}
-              className={settings.graphics === quality.id ? 'is-active' : ''}
-              onClick={() => applyQualityPreset(quality.id)}
-            >
-              {quality.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="settings-advanced">
-        <button
-          type="button"
-          className={'settings-advanced-toggle' + (advancedOpen ? ' is-open' : '')}
-          aria-expanded={advancedOpen}
-          onClick={() => setAdvancedOpen((open) => !open)}
-        >
-          <span className="settings-advanced-title">
-            <span className="settings-advanced-chevron" aria-hidden="true">
-              {advancedOpen ? '▾' : '▸'}
-            </span>
-            Advanced Graphics
-          </span>
-          <span className="settings-advanced-meta">
-            {hasCustomOverride ? 'Custom' : `${scalePct}% · ${resolved.antiAlias ? 'AA' : 'No AA'}`}
-          </span>
-        </button>
-
-        {advancedOpen && (
-          <div className="settings-advanced-panel">
-            <div className="setting-row setting-row--toggle">
-              <span className="setting-label">Anti-aliasing</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={resolved.antiAlias}
-                className={'toggle' + (resolved.antiAlias ? ' is-on' : '')}
-                onClick={() => set('antiAlias', !resolved.antiAlias)}
-                aria-label="Toggle anti-aliasing"
-              >
-                <span className="toggle-knob" />
-              </button>
-            </div>
-
-            <div className="setting-row">
-              <span className="setting-label">Shadows</span>
-              <div className="fov-presets quality-presets" role="group" aria-label="Shadow quality">
-                {shadowPresets.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    aria-pressed={resolved.shadows === preset.id}
-                    className={resolved.shadows === preset.id ? 'is-active' : ''}
-                    onClick={() => set('shadows', preset.id)}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="setting-row">
-              <label className="setting-label" htmlFor={prefix + '-scale'}>
-                Resolution
-              </label>
-              <div className="setting-control">
-                <div className="setting-inline">
-                  <input
-                    id={prefix + '-scale'}
-                    className="range-input"
-                    type="range"
-                    min={0.6}
-                    max={1.5}
-                    step={0.05}
-                    value={resolved.resolutionScale}
-                    style={fill(resolved.resolutionScale, 0.6, 1.5)}
-                    onChange={(e) => set('resolutionScale', Number(e.target.value))}
-                  />
-                  <output htmlFor={prefix + '-scale'}>{scalePct}%</output>
-                </div>
-                <div className="fov-presets" role="group" aria-label="Resolution scale presets">
-                  {scalePresets.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      aria-pressed={Math.abs(resolved.resolutionScale - s) < 0.01}
-                      className={Math.abs(resolved.resolutionScale - s) < 0.01 ? 'is-active' : ''}
-                      onClick={() => set('resolutionScale', s)}
-                    >
-                      {Math.round(s * 100)}%
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="setting-row setting-row--toggle">
-              <span className="setting-label">Outlines</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={resolved.outlines}
-                className={'toggle' + (resolved.outlines ? ' is-on' : '')}
-                onClick={() => set('outlines', resolved.outlines ? 'off' : 'on')}
-                aria-label="Toggle cartoon outlines"
-              >
-                <span className="toggle-knob" />
-              </button>
-            </div>
-
-            <div className="setting-row setting-row--toggle">
-              <span className="setting-label">Post-processing</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={resolved.postProcessing}
-                className={'toggle' + (resolved.postProcessing ? ' is-on' : '')}
-                onClick={() => set('postProcessing', resolved.postProcessing ? 'off' : 'on')}
-                aria-label="Toggle post-processing bloom and ambient occlusion"
-              >
-                <span className="toggle-knob" />
-              </button>
-            </div>
-
-            <div className="setting-row setting-row--toggle">
-              <span className="setting-label">Show FPS</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.showFps}
-                className={'toggle' + (settings.showFps ? ' is-on' : '')}
-                onClick={() => set('showFps', !settings.showFps)}
-                aria-label="Toggle FPS counter"
-              >
-                <span className="toggle-knob" />
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       <div className="setting-row setting-row--toggle">

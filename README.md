@@ -49,7 +49,7 @@ The production site is deployed by `.github/workflows/deploy.yml` on pushes to `
 | Map | Mode | Size | Description |
 |---|---|---:|---|
 | Ice Arena | Team Death Match | 60×40m | A frozen rink funnels every fight around its central fountain. |
-| Italian Town | Team Death Match | 60×40m | Sunlit lanes cross the piazza between red roofs and tight corners. |
+| Italian Town | Team Death Match | 72×48m | A wide sunlit piazza connects the harbor quay to the castle ramps. |
 | Spooky House | Zombie Survival Night | 24×18m | A dark manor hides narrow rooms, boarded windows and blind corners. |
 
 ### Team Death Match

@@ -50,8 +50,8 @@ export const MAPS: readonly MapMeta[] = [
     id: 'italian-town',
     name: 'Italian Town',
     tag: 'Asymmetric · Coastal',
-    blurb: 'Sunlit lanes cross the piazza between red roofs and tight corners.',
-    size: '60×40m',
+    blurb: 'A wide sunlit piazza connects the harbor quay to the castle ramps.',
+    size: '72×48m',
     mode: 'tdm',
   },
   {

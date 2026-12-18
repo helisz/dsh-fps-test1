@@ -144,8 +144,8 @@ export function buildShipment(
   boundaryBoxes: THREE.Box3[],
   track: <T extends THREE.Material>(mat: T) => T,
 ): void {
-  scene.background = new THREE.Color('#bfe8ff');
-  scene.fog = new THREE.FogExp2(0xc7e9ff, 0.0085);
+  scene.background = new THREE.Color(0x4a6b8a);
+  scene.fog = new THREE.FogExp2(0x4a6b8a, 0.015);
 
   // -------------------------------------------------------------------------
   // Materials
@@ -165,22 +165,22 @@ export function buildShipment(
       closed: track(
         standardMaterial('#2f93c4', {
           map: containerTex,
-          roughness: 0.58,
-          metalness: 0.28,
+          roughness: 0.88,
+          metalness: 0,
         }),
       ),
       open: track(
         standardMaterial('#356c8a', {
           map: containerTex,
-          roughness: 0.7,
-          metalness: 0.22,
+          roughness: 0.9,
+          metalness: 0,
         }),
       ),
       dark: track(
         standardMaterial('#27465b', {
           map: containerTex,
-          roughness: 0.78,
-          metalness: 0.18,
+          roughness: 0.92,
+          metalness: 0,
         }),
       ),
     },
@@ -188,37 +188,44 @@ export function buildShipment(
       closed: track(
         standardMaterial('#c0463e', {
           map: containerTex,
-          roughness: 0.58,
-          metalness: 0.28,
+          roughness: 0.88,
+          metalness: 0,
         }),
       ),
       open: track(
         standardMaterial('#9a4d44', {
           map: containerTex,
-          roughness: 0.7,
-          metalness: 0.22,
+          roughness: 0.9,
+          metalness: 0,
         }),
       ),
       dark: track(
         standardMaterial('#5c302d', {
           map: containerTex,
-          roughness: 0.78,
-          metalness: 0.18,
+          roughness: 0.92,
+          metalness: 0,
         }),
       ),
     },
   };
   const trimMat = track(
-    standardMaterial('#e2f3ff', {
-      roughness: 0.42,
-      metalness: 0.2,
+    standardMaterial('#22252a', {
+      roughness: 0.55,
+      metalness: 0.35,
+    }),
+  );
+  const crateTrimMat = track(
+    standardMaterial('#33251a', {
+      roughness: 0.9,
+      metalness: 0,
     }),
   );
   const floorMat = track(
     standardMaterial('#7b98aa', {
       map: deckTex,
-      roughness: 0.82,
-      metalness: 0.18,
+      roughness: 0.4,
+      metalness: 0.5,
+      envMapIntensity: 1.1,
     }),
   );
   const hullMat = track(
@@ -228,16 +235,16 @@ export function buildShipment(
     }),
   );
   const hullTrimMat = track(
-    standardMaterial('#d7edfb', {
-      roughness: 0.7,
-      metalness: 0.08,
+    standardMaterial('#425a6d', {
+      roughness: 0.65,
+      metalness: 0.25,
     }),
   );
   const crateMat = track(
     standardMaterial('#ffffff', {
       map: crateTex,
-      roughness: 0.82,
-      metalness: 0.02,
+      roughness: 0.9,
+      metalness: 0,
     }),
   );
   const barrelMat = track(
@@ -249,7 +256,7 @@ export function buildShipment(
   const plankMat = track(
     standardMaterial('#a98257', {
       roughness: 0.9,
-      metalness: 0.02,
+      metalness: 0,
     }),
   );
   const snowPileMat = track(
@@ -483,7 +490,7 @@ export function buildShipment(
     group.position.set(def.x, 0, def.z);
     group.rotation.y = -def.rotDeg * DEG;
     addBox(group, crateMat, def.w, def.h, def.d, 0, def.h / 2, 0);
-    addBox(group, trimMat, def.w + 0.06, 0.06, def.d + 0.06, 0, def.h + 0.02, 0);
+    addBox(group, crateTrimMat, def.w + 0.06, 0.06, def.d + 0.06, 0, def.h + 0.02, 0);
     scene.add(group);
   }
 
@@ -518,7 +525,7 @@ export function buildShipment(
       group.position.set(d.x, 0, d.z);
       group.rotation.y = -d.rotDeg * DEG;
       addBox(group, crateMat, d.w, d.h, d.d, 0, d.h / 2, 0);
-      addBox(group, trimMat, d.w + 0.04, 0.04, d.d + 0.04, 0, d.h + 0.012, 0);
+      addBox(group, crateTrimMat, d.w + 0.04, 0.04, d.d + 0.04, 0, d.h + 0.012, 0);
       scene.add(group);
     } else if (d.kind === 'barrel') {
       addBarrel(d.x, d.z, d.r ?? d.w / 2, d.h);

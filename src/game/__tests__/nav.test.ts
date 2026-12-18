@@ -7,6 +7,8 @@ import {
   ITALIAN_BLUE_SPAWNS,
   ITALIAN_CASTLE_HEIGHT,
   ITALIAN_HEALTH_PADS,
+  ITALIAN_NAV_HALF_X,
+  ITALIAN_NAV_HALF_Z,
   ITALIAN_RED_SPAWNS,
   ITALIAN_SOLIDS,
   italianGroundHeightAt,
@@ -66,18 +68,27 @@ describe('map navigation', () => {
   });
 });
 
-const italianBlockers = ITALIAN_SOLIDS.filter((o) => o.kind !== 'canal').map((o) => {
+const italianBlockers = ITALIAN_SOLIDS.map((o) => {
   const baseY = o.baseY ?? 0;
   return new Box3(
     new Vector3(o.x - o.w / 2, baseY, o.z - o.d / 2),
     new Vector3(o.x + o.w / 2, baseY + o.h, o.z + o.d / 2),
   );
 });
-const italianNav = new NavGrid({ blockers: italianBlockers, groundHeight: italianGroundHeightAt });
+const italianNav = new NavGrid({
+  blockers: italianBlockers,
+  groundHeight: italianGroundHeightAt,
+  bounds: {
+    xMin: -ITALIAN_NAV_HALF_X,
+    zMin: -ITALIAN_NAV_HALF_Z,
+    xMax: ITALIAN_NAV_HALF_X,
+    zMax: ITALIAN_NAV_HALF_Z,
+  },
+});
 
 describe('Italian Town navigation & sightlines', () => {
   it('has a healthy walkable grid and valid spawns on both harbor and castle', () => {
-    expect(italianNav.getWalkableCount()).toBeGreaterThan(1100);
+    expect(italianNav.getWalkableCount()).toBeGreaterThan(1500);
     for (const s of [...ITALIAN_BLUE_SPAWNS, ...ITALIAN_RED_SPAWNS]) {
       const p = italianNav.nearestPoint(s.x, s.z);
       expect(p, `italian spawn ${s.x},${s.z}`).not.toBeNull();
@@ -95,12 +106,12 @@ describe('Italian Town navigation & sightlines', () => {
     const path = italianNav.findPath(blue.x, blue.z, red.x, red.z);
     expect(path).not.toBeNull();
 
-    // Reach central piazza, north ruins, south canal bridge, and health pad
+    // Reach central piazza, north ruins, south-east lane, and the neutral health pad
     const waypoints: Array<[number, number, string]> = [
-      [0.5, 0.5, 'central piazza'],
-      [-2.0, -16.0, 'north ruins'],
-      [13.4, 13.8, 'south canal bridge'],
-      [17.5, 2.0, 'east alley'],
+      [0.6, 0.6, 'central piazza'],
+      [-2.4, -19.2, 'north ruins'],
+      [17.0, 15.0, 'south-east lane'],
+      [21.0, 2.4, 'east alley'],
       [ITALIAN_HEALTH_PADS[0].x, ITALIAN_HEALTH_PADS[0].z, 'health pad'],
     ];
     for (const [wx, wz, label] of waypoints) {
@@ -109,7 +120,7 @@ describe('Italian Town navigation & sightlines', () => {
     }
   });
 
-  it('enforces half-cover height (0.9-1.05m), >=2.5m barricades, and wadeable shallow canal', () => {
+  it('enforces half-cover height (0.9-1.05m), >=2.5m barricades, and no scattered ground pools', () => {
     for (const s of ITALIAN_SOLIDS) {
       if (s.kind === 'crate' || s.kind === 'barrel' || s.kind === 'fountain') {
         expect(s.h, `${s.kind} at (${s.x},${s.z})`).toBeGreaterThanOrEqual(0.9);
@@ -119,12 +130,8 @@ describe('Italian Town navigation & sightlines', () => {
         expect(s.h, `barricade at (${s.x},${s.z})`).toBeGreaterThanOrEqual(2.5);
       }
     }
-    // Shallow canal centers must be walkable (wadeable, no invisible green collider)
-    for (const c of ITALIAN_SOLIDS.filter((o) => o.kind === 'canal')) {
-      const p = italianNav.nearestPoint(c.x, c.z);
-      expect(p, `canal at (${c.x},${c.z})`).not.toBeNull();
-      expect(Math.hypot(p!.x - c.x, p!.z - c.z)).toBeLessThan(0.75);
-    }
+    // Only the central fountain remains as an in-map water feature.
+    expect(ITALIAN_SOLIDS.filter((s) => s.kind === 'fountain')).toHaveLength(1);
   });
 
   it('blocks direct spawn-to-spawn sightlines between Spawn A and Spawn B', () => {
