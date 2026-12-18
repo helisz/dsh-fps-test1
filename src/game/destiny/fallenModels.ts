@@ -1,17 +1,20 @@
 import * as THREE from 'three';
+import { RigBuilder } from '../zombieCharacterKit';
+import { createBlobShadow, instantiateTemplates, mergeGroupByMaterial, type MergedMeshTemplate } from '../meshBatch';
+import { CAPTAIN_SCALE, SEPIKS_SCALE, type FallenKind } from './fallenData';
 import {
-  RigBuilder,
-  zGlow,
-  zToon,
-} from '../zombieCharacterKit';
-import {
-  createBlobShadow,
-  instantiateTemplates,
-  mergeGroupByMaterial,
-  type MergedMeshTemplate,
-} from '../meshBatch';
-import { FALLEN_COLORS, CAPTAIN_SCALE, SEPIKS_SCALE, type FallenKind } from './fallenData';
-import { buildSepiksRealistic, buildVandalRealistic } from './realisticFallenModels';
+  buildCaptainRealistic,
+  buildDregRealistic,
+  buildSepiksRealistic,
+  buildShankRealistic,
+  buildVandalRealistic,
+} from './realisticFallenModels';
+
+const GLOW = {
+  arc: new THREE.MeshBasicMaterial({ color: '#34e4ff', toneMapped: false }),
+  void: new THREE.MeshBasicMaterial({ color: '#8f55ff', toneMapped: false, transparent: true, opacity: 0.62 }),
+  voidHot: new THREE.MeshBasicMaterial({ color: '#dcb8ff', toneMapped: false }),
+};
 
 export type FallenAnim =
   | 'idle'
@@ -34,28 +37,6 @@ export interface FallenRig {
   setShield?(active: boolean, ratio: number, dt: number): void;
   dispose(): void;
 }
-
-const MAT = {
-  rust: zToon(FALLEN_COLORS.rust, { vibrant: true, roughness: 0.72, metalness: 0.28 }),
-  rustDark: zToon(FALLEN_COLORS.rustDark, { vibrant: true, roughness: 0.78, metalness: 0.24 }),
-  armor: zToon(FALLEN_COLORS.armor, { roughness: 0.62, metalness: 0.42 }),
-  metal: zToon(FALLEN_COLORS.metal, { roughness: 0.5, metalness: 0.58 }),
-  metalDark: zToon(FALLEN_COLORS.metalDark, { roughness: 0.55, metalness: 0.52 }),
-  cloth: zToon(FALLEN_COLORS.cloth, { roughness: 0.92, metalness: 0.02 }),
-  clothDark: zToon(FALLEN_COLORS.clothDark, { roughness: 0.94, metalness: 0.02 }),
-  capeRed: zToon('#7a2e27', { vibrant: true, roughness: 0.9, metalness: 0.02 }),
-  fur: zToon(FALLEN_COLORS.fur, { roughness: 0.96, metalness: 0.0 }),
-  purple: zToon('#5b3f91', { vibrant: true, roughness: 0.55, metalness: 0.42 }),
-  purpleDark: zToon('#35284f', { roughness: 0.6, metalness: 0.46 }),
-};
-
-const GLOW = {
-  arc: zGlow(FALLEN_COLORS.arc),
-  arcHot: zGlow(FALLEN_COLORS.arcSoft),
-  void: zGlow(FALLEN_COLORS.void),
-  voidHot: zGlow(FALLEN_COLORS.voidSoft),
-  shrapnel: zGlow(FALLEN_COLORS.shrapnel),
-};
 
 interface PartDef {
   name: string;
@@ -141,202 +122,12 @@ function createSkeleton(kind: FallenKind): { root: THREE.Group; groups: Record<s
 // Builders
 // ---------------------------------------------------------------------------
 
-function buildDreg(b: RigBuilder, g: Record<string, THREE.Group>): void {
-  const torso = g.torso;
-  b.box(torso, 0.42, 0.42, 0.28, MAT.cloth, 0, 0.2, 0, 0, 0, 0, { outline: 1.05 });
-  b.box(torso, 0.36, 0.3, 0.3, MAT.rustDark, 0, 0.19, 0.01, 0, 0, 0, { outline: 1.04 });
-  b.box(torso, 0.22, 0.18, 0.04, MAT.metal, 0, 0.28, -0.16, 0.05, 0, 0);
-  b.box(torso, 0.46, 0.075, 0.32, MAT.clothDark, 0, -0.02, 0);
-  b.box(torso, 0.08, 0.08, 0.06, MAT.metal, 0, -0.01, -0.17);
-  b.box(torso, 0.28, 0.46, 0.035, MAT.capeRed, 0, -0.2, 0.16, -0.12, 0, 0);
-  b.box(torso, 0.2, 0.38, 0.035, MAT.capeRed, 0, -0.16, -0.16, 0.08, 0, 0);
-  b.box(torso, 0.25, 0.12, 0.27, MAT.rust, -0.24, 0.34, 0, 0, 0, 0.22, { outline: 1.04 });
-  // Ether harness / back canisters.
-  b.cyl(torso, 0.055, 0.06, 0.28, MAT.metalDark, -0.11, 0.25, 0.19);
-  b.cyl(torso, 0.055, 0.06, 0.28, MAT.metalDark, 0.11, 0.25, 0.19);
-  b.sphere(torso, 0.04, GLOW.arc, -0.11, 0.39, 0.19, 1, 1, 1, { shadow: false }, 6, 5);
-  b.sphere(torso, 0.04, GLOW.arc, 0.11, 0.39, 0.19, 1, 1, 1, { shadow: false }, 6, 5);
-  // Hood + mask.
-  const head = g.head;
-  b.sphere(head, 0.21, MAT.rust, 0, 0.02, 0, 0.95, 1.05, 0.95, { outline: 1.06 });
-  b.box(head, 0.22, 0.22, 0.1, MAT.metalDark, 0, -0.02, -0.17, 0, 0, 0, { outline: 1.04 });
-  b.box(head, 0.15, 0.035, 0.025, GLOW.arc, 0, 0.035, -0.225);
-  b.box(head, 0.07, 0.07, 0.08, MAT.metal, 0, -0.09, -0.21);
-  b.box(head, 0.04, 0.04, 0.04, MAT.clothDark, -0.075, -0.09, -0.2);
-  b.box(head, 0.04, 0.04, 0.04, MAT.clothDark, 0.075, -0.09, -0.2);
-  b.cone(head, 0.14, 0.14, MAT.rustDark, 0, 0.16, 0.06, 0.35, 0, 0);
-  // Arms + shock daggers.
-  for (const side of [-1, 1] as const) {
-    const arm = side < 0 ? g.armL : g.armR;
-    const fore = side < 0 ? g.foreL : g.foreR;
-    b.capsule(arm, 0.055, 0.18, MAT.cloth, 0, -0.13, 0, 0, 0, 0, { outline: 1.04 });
-    b.box(arm, 0.14, 0.1, 0.15, MAT.rustDark, side * 0.025, -0.03, 0, 0, 0, side * 0.15);
-    b.capsule(fore, 0.05, 0.16, MAT.clothDark, 0, -0.11, 0, 0, 0, 0, { outline: 1.04 });
-    b.box(fore, 0.085, 0.05, 0.095, MAT.metal, 0, -0.19, 0);
-    b.box(fore, 0.05, 0.06, 0.05, MAT.metalDark, 0, -0.24, -0.04);
-    b.box(fore, 0.035, 0.025, 0.36, GLOW.arc, 0, -0.25, -0.23);
-    b.box(fore, 0.012, 0.012, 0.3, GLOW.arcHot, 0, -0.232, -0.23);
-    b.box(fore, 0.1, 0.03, 0.06, MAT.metalDark, 0, -0.24, -0.06);
-  }
-  // Legs.
-  for (const side of [-1, 1] as const) {
-    const leg = side < 0 ? g.legL : g.legR;
-    const shin = side < 0 ? g.shinL : g.shinR;
-    b.capsule(leg, 0.075, 0.24, MAT.clothDark, 0, -0.16, 0, 0, 0, 0, { outline: 1.04 });
-    b.box(leg, 0.12, 0.09, 0.14, MAT.metal, side * 0.02, -0.1, -0.055);
-    b.capsule(shin, 0.065, 0.22, MAT.cloth, 0, -0.17, 0, 0, 0, 0, { outline: 1.04 });
-    b.box(shin, 0.11, 0.14, 0.12, MAT.clothDark, 0, -0.12, 0.015);
-    b.box(shin, 0.105, 0.1, 0.15, MAT.metalDark, 0, -0.26, -0.05, 0.08, 0, 0);
-    b.box(shin, 0.12, 0.04, 0.22, MAT.metalDark, 0, -0.33, -0.07);
-  }
-}
-
-function buildVandal(b: RigBuilder, g: Record<string, THREE.Group>, captain: boolean): void {
-  const torso = g.torso;
-  const bulk = captain ? 1.38 : 1;
-  b.box(torso, 0.46 * bulk, 0.54 * bulk, 0.3 * bulk, MAT.cloth, 0, 0.2, 0, 0, 0, 0, { outline: 1.05 });
-  b.box(torso, 0.44 * bulk, 0.4 * bulk, 0.35 * bulk, MAT.rust, 0, 0.28, -0.015, 0, 0, 0, { outline: 1.05 });
-  b.box(torso, 0.3 * bulk, 0.16 * bulk, 0.06, MAT.armor, 0, 0.38, -0.19 * bulk, 0.08, 0, 0);
-  b.box(torso, 0.075, 0.075, 0.05, GLOW.arc, 0, 0.32, -0.21 * bulk);
-  b.box(torso, 0.5 * bulk, 0.085, 0.34 * bulk, MAT.clothDark, 0, -0.03, 0);
-  b.box(torso, 0.09, 0.09, 0.06, MAT.metal, 0, -0.005, -0.19 * bulk);
-  // Tattered cape + spine armor.
-  const cape = g.cape;
-  b.box(cape, 0.56 * bulk, 0.65 * bulk, 0.045, MAT.capeRed, 0, -0.34 * bulk, 0.18, -0.12, 0, 0);
-  b.box(cape, 0.42 * bulk, 0.35 * bulk, 0.05, MAT.rustDark, 0, -0.68 * bulk, 0.24, -0.2, 0, 0);
-  b.box(cape, 0.5 * bulk, 0.12, 0.12, MAT.metalDark, 0, 0.1, 0.13);
-  b.box(cape, 0.08, 0.28, 0.04, GLOW.arc, 0, 0.08, 0.2);
-  if (captain) {
-    // Family crest on the cape + thruster pack.
-    b.box(cape, 0.2, 0.12, 0.025, MAT.fur, 0, -0.3, 0.165, -0.12, 0, 0);
-    b.box(cape, 0.07, 0.36, 0.025, MAT.fur, 0, -0.4, 0.19, -0.16, 0, 0);
-    b.box(cape, 0.24, 0.06, 0.025, MAT.fur, 0, -0.52, 0.22, -0.18, 0, 0);
-    b.cyl(cape, 0.085, 0.095, 0.34, MAT.metalDark, -0.22, 0.16, 0.28, 0.12, 0, 0);
-    b.cyl(cape, 0.085, 0.095, 0.34, MAT.metalDark, 0.22, 0.16, 0.28, 0.12, 0, 0);
-    b.sphere(cape, 0.07, GLOW.arc, -0.24, -0.02, 0.31, 1, 1, 1, { shadow: false }, 6, 5);
-    b.sphere(cape, 0.07, GLOW.arc, 0.24, -0.02, 0.31, 1, 1, 1, { shadow: false }, 6, 5);
-  } else {
-    b.cyl(cape, 0.06, 0.07, 0.34, MAT.metalDark, 0.2, 0.16, 0.24, 0.15, 0, 0);
-    b.sphere(cape, 0.05, GLOW.arc, 0.21, -0.02, 0.28, 1, 1, 1, { shadow: false }, 6, 5);
-  }
-  // Head / helmet.
-  const head = g.head;
-  b.sphere(head, 0.23, MAT.metalDark, 0, 0.01, 0, 0.94, 1.02, 0.95, { outline: 1.06 });
-  b.box(head, 0.3, 0.22, 0.12, MAT.armor, 0, 0.02, -0.15, 0, 0, 0, { outline: 1.04 });
-  b.box(head, 0.075, 0.04, 0.03, GLOW.arc, -0.08, 0.045, -0.22);
-  b.box(head, 0.075, 0.04, 0.03, GLOW.arc, 0.08, 0.045, -0.22);
-  b.box(head, 0.15, 0.05, 0.07, MAT.metal, 0, -0.09, -0.19);
-  // Horns / crown.
-  b.cone(head, 0.06, 0.26, MAT.metal, -0.14, 0.2, 0.01, 0, 0, 0.45);
-  b.cone(head, 0.06, 0.26, MAT.metal, 0.14, 0.2, 0.01, 0, 0, -0.45);
-  if (captain) {
-    b.cone(head, 0.05, 0.2, MAT.rustDark, 0, 0.24, 0.02);
-    b.cone(head, 0.04, 0.16, MAT.rustDark, -0.2, 0.14, 0.03, 0, 0, 0.75);
-    b.cone(head, 0.04, 0.16, MAT.rustDark, 0.2, 0.14, 0.03, 0, 0, -0.75);
-    // White fur collar.
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2;
-      b.sphere(torso, 0.1, MAT.fur, Math.cos(a) * 0.3, 0.53, Math.sin(a) * 0.24, 1.15, 0.9, 1.05, {}, 7, 5);
-    }
-  }
-  // Shoulder armor + spikes.
-  for (const side of [-1, 1] as const) {
-    const sw = (captain ? 0.46 : 0.34) + 0.05;
-    b.box(torso, 0.22 * bulk, 0.16 * bulk, 0.3 * bulk, MAT.rust, side * sw, captain ? 0.65 : 0.55, 0, 0, 0, side * -0.18, { outline: 1.04 });
-    b.box(torso, 0.16, 0.1, 0.24, MAT.metal, side * (sw + 0.02), captain ? 0.75 : 0.64, 0, 0, 0, side * -0.22);
-    if (captain) {
-      for (let i = -1; i <= 1; i++) {
-        b.cone(torso, 0.045, 0.2, MAT.metalDark, side * (sw + 0.06), 0.82, i * 0.1, 0, 0, side * -0.5);
-      }
-    }
-  }
-  // Four arms.
-  for (const side of [-1, 1] as const) {
-    const arm = side < 0 ? g.armL : g.armR;
-    const fore = side < 0 ? g.foreL : g.foreR;
-    const arm2 = side < 0 ? g.armL2 : g.armR2;
-    const fore2 = side < 0 ? g.foreL2 : g.foreR2;
-    b.capsule(arm, 0.065, 0.22, MAT.cloth, 0, -0.16, 0, 0, 0, 0, { outline: 1.04 });
-    b.box(arm, 0.15, 0.12, 0.16, MAT.rustDark, side * 0.015, -0.02, 0);
-    b.capsule(fore, 0.058, 0.22, MAT.clothDark, 0, -0.13, 0, 0, 0, 0, { outline: 1.04 });
-    b.box(fore, 0.1, 0.08, 0.11, MAT.metalDark, 0, -0.23, 0);
-    b.capsule(arm2, 0.052, 0.15, MAT.clothDark, 0, -0.12, 0, 0, 0, 0, { outline: 1.03 });
-    b.capsule(fore2, 0.046, 0.16, MAT.cloth, 0, -0.1, 0, 0, 0, 0, { outline: 1.03 });
-    b.box(fore2, 0.085, 0.07, 0.09, MAT.metal, 0, -0.17, 0);
-  }
-  // Legs.
-  for (const side of [-1, 1] as const) {
-    const leg = side < 0 ? g.legL : g.legR;
-    const shin = side < 0 ? g.shinL : g.shinR;
-    b.capsule(leg, 0.09 * bulk, 0.28 * bulk, MAT.clothDark, 0, -0.19 * bulk, 0, 0, 0, 0, { outline: 1.04 });
-    b.box(leg, 0.16 * bulk, 0.2 * bulk, 0.16, MAT.rustDark, 0, -0.12 * bulk, -0.06, 0.08, 0, 0, { outline: 1.04 });
-    b.capsule(shin, 0.08 * bulk, 0.25 * bulk, MAT.rustDark, 0, -0.2 * bulk, 0, 0, 0, 0, { outline: 1.04 });
-    b.box(shin, 0.15 * bulk, 0.2 * bulk, 0.15, MAT.metal, 0, -0.16 * bulk, 0.01);
-    b.box(shin, 0.14 * bulk, 0.12 * bulk, 0.2, MAT.metalDark, 0, -0.34 * bulk, -0.05, 0.06, 0, 0);
-    b.box(shin, 0.16 * bulk, 0.05, 0.28, MAT.metalDark, 0, -0.43 * bulk, -0.07);
-  }
-  // Wire rifle / shrapnel launcher.
-  const weapon = g.weapon;
-  if (captain) {
-    b.box(weapon, 0.18, 0.2, 0.72, MAT.metalDark, 0, 0, -0.1, 0, 0, 0, { outline: 1.05 });
-    b.cyl(weapon, 0.075, 0.085, 0.7, MAT.metal, 0, 0.015, -0.65, Math.PI / 2, 0, 0);
-    b.cyl(weapon, 0.12, 0.12, 0.2, MAT.rustDark, 0, -0.03, 0.22, 0, 0, Math.PI / 2);
-    b.cyl(weapon, 0.13, 0.13, 0.08, MAT.metalDark, 0, 0.015, -0.98, Math.PI / 2, 0, 0);
-    b.box(weapon, 0.08, 0.14, 0.2, MAT.metalDark, 0, -0.16, 0.12, 0.2, 0, 0);
-    b.box(weapon, 0.1, 0.035, 0.42, GLOW.shrapnel, 0, 0.115, -0.36);
-    b.sphere(weapon, 0.075, GLOW.shrapnel, 0, -0.06, 0.23, 1, 1, 1, { shadow: false }, 6, 5);
-  } else {
-    b.box(weapon, 0.08, 0.12, 0.62, MAT.metalDark, 0, 0, -0.08, 0, 0, 0, { outline: 1.04 });
-    b.cyl(weapon, 0.03, 0.035, 0.72, MAT.metal, 0, 0.02, -0.6, Math.PI / 2, 0, 0);
-    b.cyl(weapon, 0.055, 0.055, 0.24, MAT.metalDark, 0, 0.115, -0.2, Math.PI / 2, 0, 0);
-    b.box(weapon, 0.035, 0.035, 0.18, GLOW.arc, 0, 0.13, -0.17);
-    b.box(weapon, 0.07, 0.05, 0.16, GLOW.arc, 0, 0.02, -0.86);
-    b.box(weapon, 0.075, 0.15, 0.11, MAT.metalDark, 0, -0.12, 0.08, 0.18, 0, 0);
-    // Lower-left arc pistol.
-    const pistol = g.foreL2 ?? torso;
-    b.box(pistol, 0.07, 0.1, 0.22, MAT.metalDark, 0, -0.2, -0.15, 0, 0, 0);
-    b.box(pistol, 0.04, 0.035, 0.13, GLOW.arc, 0, -0.17, -0.29);
-  }
-}
-
-function buildShank(b: RigBuilder, g: Record<string, THREE.Group>): void {
-  const body = g.body;
-  b.box(body, 0.58, 0.46, 0.5, MAT.rust, 0, 0.04, 0, 0, 0, 0, { outline: 1.06 });
-  b.box(body, 0.46, 0.34, 0.44, MAT.metalDark, 0, 0, 0.02);
-  b.box(body, 0.28, 0.12, 0.08, MAT.armor, 0, 0.18, -0.25);
-  b.box(body, 0.34, 0.14, 0.06, MAT.rustDark, 0, -0.15, -0.24);
-  // Four thruster/wing pods.
-  for (const side of [-1, 1] as const) {
-    b.box(body, 0.46, 0.07, 0.24, MAT.rust, side * 0.52, 0.13, -0.06, 0, side * 0.35, side * 0.2, { outline: 1.04 });
-    b.box(body, 0.36, 0.06, 0.22, MAT.rustDark, side * 0.5, -0.03, 0.22, 0, side * -0.45, side * 0.16);
-    b.cyl(body, 0.035, 0.05, 0.18, MAT.metal, side * 0.73, 0.09, -0.05, Math.PI / 2, 0, 0);
-    b.sphere(body, 0.06, GLOW.arc, side * 0.76, 0.09, 0.05, 1, 1, 1, { shadow: false }, 6, 5);
-    b.cyl(body, 0.03, 0.045, 0.16, MAT.metal, side * 0.7, -0.05, 0.19, Math.PI / 2, 0, 0);
-    b.sphere(body, 0.05, GLOW.arc, side * 0.72, -0.05, 0.28, 1, 1, 1, { shadow: false }, 6, 5);
-  }
-  // Twin under-slung cannons.
-  for (const side of [-1, 1] as const) {
-    b.cyl(body, 0.055, 0.07, 0.42, MAT.metalDark, side * 0.24, -0.25, -0.28, Math.PI / 2, 0, 0, {}, 8);
-    b.cyl(body, 0.04, 0.045, 0.22, MAT.metal, side * 0.24, -0.25, -0.56, Math.PI / 2, 0, 0, {}, 7);
-    b.sphere(body, 0.045, GLOW.arc, side * 0.24, -0.25, -0.68, 1, 1, 1, { shadow: false }, 6, 5);
-  }
-  // Optical eye housing + antennae.
-  b.cyl(body, 0.16, 0.17, 0.1, MAT.metalDark, 0, 0.02, -0.27, Math.PI / 2, 0, 0, {}, 10);
-  b.cyl(body, 0.04, 0.04, 0.28, MAT.metal, -0.16, 0.34, 0.05, 0, 0, 0.12);
-  b.cyl(body, 0.04, 0.04, 0.28, MAT.metal, 0.16, 0.34, 0.05, 0, 0, -0.12);
-}
-
 function buildMeshes(kind: FallenKind, b: RigBuilder, groups: Record<string, THREE.Group>): void {
-  if (kind === 'dreg') buildDreg(b, groups);
+  if (kind === 'dreg') buildDregRealistic(b, groups);
   else if (kind === 'vandal') buildVandalRealistic(b, groups);
-  else if (kind === 'captain') buildVandal(b, groups, true);
-  else if (kind === 'shank') buildShank(b, groups);
+  else if (kind === 'captain') buildCaptainRealistic(b, groups);
+  else if (kind === 'shank') buildShankRealistic(b, groups);
   else buildSepiksRealistic(b, groups);
-  if (kind === 'shank') {
-    const body = groups.body;
-    // Extra antenna + top fin.
-    b.cone(body, 0.08, 0.22, MAT.rustDark, 0, 0.35, 0.08);
-  }
 }
 
 const eyeGeo = new THREE.SphereGeometry(1, 10, 8);
@@ -400,8 +191,8 @@ class FallenRigImpl implements FallenRig {
       this.root.add(createBlobShadow(kind === 'captain' ? 1.2 : kind === 'vandal' ? 0.95 : 0.8));
     } else if (kind === 'shank') {
       this.eyeMesh = new THREE.Mesh(eyeGeo, GLOW.arc);
-      this.eyeMesh.scale.setScalar(0.12);
-      this.eyeMesh.position.set(0, 0.02, -0.34);
+      this.eyeMesh.scale.setScalar(0.082);
+      this.eyeMesh.position.set(0, 0.02, -0.535);
       this.eyeMesh.castShadow = false;
       this.groups.body.add(this.eyeMesh);
     } else if (kind === 'sepiks') {
@@ -457,7 +248,7 @@ class FallenRigImpl implements FallenRig {
         body.rotation.z += 0.2 * Math.sin(p * Math.PI);
       }
       if (this.eyeMesh) {
-        const s = 0.12 + Math.sin(this.elapsed * 5.2) * 0.025;
+        const s = 0.082 + Math.sin(this.elapsed * 5.2) * 0.016;
         this.eyeMesh.scale.setScalar(s);
       }
       return;

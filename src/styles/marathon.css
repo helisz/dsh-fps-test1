@@ -3996,3 +3996,29 @@ kbd,
   background:
     linear-gradient(180deg, rgba(6, 9, 14, 0.82), rgba(6, 9, 14, 0.9)) !important;
 }
+
+/* Restore chamfered panel / slot / row borders on the full-screen loadout UI. */
+.ui-layer .destiny-loadout-panel {
+  --cut: 22px;
+  --chamfer-line: rgba(0, 240, 255, 0.62);
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px)) !important;
+}
+
+.ui-layer .destiny-equip-slot,
+.ui-layer .destiny-armory-types,
+.ui-layer .destiny-armory-listbox,
+.ui-layer .destiny-armory-row {
+  border-radius: 0 !important;
+}
+
+.ui-layer .destiny-equip-slot {
+  border-color: rgba(190, 205, 218, 0.3) !important;
+}
+
+.ui-layer .destiny-equip-slot.is-filled {
+  border-color: var(--cyan) !important;
+}
+
+.ui-layer .destiny-armory-row.is-selected {
+  border-color: var(--acid) !important;
+}

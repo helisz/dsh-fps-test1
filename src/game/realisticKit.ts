@@ -164,6 +164,8 @@ export interface RealisticMaterialSet {
   clothOlive: THREE.MeshStandardMaterial;
   clothMaroon: THREE.MeshStandardMaterial;
   clothDark: THREE.MeshStandardMaterial;
+  clothCape: THREE.MeshStandardMaterial;
+  clothRagged: THREE.MeshStandardMaterial;
   leatherBrown: THREE.MeshStandardMaterial;
   fur: THREE.MeshStandardMaterial;
   bone: THREE.MeshStandardMaterial;
@@ -302,6 +304,24 @@ export function getRealisticMaterials(): RealisticMaterialSet {
     clothOlive: clothStandard('#84866c'),
     clothMaroon: clothStandard('#9a3d36'),
     clothDark: clothStandard('#4f5b62'),
+    clothCape: new THREE.MeshStandardMaterial({
+      color: '#9a3d36',
+      map: clothMap,
+      roughness: 0.94,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+      envMapIntensity: 0.8,
+      ...bump('secondary', clothBump, 0.024),
+    }),
+    clothRagged: new THREE.MeshStandardMaterial({
+      color: '#6a644e',
+      map: clothMap,
+      roughness: 0.95,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+      envMapIntensity: 0.75,
+      ...bump('secondary', clothBump, 0.024),
+    }),
     leatherBrown: new THREE.MeshStandardMaterial({
       color: '#987350',
       map: leatherMap,
@@ -311,12 +331,12 @@ export function getRealisticMaterials(): RealisticMaterialSet {
       ...bump('secondary', clothBump, 0.015),
     }),
     fur: new THREE.MeshStandardMaterial({
-      color: '#e3dccd',
+      color: '#938775',
       map: clothMap,
       roughness: 0.96,
       metalness: 0.0,
       envMapIntensity: 0.45,
-      ...bump('secondary', clothBump, 0.025),
+      ...bump('secondary', clothBump, 0.045),
     }),
     bone: metalStandard('#ded3bb', 0.64, 0.05, leatherMap, 'secondary'),
     copper: metalStandard('#b47a50', 0.38, 0.68, metalAlbedo),
@@ -468,4 +488,335 @@ export function extrudeGeometry(
 
 export function radialSegments(desired: number): number {
   return detailRadial(Math.max(desired, 12), 8);
+}
+
+// ---------------------------------------------------------------------------
+// Organic / curved procedural geometry helpers
+// ---------------------------------------------------------------------------
+
+export interface LoftRing {
+  y: number;
+  rx: number;
+  rz: number;
+  x?: number;
+  z?: number;
+  /** Superellipse exponent: 2 = ellipse, >2 = boxier profile. */
+  power?: number;
+}
+
+/** Surface of lofted elliptical/superelliptical rings around the Y axis. */
+export function loftGeometry(
+  key: string,
+  rings: ReadonlyArray<LoftRing>,
+  radialSegments = 18,
+): THREE.BufferGeometry {
+  const cacheKey = `loft:${key}:${radialSegments}`;
+  let cached = geoCache.get(cacheKey);
+  if (cached) return cached;
+  const seg = radialSegments;
+  const ringCount = rings.length;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (let r = 0; r < ringCount; r++) {
+    const ring = rings[r];
+    const p = ring.power ?? 2;
+    const cx = ring.x ?? 0;
+    const cz = ring.z ?? 0;
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const ex = Math.sign(c) * Math.pow(Math.abs(c), 2 / p);
+      const ez = Math.sign(s) * Math.pow(Math.abs(s), 2 / p);
+      positions.push(cx + ex * ring.rx, ring.y, cz + ez * ring.rz);
+      uvs.push(i / seg, r / Math.max(1, ringCount - 1));
+    }
+  }
+  const stride = seg + 1;
+  for (let r = 0; r < ringCount - 1; r++) {
+    for (let i = 0; i < seg; i++) {
+      const a = r * stride + i;
+      const b = a + stride;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  // Caps (fan around center point).
+  const bottom = rings[0];
+  const top = rings[ringCount - 1];
+  const bottomCenter = positions.length / 3;
+  positions.push(bottom.x ?? 0, bottom.y, bottom.z ?? 0);
+  uvs.push(0.5, 0);
+  const topCenter = positions.length / 3;
+  positions.push(top.x ?? 0, top.y, top.z ?? 0);
+  uvs.push(0.5, 1);
+  for (let i = 0; i < seg; i++) {
+    indices.push(bottomCenter, i, i + 1);
+    const a = (ringCount - 1) * stride + i;
+    indices.push(topCenter, a + 1, a);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.userData.shared = true;
+  geoCache.set(cacheKey, geo);
+  return geo;
+}
+
+/** Variable-radius swept tube (horns, organic cables, fingers, tails). */
+export function sweepGeometry(
+  key: string,
+  points: ReadonlyArray<readonly [number, number, number]>,
+  radii: ReadonlyArray<number> | ((t: number) => number),
+  tubularSegments = 20,
+  radialSegments = 8,
+): THREE.BufferGeometry {
+  const cacheKey = `sweep:${key}:${tubularSegments}:${radialSegments}`;
+  let cached = geoCache.get(cacheKey);
+  if (cached) return cached;
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+  const frames = curve.computeFrenetFrames(tubularSegments, false);
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i <= tubularSegments; i++) {
+    const t = i / tubularSegments;
+    const center = curve.getPointAt(t);
+    const normal = frames.normals[i];
+    const binormal = frames.binormals[i];
+    const baseR = typeof radii === 'function' ? radii(t) : sampleRadii(radii, t);
+    for (let j = 0; j <= radialSegments; j++) {
+      const a = (j / radialSegments) * Math.PI * 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      positions.push(
+        center.x + (normal.x * c + binormal.x * s) * baseR,
+        center.y + (normal.y * c + binormal.y * s) * baseR,
+        center.z + (normal.z * c + binormal.z * s) * baseR,
+      );
+      uvs.push(j / radialSegments, t);
+    }
+  }
+  const stride = radialSegments + 1;
+  for (let i = 0; i < tubularSegments; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = i * stride + j;
+      const b = a + stride;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  // Close ends with small fans.
+  const startCenter = positions.length / 3;
+  const p0 = curve.getPointAt(0);
+  positions.push(p0.x, p0.y, p0.z);
+  uvs.push(0.5, 0);
+  const endCenter = positions.length / 3;
+  const p1 = curve.getPointAt(1);
+  positions.push(p1.x, p1.y, p1.z);
+  uvs.push(0.5, 1);
+  for (let j = 0; j < radialSegments; j++) {
+    indices.push(startCenter, j + 1, j);
+    const a = tubularSegments * stride + j;
+    indices.push(endCenter, a, a + 1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.userData.shared = true;
+  geoCache.set(cacheKey, geo);
+  return geo;
+}
+
+function sampleRadii(radii: ReadonlyArray<number>, t: number): number {
+  if (radii.length === 0) return 0.02;
+  if (radii.length === 1) return radii[0];
+  const idx = Math.min(radii.length - 2, Math.floor(t * (radii.length - 1)));
+  const f = t * (radii.length - 1) - idx;
+  return radii[idx] * (1 - f) + radii[idx + 1] * f;
+}
+
+/**
+ * Curved closed armor plate in the local XY plane bulging toward -Z.
+ * Gives beveled/rounded organic armor instead of flat box slabs.
+ */
+export function curvedPlateGeometry(
+  key: string,
+  width: number,
+  height: number,
+  bulge: number,
+  thickness: number,
+  uSeg = 10,
+  vSeg = 8,
+  taper = 0.86,
+): THREE.BufferGeometry {
+  const cacheKey = `plate:${key}:${width}:${height}:${bulge}:${thickness}:${uSeg}:${vSeg}:${taper}`;
+  let cached = geoCache.get(cacheKey);
+  if (cached) return cached;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const grid = (front: boolean) => {
+    const base = positions.length / 3;
+    for (let j = 0; j <= vSeg; j++) {
+      const v = j / vSeg;
+      const y = (v - 0.5) * height;
+      const yNorm = (v - 0.5) * 2;
+      const widthAt = width * (1 - Math.abs(yNorm) * (1 - taper));
+      for (let i = 0; i <= uSeg; i++) {
+        const u = i / uSeg;
+        const x = (u - 0.5) * widthAt;
+        const xNorm = (u - 0.5) * 2;
+        const dome = Math.cos(xNorm * Math.PI * 0.5) * Math.cos(yNorm * Math.PI * 0.5);
+        const zFront = -Math.max(0.08, dome) * bulge;
+        const z = zFront + (front ? -thickness * 0.5 : thickness * 0.5);
+        positions.push(x, y, z);
+        uvs.push(u, v);
+      }
+    }
+    return base;
+  };
+  const frontBase = grid(true);
+  const backBase = grid(false);
+  const stride = uSeg + 1;
+  for (let j = 0; j < vSeg; j++) {
+    for (let i = 0; i < uSeg; i++) {
+      const a = frontBase + j * stride + i;
+      const b = a + stride;
+      indices.push(a, a + 1, b, a + 1, b + 1, b);
+      const af = backBase + j * stride + i;
+      const bf = af + stride;
+      indices.push(af, bf, af + 1, af + 1, bf, bf + 1);
+    }
+  }
+  // Edge walls around perimeter.
+  const edge = (a: number, b: number, c: number, d: number) => {
+    indices.push(a, b, c, a, c, d);
+  };
+  for (let i = 0; i < uSeg; i++) {
+    const f0 = frontBase + i;
+    const f1 = f0 + 1;
+    const b0 = backBase + i;
+    const b1 = b0 + 1;
+    edge(f1, f0, b0, b1);
+    const topF0 = frontBase + vSeg * stride + i;
+    const topF1 = topF0 + 1;
+    const topB0 = backBase + vSeg * stride + i;
+    const topB1 = topB0 + 1;
+    edge(topF0, topF1, topB1, topB0);
+  }
+  for (let j = 0; j < vSeg; j++) {
+    const f0 = frontBase + j * stride;
+    const f1 = f0 + stride;
+    const b0 = backBase + j * stride;
+    const b1 = b0 + stride;
+    edge(f0, f1, b1, b0);
+    const rf0 = frontBase + j * stride + uSeg;
+    const rf1 = rf0 + stride;
+    const rb0 = backBase + j * stride + uSeg;
+    const rb1 = rb0 + stride;
+    edge(rf1, rf0, rb0, rb1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.userData.shared = true;
+  geoCache.set(cacheKey, geo);
+  return geo;
+}
+
+/** Smooth displaced sphere with spherical UVs for organic skull/muscle forms. */
+export function sculptSphereGeometry(
+  key: string,
+  radius: number,
+  detail = 3,
+  scale: readonly [number, number, number] = [1, 1, 1],
+  deform?: (x: number, y: number, z: number) => [number, number, number],
+): THREE.BufferGeometry {
+  const cacheKey = `sculpt:${key}:${radius}:${detail}:${scale.join(',')}`;
+  let cached = geoCache.get(cacheKey);
+  if (cached) return cached;
+  const geo = new THREE.IcosahedronGeometry(radius, detail);
+  const pos = geo.getAttribute('position');
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i) * scale[0];
+    let y = pos.getY(i) * scale[1];
+    let z = pos.getZ(i) * scale[2];
+    if (deform) [x, y, z] = deform(x, y, z);
+    pos.setXYZ(i, x, y, z);
+    const len = Math.hypot(x, y, z) || 1;
+    uvs[i * 2] = Math.atan2(z, x) / (Math.PI * 2) + 0.5;
+    uvs[i * 2 + 1] = Math.asin(Math.max(-1, Math.min(1, y / len))) / Math.PI + 0.5;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.computeVertexNormals();
+  geo.userData.shared = true;
+  geoCache.set(cacheKey, geo);
+  return geo;
+}
+
+/** Soft rounded pouch/canister block with generous smooth bevels. */
+export function pillowGeometry(w: number, h: number, d: number, r = 0.03): THREE.BufferGeometry {
+  return roundedBoxGeometry(w, h, d, Math.min(r, Math.min(w, h, d) * 0.42), 2);
+}
+
+/** Draped cloth sheet with folds and a ragged bottom edge, hanging from Y=0 downward. */
+export function clothSheetGeometry(
+  key: string,
+  topWidth: number,
+  bottomWidth: number,
+  height: number,
+  segX = 14,
+  segY = 14,
+  foldAmp = 0.055,
+  folds = 3,
+  jag = 0.1,
+): THREE.BufferGeometry {
+  const cacheKey = `cloth:${key}:${topWidth}:${bottomWidth}:${height}:${segX}:${segY}:${foldAmp}:${folds}:${jag}`;
+  let cached = geoCache.get(cacheKey);
+  if (cached) return cached;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (let j = 0; j <= segY; j++) {
+    const v = j / segY;
+    const width = topWidth * (1 - v) + bottomWidth * v;
+    for (let i = 0; i <= segX; i++) {
+      const u = i / segX;
+      const xNorm = u - 0.5;
+      const x = xNorm * width;
+      const fold =
+        Math.sin(xNorm * Math.PI * 2 * folds + v * 2.2) * foldAmp * (0.25 + v * 0.85) +
+        Math.sin(xNorm * Math.PI * 5 + v * 1.1) * foldAmp * 0.35 * v;
+      const edgeJag = Math.sin(u * Math.PI * 7 + 1.3) * 0.035 + Math.sin(u * Math.PI * 13) * 0.02;
+      // Slight backward sweep as cloth falls.
+      const sweepZ = v * 0.08 + v * v * 0.06;
+      let y = -v * height;
+      if (j === segY) y += edgeJag + Math.abs(xNorm) * (jag * 0.55);
+      positions.push(x, y, fold + sweepZ);
+      uvs.push(u, v);
+    }
+  }
+  const stride = segX + 1;
+  for (let j = 0; j < segY; j++) {
+    for (let i = 0; i < segX; i++) {
+      const a = j * stride + i;
+      const b = a + stride;
+      indices.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.userData.shared = true;
+  geoCache.set(cacheKey, geo);
+  return geo;
 }

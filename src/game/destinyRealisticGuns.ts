@@ -258,17 +258,18 @@ export function createRealisticSuros(): RealisticGunResult {
   add(bolt, chamferBox(0.016, 0.02, 0.07, 0.004), m.surosRed, 0.07, 0.12, 0.005);
 
   // ---- Magazine (animated magazine group; top seated inside magwell) ----
-  add(magazine, chamferBox(0.074, 0.14, 0.102, 0.008), m.surosRed, 0, -0.085, -0.005, { rx: -0.12 });
-  add(magazine, chamferBox(0.071, 0.115, 0.1, 0.008), m.surosRed, 0, -0.188, 0.027, { rx: -0.3 });
-  add(magazine, chamferBox(0.079, 0.022, 0.108, 0.006), m.gunMetalDark, 0, -0.252, 0.052, { rx: -0.3 });
+  // Real AR-style magazine proportions: thin along X (thickness), deeper along Z (front-to-back).
+  add(magazine, chamferBox(0.046, 0.14, 0.102, 0.006), m.surosRed, 0, -0.085, -0.005, { rx: -0.12 });
+  add(magazine, chamferBox(0.044, 0.115, 0.1, 0.006), m.surosRed, 0, -0.188, 0.027, { rx: -0.3 });
+  add(magazine, chamferBox(0.053, 0.022, 0.108, 0.005), m.gunMetalDark, 0, -0.252, 0.052, { rx: -0.3 });
   // Mag ribs and inspection window.
   for (let i = 0; i < 3; i++) {
-    add(magazine, chamferBox(0.078, 0.012, 0.09, 0.004), m.gunMetalDark, 0, -0.055 - i * 0.045, 0.004 + i * 0.006, { rx: -0.12 - i * 0.05 });
+    add(magazine, chamferBox(0.05, 0.012, 0.09, 0.003), m.gunMetalDark, 0, -0.055 - i * 0.045, 0.004 + i * 0.006, { rx: -0.12 - i * 0.05 });
   }
-  add(magazine, chamferBox(0.012, 0.1, 0.052, 0.003), m.gunMetalDark, 0.036, -0.115, 0.012, { rx: -0.2 });
-  add(magazine, chamferBox(0.008, 0.074, 0.03, 0.002), m.gunMetal, 0.041, -0.12, 0.014, { rx: -0.2 });
+  add(magazine, chamferBox(0.008, 0.1, 0.052, 0.003), m.gunMetalDark, 0.022, -0.115, 0.012, { rx: -0.2 });
+  add(magazine, chamferBox(0.004, 0.074, 0.03, 0.002), m.gunMetal, 0.026, -0.12, 0.014, { rx: -0.2 });
   // Small brass cartridge hint in window.
-  add(magazine, chamferBox(0.006, 0.014, 0.024, 0.002), m.copper, 0.044, -0.105, 0.014, { rx: -0.2 });
+  add(magazine, chamferBox(0.004, 0.014, 0.024, 0.002), m.copper, 0.028, -0.105, 0.014, { rx: -0.2 });
   // Decorative magwell collar / bolts on receiver.
   add(group, chamferBox(0.112, 0.02, 0.02, 0.004), m.gunMetal, 0, -0.005, 0.04);
 
