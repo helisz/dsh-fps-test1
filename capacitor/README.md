@@ -8,7 +8,7 @@ A thin Android wrapper around the FROSTBITE live build, built with Capacitor. Th
 | Game source | https://github.com/helisz/dsh-fps-test1 |
 | APK download | https://helisz.github.io/dsh-fps-test1/capacitor/frostbite-android.apk |
 | Package | `io.github.helisz.frostbite` |
-| Version | 1.1.0 (versionCode 1) |
+| Version | 1.1.1 (versionCode 2) |
 | Requirements | Android 7.0+ (API 24), a current Android System WebView with WebGL 2, internet access |
 
 The APK is also committed in this directory as `frostbite-android.apk`, with `frostbite-android.apk.sha256` for integrity checks. GitHub Pages publishes it at `/capacitor/frostbite-android.apk`; see [Publishing](#publishing).
@@ -112,21 +112,22 @@ keyPassword=<your key password>
 3. copies the APK to `dist/capacitor/frostbite-android.apk`;
 4. uploads `dist/` to GitHub Pages.
 
-The README link is `https://helisz.github.io/dsh-fps-test1/capacitor/frostbite-android.apk`. When rebuilding the APK, commit both `frostbite-android.apk` and `frostbite-android.apk.sha256` together, then wait for the Pages workflow to finish before sharing the link. The APK is about 18 MB (most of it is the branded splash art), so it stays directly in git without LFS.
+The README link is `https://helisz.github.io/dsh-fps-test1/capacitor/frostbite-android.apk`. When rebuilding the APK, commit both `frostbite-android.apk` and `frostbite-android.apk.sha256` together, then wait for the Pages workflow to finish before sharing the link. The APK is about 13 MB (most of it is the branded splash art), so it stays directly in git without LFS.
 
 ## Updating
 
 - **Game-only changes:** build and push the site as usual. The APK loads that URL, so it picks up the new build with no APK update.
 - **Shell, icon, URL or version changes:** update `capacitor.config.ts`, bump `versionCode` and `versionName` in `android/app/build.gradle`, regenerate assets if needed, run `npm run build:apk`, and commit the APK plus checksum. Keep the committed release key unchanged.
 - **Fixed URL:** defined in `capacitor.config.ts` and mirrored in the tiny local fallback pages (`www/index.html` and `www/error.html`) and in `SITE_ORIGIN` in `android/app/src/main/java/io/github/helisz/frostbite/MainActivity.java` (the origin allowlist for the document-start fullscreen script). If the host changes, update all four places and rebuild; if only the path changes, update the config and both fallback pages. There is intentionally no in-app URL bar or user-configurable endpoint.
-- **Brand assets:** `npx capacitor-assets generate --android` uses the sources in `assets/` (see `assets/README.md`).
+- **Brand assets:** the neon FROSTBITE emblem (transparent mark in `public/logo-mark.png` and `www/logo-mark.png`) drives the launcher icon, adaptive icon, splash and website thumbnail. `npx capacitor-assets generate --android` uses the sources in `assets/` (see `assets/README.md`).
 
 ## Verification and limits
 
-Checked locally during the 1.1.0 build:
+Checked locally during the 1.1.1 build:
 
 - Gradle `assembleRelease` succeeds; `apksigner verify --verbose --print-certs` reports a valid APK Signature Scheme v2 signature for `CN=FROSTBITE`.
-- `aapt2 dump badging` confirms package `io.github.helisz.frostbite`, version `1.1.0` (code 1), minSdk 24, targetSdk 36, app label `FROSTBITE`; manifest inspection confirms `sensorLandscape`, `appCategory=game`, `resizeableActivity=false`, HTTPS-only traffic, and permission to use only `INTERNET` and `VIBRATE` (plus AndroidX's internal signature permission).
+- `aapt2 dump badging` confirms package `io.github.helisz.frostbite`, version `1.1.1` (code 2), minSdk 24, targetSdk 36, app label `FROSTBITE`; manifest inspection confirms `sensorLandscape`, `appCategory=game`, `resizeableActivity=false`, HTTPS-only traffic, and permission to use only `INTERNET` and `VIBRATE` (plus AndroidX's internal signature permission).
+- Brand assets were regenerated from the new neon emblem (transparent `logo-mark.png`): legacy/round/adaptive launcher icons and all splash densities are the new dark neon artwork; the signed APK is 12.95 MiB and verifies with the existing release certificate.
 - The bundled `assets/capacitor.config.json` contains the fixed Pages URL and `error.html`; `www/error.html` and its fonts are inside the APK.
 - The offline/error page was rendered in Chrome at 844×390 with the game fonts and fits within the landscape viewport.
 - The two injected fullscreen-protection scripts were executed against the live Pages build in headless Chrome: the document-start script makes `requestFullscreen` undefined and prevents the menu button from rendering; the post-load fallback hides the existing `aria-label="Enter fullscreen"` button and removes its `has-fullscreen-btn` layout class. (Chrome browser test, not an Android WebView test.)

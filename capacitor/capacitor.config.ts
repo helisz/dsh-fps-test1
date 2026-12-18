@@ -13,10 +13,10 @@ const config: CapacitorConfig = {
   appId: 'io.github.helisz.frostbite',
   appName: 'FROSTBITE',
   webDir: 'www',
-  backgroundColor: '#081a33',
+  backgroundColor: '#0a0c0f',
   loggingBehavior: 'none',
   android: {
-    backgroundColor: '#081a33',
+    backgroundColor: '#0a0c0f',
     allowMixedContent: false,
     webContentsDebuggingEnabled: false,
   },

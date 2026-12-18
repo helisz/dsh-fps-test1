@@ -23,8 +23,8 @@
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
         <!-- Pre-Android 12 shows the full brand splash as the starting window.
-             Android 12+ uses the system splash: the ice-star icon on the same
-             navy background. -->
+             Android 12+ uses the system splash: the neon emblem on the same
+             near-black background. -->
         <item name="android:windowBackground">@drawable/splash</item>
         <item name="windowSplashScreenBackground">@color/frostbite_background</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>

@@ -3788,3 +3788,38 @@ kbd,
     transform: translateX(260%);
   }
 }
+
+/* --------------------------------------------------------------------------
+   Brand emblem (transparent logo mark used across in-game UI)
+   -------------------------------------------------------------------------- */
+
+.ui-brand-logo {
+  width: clamp(56px, 11vmin, 100px);
+  height: auto;
+  margin-bottom: 10px;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 0 18px rgba(0, 240, 255, 0.24));
+}
+
+.boot-logo {
+  width: clamp(62px, 12vmin, 116px);
+  height: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 0 24px rgba(0, 240, 255, 0.3));
+  animation: mapLoadingPulse 2s ease-in-out infinite alternate;
+}
+
+.map-loading-icon {
+  width: clamp(48px, 7.5vmin, 68px);
+  height: auto;
+  object-fit: contain;
+}
+
+.fatal-logo {
+  width: clamp(58px, 10vmin, 92px);
+  height: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 0 18px rgba(0, 240, 255, 0.26));
+}

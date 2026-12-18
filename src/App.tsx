@@ -32,6 +32,7 @@ import { ZombieResultsScreen } from './ui/ZombieResultsScreen';
 import { WaveTransition } from './ui/WaveTransition';
 import { useFullscreen } from './ui/fullscreen';
 import { SnowflakeIcon } from './ui/icons';
+import { LOGO_MARK_URL } from './ui/brand';
 
 const STORAGE_KEY = 'frostbite:prefs:v1';
 
@@ -587,7 +588,7 @@ export default function App() {
       <MarathonBackdrop active={showMarathonBackdrop} />
       {!fatal && (
         <div className={`boot-curtain${ready ? ' is-hidden' : ''}`} aria-hidden={ready}>
-          <SnowflakeIcon size={46} className="boot-flake" />
+          <img className="boot-logo" src={LOGO_MARK_URL} alt="" draggable={false} />
           <div className="boot-wordmark">{GAME_TITLE}</div>
           <div className="boot-line">Lacing up the ice...</div>
         </div>
@@ -596,7 +597,7 @@ export default function App() {
       {mapLoading && (
         <div className="map-loading-curtain" role="status" aria-live="polite">
           <div className="map-loading-card">
-            <SnowflakeIcon size={36} className="map-loading-icon" />
+            <img className="map-loading-icon" src={LOGO_MARK_URL} alt="" draggable={false} />
             <span className="map-loading-kicker">// LOADING SECTOR</span>
             <strong className="map-loading-name">{mapLoading.name}</strong>
             {mapLoading.ready ? (
@@ -625,7 +626,7 @@ export default function App() {
 
       {fatal && (
         <div className="fatal-screen" role="alert">
-          <SnowflakeIcon size={40} />
+          <img className="fatal-logo" src={LOGO_MARK_URL} alt="" draggable={false} />
           <h1>Whiteout.</h1>
           <p>{fatal}</p>
         </div>

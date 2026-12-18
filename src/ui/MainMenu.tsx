@@ -16,6 +16,7 @@ import { useFullscreen } from './fullscreen';
 import { CrownIcon, FullscreenIcon, SkullIcon, SnowflakeIcon } from './icons';
 import { BackIcon, CloseIcon, FlagIcon, QuestionIcon, SettingsIcon } from './uiIcons';
 import { APP_VERSION } from '../version';
+import { LOGO_MARK_URL } from './brand';
 
 interface MainMenuProps {
   config: MatchConfig;
@@ -463,7 +464,7 @@ export function MainMenu({
         {helpButton}
       </div>
       <div className="ui-brand">
-        <SnowflakeIcon className="ui-brand-icon" size={22} />
+        <img className="ui-brand-logo" src={LOGO_MARK_URL} alt="" draggable={false} />
         <h1 className="ui-logo">{GAME_TITLE}</h1>
         <p className="ui-tagline">{TITLE_LINE}</p>
         <button type="button" className="ui-play" onClick={() => setView('mode')}>
