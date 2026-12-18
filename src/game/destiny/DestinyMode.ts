@@ -13,14 +13,10 @@ import type {
   DestinyStateHud,
   Difficulty,
   NavPoint,
-  TdmClassId,
   WeaponId,
 } from '../types';
-import { rayCharacter, type CharacterBox } from '../physics';
+import { rayCharacter, raySphere, type CharacterBox } from '../physics';
 import type { World } from '../world/World';
-import { TDM_CLASS_ORDER } from '../classes';
-import { createZombieRig, type ZombieAnim, type ZombieRig } from '../zombieModels';
-import { ZOMBIE_KINDS, type ZombieKindDef } from '../zombieData';
 import {
   DESTINY_BOSS_SPAWN,
   DESTINY_GATE,
@@ -29,34 +25,43 @@ import {
   DESTINY_SPAWN_POINTS,
 } from '../world/destinyArenaData';
 import {
-  DESTINY_BIG_BOSS_SCALE,
-  DESTINY_BIG_BOSS_DAMAGE,
   DESTINY_CARDS,
-  DESTINY_DIFFICULTY,
   DESTINY_ENEMY_BULLET_MAX_ACTIVE,
   DESTINY_ENEMY_BULLET_MAX_RANGE,
-  DESTINY_ZOMBIE_ATTACK_INTERVAL_MULT,
-  DESTINY_ZOMBIE_SPEED_MULT,
-  DESTINY_MINI_BOSS_DAMAGE,
-  DESTINY_MINI_BOSS_SCALE,
   DESTINY_WAVES_PER_LEVEL,
   DESTINY_BIG_BOSS_EVERY,
   DESTINY_WEAPON_CHOICES,
-  destinyBigBossHealth,
-  destinyBasicEnemyComposition,
   destinyCardHud,
-  destinyEnemyDamage,
   DESTINY_ENEMY_AGGRESSION,
-  destinyMiniBossHealth,
   destinyModifiersFor,
   destinyEnemyBulletSpeed,
   emptyDestinyStacks,
   rollDestinyCards,
-  rollDestinyGruntCount,
   type DestinyCardId,
   type DestinyCardStacks,
   type DestinyModifiers,
 } from './destinyData';
+import {
+  CAPTAIN_BASE,
+  CAPTAIN_SCALE,
+  DESTINY_ENRAGE_RATIO,
+  DESTINY_SUMMON_PHASES,
+  FALLEN_MINIONS,
+  SEPIKS_ANCHORS,
+  SEPIKS_BASE,
+  SEPIKS_SCALE,
+  captainHealth,
+  captainShield,
+  fallenEnemyDamage,
+  fallenMinionHealth,
+  rollDestinyFallenWave,
+  rollDestinySummonWave,
+  sepiksHealth,
+  wantsSummonCaptain,
+  type FallenMinionDef,
+  type FallenMinionKind,
+} from './fallenData';
+import { createFallenRig, type FallenAnim, type FallenRig } from './fallenModels';
 
 export interface DestinyHost {
   readonly world: World;
@@ -66,18 +71,14 @@ export interface DestinyHost {
   readonly store: GameStore;
   readonly player: Combatant;
   readonly difficulty: Difficulty;
-  /** Spawns a red-side grunt bot at the given point. */
-  destinySpawnGrunt(spawn: { x: number; z: number }, classId: TdmClassId, hp: number): void;
-  /** Number of currently living red-side bots. */
-  destinyAliveBots(): number;
-  /** Disposes all remaining red-side bots. */
-  destinyClearGruntBots(): void;
   /** Applies boss/zombie melee damage to the player (already difficulty-scaled). */
   destinyDamagePlayer(
     amount: number,
     source: string,
     attacker?: { x: number; z: number; id?: string; cause?: DamageCause },
   ): void;
+  /** Pushes the player away from a heavy melee hit. */
+  destinyKnockbackPlayer(strength: number, fromX: number, fromZ: number): void;
   /** Segment ray test against the player's body for enemy projectile collision. */
   destinyRaycastPlayer(
     origin: THREE.Vector3,
@@ -94,14 +95,16 @@ export interface DestinyHost {
 
 interface DestinyBossActor {
   id: number;
-  kind: 'mini' | 'big';
-  rig: ZombieRig;
+  kind: 'captain' | 'sepiks';
+  rig: FallenRig;
   x: number;
   y: number;
   z: number;
   yaw: number;
   hp: number;
   maxHp: number;
+  shield: number;
+  maxShield: number;
   speed: number;
   damage: number;
   scale: number;
@@ -111,30 +114,40 @@ interface DestinyBossActor {
   bodyLower: number;
   headRadius: number;
   headCenter: number;
-  attackRange: number;
-  attackInterval: number;
-  attackWindup: number;
-  attackDuration: number;
-  attackAnim: ZombieAnim;
   alive: boolean;
   deathAt: number;
   removeFlag: boolean;
-  attack: { t: number; hitDone: boolean } | null;
+  action: 'idle' | 'melee' | 'shrapnel' | 'blink' | 'orb' | 'beam' | 'teleport' | 'summon';
+  actionT: number;
+  actionDuration: number;
+  actionHitDone: boolean;
   nextAttackAt: number;
+  nextBlinkAt: number;
+  nextTeleportAt: number;
+  anchorIndex: number;
+  pendingAnchorIndex: number;
+  shieldStaggerUntil: number;
+  lastDamagedAt: number;
+  summonsDone: boolean[];
+  enraged: boolean;
+  blinkTarget: { x: number; z: number } | null;
+  beamDir: THREE.Vector3 | null;
   path: NavPoint[] | null;
   pathIndex: number;
   nextPathAt: number;
   growlAt: number;
 }
 
-type DestinyQueueEntry =
-  | { kind: 'bot'; classId: TdmClassId }
-  | { kind: 'zombie' };
+interface DestinyQueueEntry {
+  kind: FallenMinionKind;
+  summoned: boolean;
+}
 
-interface DestinyZombieActor {
+interface DestinyMinionActor {
   id: number;
-  def: ZombieKindDef;
-  rig: ZombieRig;
+  kind: FallenMinionKind;
+  def: FallenMinionDef;
+  rig: FallenRig;
   x: number;
   y: number;
   z: number;
@@ -143,23 +156,32 @@ interface DestinyZombieActor {
   maxHp: number;
   speed: number;
   damage: number;
-  attackRange: number;
-  attackInterval: number;
-  attackWindup: number;
-  attackDuration: number;
   alive: boolean;
   deathAt: number;
   removeFlag: boolean;
-  attack: { t: number; hitDone: boolean } | null;
+  state: 'move' | 'aim' | 'burst' | 'cooldown' | 'melee' | 'throw' | 'stagger';
+  stateT: number;
+  stateDuration: number;
+  stateHitDone: boolean;
   nextAttackAt: number;
+  nextBurstAt: number;
+  burstLeft: number;
+  nextShotAt: number;
+  orbitAngle: number;
+  orbitDir: number;
+  orbitRadius: number;
+  staggerUntil: number;
+  hasLos: boolean;
+  nextLosAt: number;
+  nextGrenadeAt: number;
   path: NavPoint[] | null;
   pathIndex: number;
   nextPathAt: number;
   growlAt: number;
 }
 
-export interface DestinyZombieRayHit {
-  zombieId: number;
+export interface DestinyMinionRayHit {
+  minionId: number;
   distance: number;
   point: THREE.Vector3;
   headshot: boolean;
@@ -176,15 +198,24 @@ export interface DestinyBossRayHit {
 const DESTINY_SUMMON_COLOR = '#ff8a5c';
 
 const BOSS_NAMES = {
-  mini: 'Mini Abomination',
-  big: 'Starfall Colossus',
+  captain: 'Captain',
+  sepiks: 'Sepiks Prime',
 } as const;
 
-type ProjectileVisualKind = 'smg' | 'lmg' | 'sniper';
+type ProjectileVisualKind =
+  | 'smg'
+  | 'lmg'
+  | 'sniper'
+  | 'arc'
+  | 'shank'
+  | 'shrapnel'
+  | 'voidOrb'
+  | 'beam'
+  | 'arcOrb';
 
 interface DestinyEnemyProjectile {
   id: number;
-  weaponId: WeaponId;
+  visual: ProjectileVisualKind;
   x: number;
   y: number;
   z: number;
@@ -200,16 +231,23 @@ interface DestinyEnemyProjectile {
   ownerId: string;
   ownerName: string;
   whizPlayed: boolean;
+  splashRadius: number;
   mesh: THREE.Mesh;
 }
 
 const PROJECTILE_VISUALS: Record<
   ProjectileVisualKind,
-  { length: number; radius: number; color: string; opacity: number }
+  { length: number; radius: number; color: string; opacity: number; orb?: boolean }
 > = {
   smg: { length: 0.7, radius: 0.038, color: '#ff7a5a', opacity: 0.95 },
   lmg: { length: 1.05, radius: 0.058, color: '#ffad4a', opacity: 0.96 },
   sniper: { length: 1.8, radius: 0.072, color: '#fff0a8', opacity: 1 },
+  arc: { length: 1.35, radius: 0.055, color: '#9af8ff', opacity: 1 },
+  shank: { length: 0.52, radius: 0.034, color: '#6fefff', opacity: 0.96 },
+  shrapnel: { length: 0.24, radius: 0.04, color: '#ffb24a', opacity: 0.96 },
+  voidOrb: { length: 0.55, radius: 0.26, color: '#c480ff', opacity: 0.95, orb: true },
+  beam: { length: 2.6, radius: 0.16, color: '#d9a6ff', opacity: 0.98 },
+  arcOrb: { length: 0.36, radius: 0.16, color: '#7df6ff', opacity: 0.96, orb: true },
 };
 
 function projectileVisualKind(weaponId: WeaponId): ProjectileVisualKind {
@@ -223,6 +261,7 @@ export class DestinyMode {
   private levelValue = 1;
   private waveValue = 0;
   private clock = 0;
+  private lastDt = 1 / 60;
   private startedAt = performance.now();
   private killsValue = 0;
   private disposed = false;
@@ -240,8 +279,8 @@ export class DestinyMode {
   private waveClearAt: number | null = null;
   private nextBossId = 1;
   private bosses: DestinyBossActor[] = [];
-  private nextZombieId = 1;
-  private zombies: DestinyZombieActor[] = [];
+  private nextMinionId = 1;
+  private minions: DestinyMinionActor[] = [];
   private readonly aimAssistPool = new Map<number, AimAssistTarget>();
   private readonly aimAssistBuffer: AimAssistTarget[] = [];
 
@@ -253,13 +292,30 @@ export class DestinyMode {
   private portalOpenedAt = -Infinity;
 
   private projectiles: DestinyEnemyProjectile[] = [];
+  private arcGrenades: Array<{
+    mesh: THREE.Mesh;
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    explodeAt: number;
+    landed: boolean;
+  }> = [];
   private projectileSeq = 1;
   private readonly projectilePool: Record<ProjectileVisualKind, THREE.Mesh[]> = {
     smg: [],
     lmg: [],
     sniper: [],
+    arc: [],
+    shank: [],
+    shrapnel: [],
+    voidOrb: [],
+    beam: [],
+    arcOrb: [],
   };
-  private readonly projectileGeos = new Map<ProjectileVisualKind, THREE.CylinderGeometry>();
+  private readonly projectileGeos = new Map<ProjectileVisualKind, THREE.BufferGeometry>();
   private readonly projectileMats = new Map<ProjectileVisualKind, THREE.MeshBasicMaterial>();
   private readonly projPrev = new THREE.Vector3();
   private readonly projDir = new THREE.Vector3();
@@ -308,9 +364,9 @@ export class DestinyMode {
     return count;
   }
 
-  private get aliveZombieCount(): number {
+  private get aliveMinionCount(): number {
     let count = 0;
-    for (const zombie of this.zombies) if (zombie.alive) count++;
+    for (const minion of this.minions) if (minion.alive) count++;
     return count;
   }
 
@@ -318,27 +374,31 @@ export class DestinyMode {
     return (
       this.queue.length +
       (this.miniBossPending ? 1 : 0) +
-      this.host.destinyAliveBots() +
       this.aliveBossCount +
-      this.aliveZombieCount
+      this.aliveMinionCount
     );
   }
 
   private get aliveEnemies(): number {
-    return this.host.destinyAliveBots() + this.aliveBossCount + this.aliveZombieCount;
+    return this.aliveBossCount + this.aliveMinionCount;
   }
 
   get bossHud(): DestinyBossHud | null {
+    let chosen: DestinyBossActor | null = null;
     for (const boss of this.bosses) {
       if (!boss.alive) continue;
-      return {
-        name: BOSS_NAMES[boss.kind],
-        health: Math.max(0, boss.hp),
-        maxHealth: boss.maxHp,
-        kind: boss.kind,
-      };
+      if (!chosen || (boss.kind === 'sepiks' && chosen.kind !== 'sepiks')) chosen = boss;
     }
-    return null;
+    if (!chosen) return null;
+    return {
+      name: BOSS_NAMES[chosen.kind],
+      health: Math.max(0, chosen.hp),
+      maxHealth: chosen.maxHp,
+      kind: chosen.kind === 'captain' ? 'mini' : 'big',
+      shield: chosen.maxShield > 0 ? Math.max(0, chosen.shield) : undefined,
+      maxShield: chosen.maxShield > 0 ? chosen.maxShield : undefined,
+      enraged: chosen.kind === 'sepiks' ? chosen.enraged : undefined,
+    };
   }
 
   getStateHud(): DestinyStateHud {
@@ -453,7 +513,9 @@ export class DestinyMode {
     this.animatePortal(dt);
 
     if (this.stageValue === 'weaponSelect' || this.stageValue === 'levelClear') {
-      this.updateBossDeathAnimations(dt);
+      for (const boss of this.bosses) {
+        if (!boss.alive) boss.rig.updateDeath(dt);
+      }
       return;
     }
 
@@ -496,29 +558,18 @@ export class DestinyMode {
     if (this.stageValue === 'combat') {
       this.updateSpawning();
       this.updateBosses(dt);
-      this.updateZombies(dt);
+      this.updateMinions(dt);
       this.updateEnemyProjectiles(dt);
+      this.updateArcGrenades(dt);
       this.checkWaveProgress();
     }
   }
 
   private beginWave(wave: number): void {
-    const count = rollDestinyGruntCount();
-    const { zombies, bots } = destinyBasicEnemyComposition(count);
-    const entries: DestinyQueueEntry[] = [];
-    for (let i = 0; i < bots; i++) {
-      entries.push({
-        kind: 'bot',
-        classId: TDM_CLASS_ORDER[Math.floor(Math.random() * TDM_CLASS_ORDER.length)],
-      });
-    }
-    for (let i = 0; i < zombies; i++) {
-      entries.push({ kind: 'zombie' });
-    }
-    for (let i = entries.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [entries[i], entries[j]] = [entries[j], entries[i]];
-    }
+    const entries: DestinyQueueEntry[] = rollDestinyFallenWave(wave).map((kind) => ({
+      kind,
+      summoned: false,
+    }));
     this.queue = entries;
     this.waveValue = wave;
     this.waveClearAt = null;
@@ -529,14 +580,16 @@ export class DestinyMode {
     this.host.store.emit({
       type: 'banner',
       text: `LEVEL ${this.levelValue} · WAVE ${wave}/${DESTINY_WAVES_PER_LEVEL}`,
-      sub: wave === DESTINY_WAVES_PER_LEVEL ? 'Final wave — mini boss incoming' : `${count} hostiles inbound`,
+      sub:
+        wave === DESTINY_WAVES_PER_LEVEL
+          ? 'Final wave — Captain inbound'
+          : `${entries.length} Fallen hostiles inbound`,
       tone: wave === DESTINY_WAVES_PER_LEVEL ? 'danger' : 'warn',
       duration: 2300,
     });
   }
 
   private updateSpawning(): void {
-    const player = this.host.player;
     let guard = 0;
     while (this.queue.length > 0 && this.clock >= this.nextSpawnAt && guard < 4) {
       guard++;
@@ -547,21 +600,17 @@ export class DestinyMode {
         spawn.x,
         spawnGroundY,
         spawn.z,
-        DESTINY_SUMMON_COLOR,
-        0.85,
+        entry.summoned ? '#b25cff' : DESTINY_SUMMON_COLOR,
+        entry.summoned ? 0.7 : 0.85,
       );
-      const hp = Math.round(
-        100 * (1 + 0.2 * (this.levelValue - 1)) * DESTINY_DIFFICULTY[this.difficulty].enemyHpMult,
-      );
-      if (entry.kind === 'zombie') this.spawnBasicZombie(spawn, hp);
-      else this.host.destinySpawnGrunt(spawn, entry.classId, hp);
+      const hp = fallenMinionHealth(entry.kind, this.levelValue, this.difficulty);
+      this.spawnMinion(entry.kind, spawn, hp);
       this.nextSpawnAt = this.clock + 0.55 + Math.random() * 0.45;
     }
     if (this.miniBossPending && this.clock >= this.miniBossSpawnAt) {
       this.miniBossPending = false;
-      this.spawnBoss('mini');
+      this.spawnBoss('captain');
     }
-    void player;
   }
 
   private pickSpawnPoint(): { x: number; z: number } {
@@ -575,19 +624,21 @@ export class DestinyMode {
   }
 
   // -------------------------------------------------------------------------
-  // Basic melee zombies (walker): 60% of each wave's basic enemies
+  // Fallen minions: Dreg melee / Vandal ranged / Shank flying drone
   // -------------------------------------------------------------------------
 
-  private spawnBasicZombie(spawn: { x: number; z: number }, hp: number): void {
-    const def = ZOMBIE_KINDS.walker;
-    const rig = createZombieRig('walker');
-    const y = this.host.world.groundHeight(spawn.x, spawn.z);
+  private spawnMinion(kind: FallenMinionKind, spawn: { x: number; z: number }, hp: number): void {
+    const def = FALLEN_MINIONS[kind];
+    const rig = createFallenRig(kind);
+    const groundY = this.host.world.groundHeight(spawn.x, spawn.z);
+    const y = kind === 'shank' ? groundY + def.hoverHeight : groundY;
     const yaw = Math.atan2(-(this.host.player.x - spawn.x), -(this.host.player.z - spawn.z));
     rig.root.position.set(spawn.x, y, spawn.z);
     rig.root.rotation.y = yaw;
     this.host.world.scene.add(rig.root);
-    this.zombies.push({
-      id: this.nextZombieId++,
+    this.minions.push({
+      id: this.nextMinionId++,
+      kind,
       def,
       rig,
       x: spawn.x,
@@ -596,195 +647,491 @@ export class DestinyMode {
       yaw,
       hp,
       maxHp: hp,
-      speed: def.speed * DESTINY_ZOMBIE_SPEED_MULT,
-      damage: destinyEnemyDamage(this.levelValue, this.difficulty, def.damage),
-      attackRange: def.attackRange,
-      attackInterval: def.attackInterval * DESTINY_ZOMBIE_ATTACK_INTERVAL_MULT,
-      attackWindup: def.windup,
-      attackDuration: 0.66,
+      speed: def.speed,
+      damage: def.damage,
       alive: true,
       deathAt: 0,
       removeFlag: false,
-      attack: null,
-      nextAttackAt: this.clock + 1.0 + Math.random() * 0.7,
+      state: 'move',
+      stateT: 0,
+      stateDuration: 0,
+      stateHitDone: false,
+      nextAttackAt: this.clock + (kind === 'dreg' ? 0.8 : 1.15) + Math.random() * 0.6,
+      nextBurstAt: 0,
+      burstLeft: 0,
+      nextShotAt: 0,
+      orbitAngle: Math.random() * Math.PI * 2,
+      orbitDir: Math.random() < 0.5 ? -1 : 1,
+      orbitRadius: kind === 'shank' ? 8.5 + Math.random() * 3 : 9 + Math.random() * 3,
+      staggerUntil: 0,
+      hasLos: false,
+      nextLosAt: 0,
+      nextGrenadeAt: this.clock + 2.6 + Math.random() * 1.8,
       path: null,
       pathIndex: 0,
       nextPathAt: 0,
-      growlAt: this.clock + 1.2 + Math.random() * 1.6,
+      growlAt: this.clock + 1.2 + Math.random() * 2.0,
     });
   }
 
-  private updateZombies(dt: number): void {
-    const player = this.host.player;
-    for (const zombie of this.zombies) {
-      if (!zombie.alive) {
-        zombie.rig.updateDeath(dt);
-        if (this.clock - zombie.deathAt > 2.4) zombie.removeFlag = true;
+  private updateMinions(dt: number): void {
+    this.lastDt = dt;
+    for (const minion of this.minions) {
+      if (!minion.alive) {
+        minion.rig.updateDeath(dt);
+        if (this.clock - minion.deathAt > 2.4) minion.removeFlag = true;
         continue;
       }
-      if (this.clock >= zombie.growlAt) {
-        zombie.growlAt = this.clock + 3.6 + Math.random() * 2.8;
-        this.host.audio.zombieGrowl('walker', { x: zombie.x, y: zombie.y + 1.1, z: zombie.z });
+      if (this.clock >= minion.growlAt) {
+        minion.growlAt = this.clock + 4.5 + Math.random() * 3.5;
+        this.host.audio.fallenGrowl(minion.kind, {
+          x: minion.x,
+          y: minion.y + (minion.kind === 'shank' ? 0 : 1.1),
+          z: minion.z,
+        });
       }
-
-      const dx = player.x - zombie.x;
-      const dz = player.z - zombie.z;
-      const dist = Math.hypot(dx, dz);
-      const vertical = Math.abs(player.y - zombie.y);
-      zombie.yaw = Math.atan2(-dx, -dz);
-
-      if (zombie.attack) {
-        const attack = zombie.attack;
-        attack.t += dt;
-        const progress = Math.min(1, attack.t / zombie.attackDuration);
-        if (!attack.hitDone && attack.t >= zombie.attackWindup) {
-          attack.hitDone = true;
-          if (player.alive && dist <= zombie.attackRange + 0.18 && vertical < 1.25) {
-            this.host.destinyDamagePlayer(zombie.damage, zombie.def.name, {
-              x: zombie.x,
-              z: zombie.z,
-              id: `destiny-zombie-${zombie.id}`,
-              cause: 'melee',
-            });
-          }
-          this.host.audio.zombieAttack({ x: zombie.x, y: zombie.y + 1.1, z: zombie.z });
-        }
-        if (attack.t >= zombie.attackDuration) {
-          zombie.attack = null;
-          zombie.nextAttackAt = this.clock + zombie.attackInterval;
-        }
-        this.presentZombie(zombie, dt, 0, 'attack', progress);
-        continue;
-      }
-
-      if (
-        player.alive &&
-        dist <= zombie.attackRange + 0.1 &&
-        vertical < 1.25 &&
-        this.clock >= zombie.nextAttackAt
-      ) {
-        zombie.attack = { t: 0, hitDone: false };
-        this.presentZombie(zombie, dt, 0, 'attack', 0);
-        continue;
-      }
-
-      const speedRatio = this.moveZombie(zombie, dt);
-      this.presentZombie(zombie, dt, speedRatio, 'walk', 0);
-      if (!player.alive) break;
+      if (minion.kind === 'dreg') this.updateDreg(minion, dt);
+      else if (minion.kind === 'vandal') this.updateVandal(minion, dt);
+      else this.updateShank(minion, dt);
+      if (minion.removeFlag) continue;
     }
-
-    this.separateZombies();
-    for (let i = this.zombies.length - 1; i >= 0; i--) {
-      const zombie = this.zombies[i];
-      if (!zombie.removeFlag) continue;
-      zombie.rig.dispose();
-      zombie.rig.root.parent?.remove(zombie.rig.root);
-      this.aimAssistPool.delete(-zombie.id);
-      this.zombies.splice(i, 1);
+    for (let i = this.minions.length - 1; i >= 0; i--) {
+      const minion = this.minions[i];
+      if (!minion.removeFlag) continue;
+      minion.rig.dispose();
+      this.aimAssistPool.delete(-minion.id);
+      this.minions.splice(i, 1);
     }
   }
 
-  private separateZombies(): void {
-    for (let i = 0; i < this.zombies.length; i++) {
-      const a = this.zombies[i];
-      if (!a.alive) continue;
-      for (let j = i + 1; j < this.zombies.length; j++) {
-        const b = this.zombies[j];
-        if (!b.alive) continue;
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const min = (a.def.radius + b.def.radius) * 0.92;
-        const dist = Math.hypot(dx, dz);
-        if (dist <= 0.001 || dist >= min) continue;
-        const push = (min - dist) * 0.5;
-        const nx = dx / dist;
-        const nz = dz / dist;
-        const ar = this.host.world.collideMove(a.x - nx * push, a.z - nz * push, a.def.radius, a.y);
-        const br = this.host.world.collideMove(b.x + nx * push, b.z + nz * push, b.def.radius, b.y);
-        a.x = ar.x;
-        a.z = ar.z;
-        a.y = this.host.world.groundHeight(a.x, a.z, a.y);
-        b.x = br.x;
-        b.z = br.z;
-        b.y = this.host.world.groundHeight(b.x, b.z, b.y);
-      }
+  private updateDreg(minion: DestinyMinionActor, dt: number): void {
+    const player = this.host.player;
+    const dx = player.x - minion.x;
+    const dz = player.z - minion.z;
+    const dist = Math.hypot(dx, dz);
+    const vertical = Math.abs(player.y - minion.y);
+    minion.yaw = Math.atan2(-dx, -dz);
+    if (minion.state === 'stagger') {
+      minion.stateT += dt;
+      this.presentMinion(minion, 'stagger', 0, Math.min(1, minion.stateT / 0.35));
+      if (minion.stateT >= minion.stateDuration) minion.state = 'move';
+      return;
     }
+    if (minion.state === 'throw') {
+      minion.stateT += dt;
+      const progress = Math.min(1, minion.stateT / minion.stateDuration);
+      if (!minion.stateHitDone && minion.stateT >= 0.3) {
+        minion.stateHitDone = true;
+        this.throwDregGrenade(minion);
+        this.host.audio.fallenAttack('dreg', { x: minion.x, y: minion.y + 1.1, z: minion.z });
+      }
+      this.presentMinion(minion, 'attack', 0, progress);
+      if (minion.stateT >= minion.stateDuration) {
+        minion.state = 'move';
+        minion.nextAttackAt = this.clock + 0.6;
+      }
+      return;
+    }
+    if (minion.state === 'melee') {
+      minion.stateT += dt;
+      const progress = Math.min(1, minion.stateT / minion.stateDuration);
+      if (!minion.stateHitDone && minion.stateT >= minion.def.attackWindup) {
+        minion.stateHitDone = true;
+        if (player.alive && dist <= minion.def.attackRange + 0.4 && vertical < 1.3) {
+          this.host.destinyDamagePlayer(
+            fallenEnemyDamage(this.levelValue, this.difficulty, minion.def.damage),
+            minion.def.name,
+            { x: minion.x, z: minion.z, id: `destiny-minion-${minion.id}`, cause: 'melee' },
+          );
+        }
+        this.host.audio.fallenAttack('dreg', { x: minion.x, y: minion.y + 1.1, z: minion.z });
+      }
+      this.presentMinion(minion, 'attack', 0, progress);
+      if (minion.stateT >= minion.stateDuration) {
+        minion.state = 'move';
+        minion.nextAttackAt = this.clock + minion.def.attackInterval;
+      }
+      return;
+    }
+    const heightGap = player.y - minion.y;
+    const unreachable = heightGap > 1.5;
+    if (
+      unreachable &&
+      dist > 3.5 &&
+      dist < 15 &&
+      this.clock >= minion.nextGrenadeAt
+    ) {
+      minion.state = 'throw';
+      minion.stateT = 0;
+      minion.stateDuration = 0.62;
+      minion.stateHitDone = false;
+      minion.nextGrenadeAt = this.clock + 4.2 + Math.random() * 1.8;
+      this.presentMinion(minion, 'attack', 0, 0);
+      return;
+    }
+    const speedRatio = this.moveGroundMinion(minion, dt, player.x, player.z);
+    if (dist <= minion.def.attackRange && vertical < 1.35 && this.clock >= minion.nextAttackAt) {
+      minion.state = 'melee';
+      minion.stateT = 0;
+      minion.stateDuration = minion.def.attackDuration;
+      minion.stateHitDone = false;
+      this.presentMinion(minion, 'attack', 0, 0);
+      return;
+    }
+    this.presentMinion(minion, speedRatio > 0.06 ? 'walk' : 'idle', speedRatio);
   }
 
-  private moveZombie(zombie: DestinyZombieActor, dt: number): number {
+  private updateVandal(minion: DestinyMinionActor, dt: number): void {
     const player = this.host.player;
-    const directDist = Math.hypot(player.x - zombie.x, player.z - zombie.z);
-    if (!zombie.path || this.clock >= zombie.nextPathAt) {
-      zombie.path = this.host.world.nav.findPath(zombie.x, zombie.z, player.x, player.z);
-      zombie.pathIndex = 0;
-      zombie.nextPathAt = this.clock + 0.55 + Math.random() * 0.2;
+    const dx = player.x - minion.x;
+    const dz = player.z - minion.z;
+    const dist = Math.hypot(dx, dz);
+    const vertical = Math.abs(player.y - minion.y);
+    minion.yaw = Math.atan2(-dx, -dz);
+    if (this.clock >= minion.nextLosAt) {
+      minion.hasLos = this.hasLineOfSightToPlayer(minion.x, minion.y + 1.55, minion.z);
+      minion.nextLosAt = this.clock + 0.22;
     }
-    let targetX = player.x;
-    let targetZ = player.z;
-    if (zombie.path && zombie.pathIndex < zombie.path.length) {
-      let next = zombie.path[zombie.pathIndex];
-      while (next && Math.hypot(next.x - zombie.x, next.z - zombie.z) < 0.35) {
-        zombie.pathIndex++;
-        next = zombie.path[zombie.pathIndex];
+    const inRange = dist <= minion.def.attackRange && dist >= 4.2 && vertical < 2.4;
+    if (minion.state === 'melee') {
+      minion.stateT += dt;
+      const progress = Math.min(1, minion.stateT / minion.stateDuration);
+      if (!minion.stateHitDone && minion.stateT >= 0.2) {
+        minion.stateHitDone = true;
+        if (player.alive && dist <= 2.4 && vertical < 1.3) {
+          this.host.destinyDamagePlayer(
+            fallenEnemyDamage(this.levelValue, this.difficulty, minion.def.damage * 0.85),
+            minion.def.name,
+            { x: minion.x, z: minion.z, id: `destiny-minion-${minion.id}`, cause: 'melee' },
+          );
+          this.host.destinyKnockbackPlayer(4.5, minion.x, minion.z);
+        }
+        this.host.audio.fallenAttack('vandal', { x: minion.x, y: minion.y + 1.2, z: minion.z });
+      }
+      this.presentMinion(minion, 'attack', 0, progress);
+      if (minion.stateT >= minion.stateDuration) {
+        minion.state = 'cooldown';
+        minion.stateT = 0;
+        minion.stateDuration = 0.8;
+        minion.nextAttackAt = this.clock + 1.9;
+      }
+      return;
+    }
+    if (minion.state === 'aim') {
+      minion.stateT += dt;
+      const progress = Math.min(1, minion.stateT / minion.stateDuration);
+      if (Math.floor(minion.stateT / 0.14) !== Math.floor((minion.stateT - dt) / 0.14)) {
+        const muzzle = this.actorPoint(minion.x, minion.y, minion.z, minion.yaw, 0.86, 1.28, 0.16);
+        const target = new THREE.Vector3(player.x, player.y + 1.15, player.z);
+        this.host.effects.spawnTracer(muzzle, target, '#9af8ff', 0.006, 0.12);
+      }
+      this.presentMinion(minion, 'aim', 0, progress);
+      if (minion.stateT >= minion.stateDuration) {
+        minion.state = 'burst';
+        minion.stateT = 0;
+        minion.stateDuration = 0.55;
+        minion.burstLeft = 1 + Math.floor(Math.random() * 3);
+        minion.nextShotAt = this.clock;
+      }
+      return;
+    }
+    if (minion.state === 'burst') {
+      minion.stateT += dt;
+      if (minion.burstLeft > 0 && this.clock >= minion.nextShotAt) {
+        minion.burstLeft--;
+        minion.nextShotAt = this.clock + 0.14;
+        this.fireVandalBolt(minion);
+      }
+      this.presentMinion(minion, 'fire', 0, Math.min(1, minion.stateT / minion.stateDuration));
+      if (minion.burstLeft <= 0 && this.clock >= minion.nextShotAt) {
+        minion.state = 'cooldown';
+        minion.stateT = 0;
+        minion.stateDuration = 1.2 + Math.random() * 0.7;
+        minion.nextAttackAt =
+          this.clock + minion.def.attackInterval * DESTINY_ENEMY_AGGRESSION.burstPauseMult;
+      }
+      return;
+    }
+    if (minion.state === 'cooldown') {
+      minion.stateT += dt;
+      if (minion.stateT >= minion.stateDuration) minion.state = 'move';
+      const sr = this.moveVandal(minion, dt, dist);
+      this.presentMinion(minion, sr > 0.06 ? 'walk' : 'idle', sr);
+      return;
+    }
+    if (dist <= 2.1 && vertical < 1.3 && this.clock >= minion.nextAttackAt) {
+      minion.state = 'melee';
+      minion.stateT = 0;
+      minion.stateDuration = 0.5;
+      minion.stateHitDone = false;
+      this.presentMinion(minion, 'attack', 0, 0);
+      return;
+    }
+    if (minion.hasLos && inRange && this.clock >= minion.nextAttackAt) {
+      minion.state = 'aim';
+      minion.stateT = 0;
+      minion.stateDuration = minion.def.attackWindup * DESTINY_ENEMY_AGGRESSION.reactionMult;
+      this.host.audio.fallenAim('vandal', { x: minion.x, y: minion.y + 1.4, z: minion.z });
+      const muzzle = this.actorPoint(minion.x, minion.y, minion.z, minion.yaw, 0.86, 1.28, 0.16);
+      const target = new THREE.Vector3(player.x, player.y + 1.15, player.z);
+      this.host.effects.spawnTracer(muzzle, target, '#9af8ff', 0.006, 0.16);
+      this.presentMinion(minion, 'aim', 0, 0);
+      return;
+    }
+    const sr = this.moveVandal(minion, dt, dist);
+    this.presentMinion(minion, sr > 0.06 ? 'walk' : 'idle', sr);
+  }
+
+  private moveVandal(minion: DestinyMinionActor, dt: number, dist: number): number {
+    const player = this.host.player;
+    minion.orbitAngle += minion.orbitDir * dt * (dist < 5.5 ? 0.75 : 0.35);
+    let targetX: number;
+    let targetZ: number;
+    if (dist < 5.5) {
+      const ax = minion.x - player.x;
+      const az = minion.z - player.z;
+      const al = Math.hypot(ax, az) || 1;
+      targetX = minion.x + (ax / al) * 5;
+      targetZ = minion.z + (az / al) * 5;
+    } else {
+      const radius = minion.hasLos ? minion.orbitRadius : 7.5;
+      targetX = player.x + Math.cos(minion.orbitAngle) * radius;
+      targetZ = player.z + Math.sin(minion.orbitAngle) * radius;
+    }
+    targetX = Math.max(-13.2, Math.min(13.2, targetX));
+    targetZ = Math.max(-13.2, Math.min(13.2, targetZ));
+    return this.moveGroundMinion(minion, dt, targetX, targetZ);
+  }
+
+  private updateShank(minion: DestinyMinionActor, dt: number): void {
+    const player = this.host.player;
+    const dx = player.x - minion.x;
+    const dz = player.z - minion.z;
+    minion.yaw = Math.atan2(-dx, -dz);
+    const moveFactor = minion.state === 'burst' ? 0.45 : minion.state === 'aim' ? 0.3 : 1;
+    minion.orbitAngle += minion.orbitDir * dt * 0.62 * moveFactor;
+    const targetX = Math.max(-13.5, Math.min(13.5, player.x + Math.cos(minion.orbitAngle) * minion.orbitRadius));
+    const targetZ = Math.max(-13.5, Math.min(13.5, player.z + Math.sin(minion.orbitAngle) * minion.orbitRadius));
+    const toX = targetX - minion.x;
+    const toZ = targetZ - minion.z;
+    const toLen = Math.hypot(toX, toZ);
+    if (toLen > 0.05) {
+      const step = Math.min(toLen, minion.speed * moveFactor * dt);
+      minion.x += (toX / toLen) * step;
+      minion.z += (toZ / toLen) * step;
+    }
+    const groundY = this.host.world.groundHeight(minion.x, minion.z);
+    const targetY = groundY + minion.def.hoverHeight + Math.sin(this.clock * 2.2 + minion.id) * 0.22;
+    minion.y += (targetY - minion.y) * Math.min(1, dt * 2.3);
+    if (minion.state === 'aim') {
+      minion.stateT += dt;
+      this.presentMinion(minion, 'aim', 0, Math.min(1, minion.stateT / minion.stateDuration));
+      if (minion.stateT >= minion.stateDuration) {
+        minion.state = 'burst';
+        minion.stateT = 0;
+        minion.burstLeft = 9;
+        minion.nextShotAt = this.clock;
+      }
+      return;
+    }
+    if (minion.state === 'burst') {
+      minion.stateT += dt;
+      if (minion.burstLeft > 0 && this.clock >= minion.nextShotAt) {
+        minion.burstLeft--;
+        minion.nextShotAt = this.clock + 0.16;
+        this.fireShankBolt(minion);
+      }
+      this.presentMinion(minion, 'attack', 0, Math.min(1, minion.stateT / minion.stateDuration));
+      if (minion.stateT >= minion.stateDuration || minion.burstLeft <= 0) {
+        minion.state = 'cooldown';
+        minion.stateT = 0;
+        minion.stateDuration = 0.8;
+        minion.nextAttackAt =
+          this.clock + minion.def.attackInterval * DESTINY_ENEMY_AGGRESSION.burstPauseMult;
+      }
+      return;
+    }
+    if (minion.state === 'cooldown') {
+      minion.stateT += dt;
+      if (minion.stateT >= minion.stateDuration) minion.state = 'move';
+    } else if (this.clock >= minion.nextAttackAt) {
+      minion.state = 'aim';
+      minion.stateT = 0;
+      minion.stateDuration = minion.def.attackWindup;
+      minion.stateHitDone = false;
+    }
+    this.presentMinion(minion, 'idle', 0);
+  }
+
+  private hasLineOfSightToPlayer(x: number, y: number, z: number): boolean {
+    const player = this.host.player;
+    const origin = new THREE.Vector3(x, y, z);
+    const target = new THREE.Vector3(player.x, player.y + 1.15, player.z);
+    const dir = target.clone().sub(origin);
+    const dist = dir.length();
+    if (dist < 0.05) return true;
+    dir.multiplyScalar(1 / dist);
+    const hit = this.host.world.raycast(origin, dir, dist);
+    return hit === null || hit.distance >= dist - 0.25;
+  }
+
+  private actorPoint(
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    forward: number,
+    height: number,
+    side = 0,
+  ): THREE.Vector3 {
+    const fx = -Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+    const rx = Math.cos(yaw);
+    const rz = -Math.sin(yaw);
+    return new THREE.Vector3(x + fx * forward + rx * side, y + height, z + fz * forward + rz * side);
+  }
+
+  private fireVandalBolt(minion: DestinyMinionActor): void {
+    const player = this.host.player;
+    const muzzle = this.actorPoint(minion.x, minion.y, minion.z, minion.yaw, 0.86, 1.28, 0.16);
+    const target = new THREE.Vector3(
+      player.x + (Math.random() - 0.5) * 0.45,
+      player.y + 1.15 + (Math.random() - 0.5) * 0.3,
+      player.z + (Math.random() - 0.5) * 0.45,
+    );
+    const dir = target.sub(muzzle).normalize();
+    this.spawnFallenProjectile(
+      'arc',
+      muzzle,
+      dir,
+      17,
+      fallenEnemyDamage(this.levelValue, this.difficulty, minion.def.damage),
+      minion.def.attackRange + 8,
+      minion.x,
+      minion.z,
+      `destiny-minion-${minion.id}`,
+      minion.def.name,
+    );
+    this.host.effects.spawnMuzzleFlash(muzzle, 0.3);
+    this.host.audio.fallenShot('vandal', { x: minion.x, y: minion.y + 1.35, z: minion.z });
+  }
+
+  private fireShankBolt(minion: DestinyMinionActor): void {
+    const player = this.host.player;
+    const side = (minion.burstLeft % 2 === 0 ? 1 : -1) * 0.24;
+    const muzzle = this.actorPoint(minion.x, minion.y, minion.z, minion.yaw, 0.32, -0.25, side);
+    const target = new THREE.Vector3(
+      player.x + (Math.random() - 0.5) * 0.7,
+      player.y + 1.1 + (Math.random() - 0.5) * 0.45,
+      player.z + (Math.random() - 0.5) * 0.7,
+    );
+    const dir = target.sub(muzzle).normalize();
+    this.spawnFallenProjectile(
+      'shank',
+      muzzle,
+      dir,
+      18,
+      fallenEnemyDamage(this.levelValue, this.difficulty, minion.def.damage),
+      minion.def.attackRange + 5,
+      minion.x,
+      minion.z,
+      `destiny-minion-${minion.id}`,
+      minion.def.name,
+    );
+    this.host.effects.spawnMuzzleFlash(muzzle, 0.18);
+    this.host.audio.fallenShot('shank', { x: minion.x, y: minion.y, z: minion.z });
+  }
+
+  private moveGroundMinion(
+    minion: DestinyMinionActor,
+    dt: number,
+    targetX: number,
+    targetZ: number,
+  ): number {
+    const player = this.host.player;
+    const directDist = Math.hypot(player.x - minion.x, player.z - minion.z);
+    if (!minion.path || this.clock >= minion.nextPathAt) {
+      minion.path = this.host.world.nav.findPath(minion.x, minion.z, targetX, targetZ);
+      minion.pathIndex = 0;
+      minion.nextPathAt = this.clock + 0.55 + Math.random() * 0.2;
+    }
+    let tx = targetX;
+    let tz = targetZ;
+    if (minion.path && minion.pathIndex < minion.path.length) {
+      let next = minion.path[minion.pathIndex];
+      while (next && Math.hypot(next.x - minion.x, next.z - minion.z) < 0.35) {
+        next = minion.path[++minion.pathIndex];
       }
       if (next) {
-        targetX = next.x;
-        targetZ = next.z;
+        tx = next.x;
+        tz = next.z;
       }
     }
-    const dx = targetX - zombie.x;
-    const dz = targetZ - zombie.z;
+    const dx = tx - minion.x;
+    const dz = tz - minion.z;
     const len = Math.hypot(dx, dz);
-    if (len < 0.01 || directDist < zombie.attackRange * 0.72) return 0;
-    const step = Math.min(len, zombie.speed * dt);
+    if (len < 0.01 || directDist < 0.1) return 0;
+    const step = Math.min(len, minion.speed * dt);
     const ux = dx / len;
     const uz = dz / len;
     const res = this.host.world.collideMove(
-      zombie.x + ux * step,
-      zombie.z + uz * step,
-      zombie.def.radius,
-      zombie.y,
+      minion.x + ux * step,
+      minion.z + uz * step,
+      minion.def.radius,
+      minion.y,
     );
-    const ground = this.host.world.groundHeight(res.x, res.z, zombie.y);
+    const ground = this.host.world.groundHeight(res.x, res.z, minion.y);
     let moved = 0;
-    if (ground - zombie.y <= 0.42) {
-      moved = Math.hypot(res.x - zombie.x, res.z - zombie.z);
-      zombie.x = res.x;
-      zombie.z = res.z;
-      zombie.y = ground;
+    if (ground - minion.y <= 0.42) {
+      moved = Math.hypot(res.x - minion.x, res.z - minion.z);
+      minion.x = res.x;
+      minion.z = res.z;
+      minion.y = ground;
     }
-    return moved / Math.max(dt * zombie.speed, 0.001);
+    return moved / Math.max(dt * minion.speed, 0.001);
   }
 
-  private presentZombie(
-    zombie: DestinyZombieActor,
-    dt: number,
+  private presentMinion(
+    minion: DestinyMinionActor,
+    anim: FallenAnim,
     speedRatio: number,
-    anim: ZombieAnim,
-    progress: number,
+    progress = 0,
   ): void {
-    zombie.rig.root.position.set(zombie.x, zombie.y, zombie.z);
-    zombie.rig.root.rotation.y = zombie.yaw;
-    zombie.rig.update(dt, speedRatio, anim, progress);
+    minion.rig.root.position.set(minion.x, minion.y, minion.z);
+    minion.rig.root.rotation.y = minion.yaw;
+    minion.rig.update(this.lastDt, speedRatio, anim, progress);
   }
 
-  private spawnBoss(kind: 'mini' | 'big'): void {
-    const isMini = kind === 'mini';
-    const sourceKind = isMini ? 'walker' : 'brute';
-    const def = ZOMBIE_KINDS[sourceKind];
-    const scale = isMini ? DESTINY_MINI_BOSS_SCALE : DESTINY_BIG_BOSS_SCALE;
-    const rig = createZombieRig(sourceKind);
-    rig.root.scale.setScalar(scale);
-    const x = DESTINY_BOSS_SPAWN.x;
-    const z = DESTINY_BOSS_SPAWN.z;
-    const y = this.host.world.groundHeight(x, z);
+  // -------------------------------------------------------------------------
+  // Bosses: Captain (arc shield mini-boss) and Sepiks Prime (Servitor)
+  // -------------------------------------------------------------------------
+
+  private spawnBoss(kind: 'captain' | 'sepiks', spawn?: { x: number; z: number }): void {
+    const rig = createFallenRig(kind);
+    const x = spawn ? spawn.x : kind === 'captain' ? DESTINY_BOSS_SPAWN.x : SEPIKS_ANCHORS[0].x;
+    const z = spawn ? spawn.z : kind === 'captain' ? DESTINY_BOSS_SPAWN.z : SEPIKS_ANCHORS[0].z;
+    const groundY = this.host.world.groundHeight(x, z);
+    const y = kind === 'sepiks' ? SEPIKS_ANCHORS[0].y : groundY;
+    const yaw = Math.atan2(-(this.host.player.x - x), -(this.host.player.z - z));
     rig.root.position.set(x, y, z);
+    rig.root.rotation.y = yaw;
     this.host.world.scene.add(rig.root);
-    this.host.effects.spawnSummonBeacon(x, y, z, DESTINY_SUMMON_COLOR, 1.7, 1.6, 1.2);
-    const maxHp = isMini
-      ? destinyMiniBossHealth(this.levelValue, this.difficulty)
-      : destinyBigBossHealth(this.levelValue, this.difficulty);
-    const radius = isMini ? def.radius * scale : 1.25;
+    this.host.effects.spawnSummonBeacon(
+      x,
+      kind === 'sepiks' ? Math.min(groundY, y - 1.5) : groundY,
+      z,
+      kind === 'sepiks' ? '#b25cff' : DESTINY_SUMMON_COLOR,
+      1.4,
+      1.6,
+      1.2,
+    );
+    const isCaptain = kind === 'captain';
+    const maxHp = isCaptain
+      ? captainHealth(this.levelValue, this.difficulty)
+      : sepiksHealth(this.levelValue, this.difficulty);
+    const maxShield = isCaptain ? captainShield(this.levelValue, this.difficulty) : 0;
+    const scale = isCaptain ? CAPTAIN_SCALE : SEPIKS_SCALE;
+    const radius = isCaptain ? CAPTAIN_BASE.radius * scale : SEPIKS_BASE.radius * scale;
     const boss: DestinyBossActor = {
       id: this.nextBossId++,
       kind,
@@ -792,155 +1139,548 @@ export class DestinyMode {
       x,
       y,
       z,
-      yaw: Math.atan2(-(this.host.player.x - x), -(this.host.player.z - z)),
+      yaw,
       hp: maxHp,
       maxHp,
-      speed: isMini ? 1.75 : 1.35,
-      damage: isMini ? DESTINY_MINI_BOSS_DAMAGE : DESTINY_BIG_BOSS_DAMAGE,
+      shield: maxShield,
+      maxShield,
+      speed: isCaptain ? 2.35 : 0,
+      damage: isCaptain ? CAPTAIN_BASE.meleeDamage : SEPIKS_BASE.beamDamage,
       scale,
       radius,
-      bodyHalfWidth: isMini ? def.radius * scale : def.radius * scale * 0.72,
-      bodyUpper: def.bodyUpper * scale,
-      bodyLower: def.bodyLower * scale,
-      headRadius: def.headRadius * scale,
-      headCenter: def.headCenter * scale,
-      attackRange: isMini ? 2.25 : 3.1,
-      attackInterval: isMini ? 1.55 : 2.6,
-      attackWindup: isMini ? 0.42 : 0.75,
-      attackDuration: isMini ? 0.85 : 1.25,
-      attackAnim: isMini ? 'attack' : 'slam',
+      bodyHalfWidth: isCaptain ? CAPTAIN_BASE.bodyHalfWidth * scale : radius,
+      bodyUpper: isCaptain ? CAPTAIN_BASE.bodyUpper * scale : radius * 2,
+      bodyLower: isCaptain ? CAPTAIN_BASE.bodyLower * scale : 0,
+      headRadius: isCaptain ? CAPTAIN_BASE.headRadius * scale : 0,
+      headCenter: isCaptain ? CAPTAIN_BASE.headCenter * scale : 0,
       alive: true,
       deathAt: 0,
       removeFlag: false,
-      attack: null,
-      nextAttackAt: this.clock + 1.0 * DESTINY_ENEMY_AGGRESSION.bossAttackIntervalMult,
+      action: 'idle',
+      actionT: 0,
+      actionDuration: 0,
+      actionHitDone: false,
+      nextAttackAt: this.clock + (isCaptain ? 1.1 : 1.8) * DESTINY_ENEMY_AGGRESSION.bossAttackIntervalMult,
+      nextBlinkAt: this.clock + 3.2 + Math.random() * 1.8,
+      nextTeleportAt: this.clock + 4.6,
+      anchorIndex: 0,
+      pendingAnchorIndex: 0,
+      shieldStaggerUntil: 0,
+      lastDamagedAt: this.clock,
+      summonsDone: [false, false, false],
+      enraged: false,
+      blinkTarget: null,
+      beamDir: null,
       path: null,
       pathIndex: 0,
       nextPathAt: 0,
-      growlAt: this.clock + 1.5,
+      growlAt: this.clock + 2.0 + Math.random() * 2.0,
     };
     this.bosses.push(boss);
-    this.host.audio.bossSlam({ x, y: y + 1.5, z });
-    this.host.store.emit({
-      type: 'banner',
-      text: isMini ? 'MINI BOSS' : 'STARFALL COLOSSUS',
-      sub: isMini ? 'A giant rises from the array' : 'The level guardian awakens',
-      tone: 'danger',
-      duration: 2800,
-    });
+    if (kind === 'sepiks') {
+      this.host.audio.bossSlam({ x, y: y - 1, z });
+      this.host.audio.servitorSpawn({ x, y, z });
+      this.host.store.emit({
+        type: 'banner',
+        text: 'SEPIKS PRIME AWAKENS',
+        sub: 'Destroy the void eye',
+        tone: 'danger',
+        duration: 2600,
+      });
+      for (let i = 0; i < 18; i++) {
+        this.host.effects.spawnVoidBurst(new THREE.Vector3(x, y, z), 0.9);
+      }
+    }
   }
 
   private updateBosses(dt: number): void {
-    const player = this.host.player;
     for (const boss of this.bosses) {
       if (!boss.alive) {
         boss.rig.updateDeath(dt);
-        if (this.clock - boss.deathAt > 2.4) boss.removeFlag = true;
+        if (boss.kind === 'sepiks' && Math.random() < dt * 12) {
+          const p = new THREE.Vector3(
+            boss.x + (Math.random() - 0.5) * 2.2,
+            boss.y + (Math.random() - 0.5) * 2.0,
+            boss.z + (Math.random() - 0.5) * 2.2,
+          );
+          if (Math.random() < 0.5) this.host.effects.spawnVoidBurst(p, 0.6);
+          else this.host.effects.spawnArcBurst(p, 0.7);
+        }
+        if (this.clock - boss.deathAt > 2.7) boss.removeFlag = true;
         continue;
       }
       if (this.clock >= boss.growlAt) {
-        boss.growlAt = this.clock + (boss.kind === 'mini' ? 4.5 : 3.8);
-        this.host.audio.zombieGrowl(boss.kind === 'mini' ? 'runner' : 'brute', {
-          x: boss.x,
-          y: boss.y + 1.5 * boss.scale * 0.5,
-          z: boss.z,
-        });
+        boss.growlAt = this.clock + (boss.kind === 'captain' ? 4.5 : 4.0);
+        this.host.audio.fallenGrowl(boss.kind, { x: boss.x, y: boss.y + 1.5, z: boss.z });
       }
-      const dx = player.x - boss.x;
-      const dz = player.z - boss.z;
-      const dist = Math.hypot(dx, dz);
-      const vertical = Math.abs(player.y - boss.y);
-      boss.yaw = Math.atan2(-dx, -dz);
-
-      if (boss.attack) {
-        const attack = boss.attack;
-        attack.t += dt;
-        const progress = Math.min(1, attack.t / boss.attackDuration);
-        if (!attack.hitDone && attack.t >= boss.attackWindup) {
-          attack.hitDone = true;
-          if (player.alive && dist <= boss.attackRange + 0.45 && vertical < 1.5) {
-            const raw = destinyEnemyDamage(this.levelValue, this.difficulty, boss.damage);
-            this.host.destinyDamagePlayer(raw, BOSS_NAMES[boss.kind], {
-              x: boss.x,
-              z: boss.z,
-              id: `destiny-boss-${boss.id}`,
-              cause: 'melee',
-            });
-          }
-          if (boss.kind === 'big') {
-            this.host.audio.bossSlam({ x: boss.x, y: boss.y + 0.5, z: boss.z });
-          } else {
-            this.host.audio.zombieAttack({ x: boss.x, y: boss.y + 1.4, z: boss.z });
-          }
-        }
-        if (attack.t >= boss.attackDuration) {
-          boss.attack = null;
-          boss.nextAttackAt = this.clock + boss.attackInterval * DESTINY_ENEMY_AGGRESSION.bossAttackIntervalMult;
-        }
-        this.presentBoss(boss, dt, 0, boss.attackAnim, progress);
-        continue;
-      }
-
-      if (
-        player.alive &&
-        dist <= boss.attackRange + 0.1 &&
-        vertical < 1.5 &&
-        this.clock >= boss.nextAttackAt
-      ) {
-        boss.attack = { t: 0, hitDone: false };
-        this.presentBoss(boss, dt, 0, boss.attackAnim, 0);
-        continue;
-      }
-
-      const speedRatio = this.moveBoss(boss, dt);
-      this.presentBoss(boss, dt, speedRatio, 'walk', 0);
-      if (!player.alive) break;
+      if (boss.kind === 'captain') this.updateCaptainBoss(boss, dt);
+      else this.updateSepiksBoss(boss, dt);
     }
-
     for (let i = this.bosses.length - 1; i >= 0; i--) {
       const boss = this.bosses[i];
       if (!boss.removeFlag) continue;
       boss.rig.dispose();
-      boss.rig.root.parent?.remove(boss.rig.root);
       this.aimAssistPool.delete(boss.id);
       this.bosses.splice(i, 1);
     }
   }
 
-  private updateBossDeathAnimations(dt: number): void {
-    for (const boss of this.bosses) {
-      if (!boss.alive) boss.rig.updateDeath(dt);
-    }
-  }
-
-  private moveBoss(boss: DestinyBossActor, dt: number): number {
+  private updateCaptainBoss(boss: DestinyBossActor, dt: number): void {
     const player = this.host.player;
-    const directDist = Math.hypot(player.x - boss.x, player.z - boss.z);
-    if (!boss.path || this.clock >= boss.nextPathAt) {
-      boss.path = this.host.world.nav.findPath(boss.x, boss.z, player.x, player.z);
-      boss.pathIndex = 0;
-      boss.nextPathAt = this.clock + 0.65;
+    const dx = player.x - boss.x;
+    const dz = player.z - boss.z;
+    const dist = Math.hypot(dx, dz);
+    const vertical = Math.abs(player.y - boss.y);
+    boss.yaw = Math.atan2(-dx, -dz);
+    if (
+      boss.shield < boss.maxShield &&
+      this.clock >= boss.shieldStaggerUntil &&
+      this.clock - boss.lastDamagedAt >= 4
+    ) {
+      boss.shield = Math.min(boss.maxShield, boss.shield + boss.maxShield * 0.35 * dt);
     }
+    if (this.clock < boss.shieldStaggerUntil) {
+      const progress = 1 - Math.max(0, boss.shieldStaggerUntil - this.clock) / 1.2;
+      this.presentBoss(boss, dt, 0, 'stagger', progress);
+      return;
+    }
+    if (boss.action === 'blink') {
+      boss.actionT += dt;
+      const progress = Math.min(1, boss.actionT / boss.actionDuration);
+      if (!boss.actionHitDone && boss.actionT >= 0.38) {
+        boss.actionHitDone = true;
+        if (boss.blinkTarget) {
+          boss.x = boss.blinkTarget.x;
+          boss.z = boss.blinkTarget.z;
+          boss.y = this.host.world.groundHeight(boss.x, boss.z);
+          this.host.effects.spawnArcBurst(new THREE.Vector3(boss.x, boss.y + 1.2, boss.z), 1.2);
+          this.host.audio.captainBlink({ x: boss.x, y: boss.y + 1.2, z: boss.z });
+        }
+      }
+      this.presentBoss(boss, dt, 0, 'blink', progress);
+      if (boss.actionT >= boss.actionDuration) {
+        boss.action = 'idle';
+        boss.nextAttackAt = Math.max(boss.nextAttackAt, this.clock + 0.45);
+      }
+      return;
+    }
+    if (boss.action === 'shrapnel') {
+      boss.actionT += dt;
+      const progress = Math.min(1, boss.actionT / boss.actionDuration);
+      if (!boss.actionHitDone && boss.actionT >= 0.62) {
+        boss.actionHitDone = true;
+        this.fireCaptainShrapnel(boss);
+      }
+      this.presentBoss(boss, dt, 0, 'attack', progress);
+      if (boss.actionT >= boss.actionDuration) {
+        boss.action = 'idle';
+        boss.nextAttackAt =
+          this.clock +
+          2.0 * DESTINY_ENEMY_AGGRESSION.bossAttackIntervalMult;
+      }
+      return;
+    }
+    if (boss.action === 'melee') {
+      boss.actionT += dt;
+      const progress = Math.min(1, boss.actionT / boss.actionDuration);
+      if (!boss.actionHitDone && boss.actionT >= 0.34) {
+        boss.actionHitDone = true;
+        if (player.alive && dist <= 2.8 && vertical < 1.6) {
+          this.host.destinyDamagePlayer(
+            fallenEnemyDamage(this.levelValue, this.difficulty, CAPTAIN_BASE.meleeDamage),
+            BOSS_NAMES.captain,
+            {
+              x: boss.x,
+              z: boss.z,
+              id: `destiny-boss-${boss.id}`,
+              cause: 'melee',
+            },
+          );
+          this.host.destinyKnockbackPlayer(7.5, boss.x, boss.z);
+        }
+        this.host.audio.bossSlam({ x: boss.x, y: boss.y + 0.5, z: boss.z });
+      }
+      this.presentBoss(boss, dt, 0, 'attack', progress);
+      if (boss.actionT >= boss.actionDuration) {
+        boss.action = 'idle';
+        boss.nextAttackAt =
+          this.clock + 1.5 * DESTINY_ENEMY_AGGRESSION.bossAttackIntervalMult;
+      }
+      return;
+    }
+    // Idle decisions.
+    if (
+      this.clock >= boss.nextBlinkAt &&
+      dist > 2.6 &&
+      (boss.shield <= 0 || dist > 4.0)
+    ) {
+      const target = this.chooseCaptainBlinkTarget(boss);
+      if (target) {
+        boss.blinkTarget = target;
+        boss.action = 'blink';
+        boss.actionT = 0;
+        boss.actionDuration = 0.5;
+        boss.actionHitDone = false;
+        boss.nextBlinkAt = this.clock + 4.8 + Math.random() * 2.2;
+        this.presentBoss(boss, dt, 0, 'blink', 0);
+        return;
+      }
+    }
+    if (dist <= 2.4 && vertical < 1.6 && this.clock >= boss.nextAttackAt) {
+      boss.action = 'melee';
+      boss.actionT = 0;
+      boss.actionDuration = 0.62;
+      boss.actionHitDone = false;
+      this.presentBoss(boss, dt, 0, 'attack', 0);
+      return;
+    }
+    const hasLos = this.hasLineOfSightToPlayer(boss.x, boss.y + 1.4, boss.z);
+    if (dist >= 2.4 && dist <= 10.5 && hasLos && this.clock >= boss.nextAttackAt) {
+      boss.action = 'shrapnel';
+      boss.actionT = 0;
+      boss.actionDuration = 0.86;
+      boss.actionHitDone = false;
+      this.host.audio.fallenAim('captain', { x: boss.x, y: boss.y + 1.5, z: boss.z });
+      this.presentBoss(boss, dt, 0, 'attack', 0);
+      return;
+    }
+    // Move: advance aggressively with shield, keep some spacing without it.
     let targetX = player.x;
     let targetZ = player.z;
+    if (boss.shield > 0) {
+      if (dist > 5.6) {
+        targetX = player.x;
+        targetZ = player.z;
+      } else {
+        const ang = Math.atan2(boss.z - player.z, boss.x - player.x) + dt * 0.25;
+        targetX = player.x + Math.cos(ang) * 6.2;
+        targetZ = player.z + Math.sin(ang) * 6.2;
+      }
+    } else if (dist < 8) {
+      const ax = boss.x - player.x;
+      const az = boss.z - player.z;
+      const al = Math.hypot(ax, az) || 1;
+      targetX = boss.x + (ax / al) * 4;
+      targetZ = boss.z + (az / al) * 4;
+    }
+    targetX = Math.max(-13.2, Math.min(13.2, targetX));
+    targetZ = Math.max(-13.2, Math.min(13.2, targetZ));
+    const sr = this.moveGroundBoss(boss, dt, targetX, targetZ);
+    this.presentBoss(boss, dt, sr, sr > 0.06 ? 'walk' : 'idle', 0);
+  }
+
+  private chooseCaptainBlinkTarget(boss: DestinyBossActor): { x: number; z: number } | null {
+    const player = this.host.player;
+    const baseAng = Math.atan2(boss.z - player.z, boss.x - player.x);
+    const offsets = [Math.PI / 2, -Math.PI / 2, Math.PI * 0.75, -Math.PI * 0.75, Math.PI];
+    for (let i = 0; i < offsets.length; i++) {
+      const order = Math.floor(Math.random() * offsets.length);
+      const ang = baseAng + offsets[(order + i) % offsets.length] + (Math.random() - 0.5) * 0.35;
+      const r = 5.8 + Math.random() * 2.2;
+      const tx = Math.max(-13.2, Math.min(13.2, player.x + Math.cos(ang) * r));
+      const tz = Math.max(-13.2, Math.min(13.2, player.z + Math.sin(ang) * r));
+      const res = this.host.world.collideMove(tx, tz, boss.radius, boss.y);
+      if (Math.hypot(res.x - tx, res.z - tz) < 0.6) {
+        return { x: res.x, z: res.z };
+      }
+    }
+    return null;
+  }
+
+  private fireCaptainShrapnel(boss: DestinyBossActor): void {
+    const player = this.host.player;
+    const muzzle = this.actorPoint(boss.x, boss.y, boss.z, boss.yaw, 1.0, 1.25, 0.32);
+    const target = new THREE.Vector3(player.x, player.y + 1.15, player.z);
+    const baseDir = target.clone().sub(muzzle).normalize();
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < CAPTAIN_BASE.shrapnelPellets; i++) {
+      const dir = baseDir.clone();
+      const yawOff = ((i / (CAPTAIN_BASE.shrapnelPellets - 1)) - 0.5) * 0.86 + (Math.random() - 0.5) * 0.08;
+      dir.applyAxisAngle(up, yawOff);
+      dir.y += (Math.random() - 0.5) * 0.1;
+      dir.normalize();
+      this.spawnFallenProjectile(
+        'shrapnel',
+        muzzle,
+        dir,
+        22,
+        fallenEnemyDamage(this.levelValue, this.difficulty, CAPTAIN_BASE.shrapnelDamage),
+        26,
+        boss.x,
+        boss.z,
+        `destiny-boss-${boss.id}`,
+        BOSS_NAMES.captain,
+      );
+    }
+    this.host.effects.spawnMuzzleFlash(muzzle, 0.42);
+    this.host.audio.captainShrapnel({ x: boss.x, y: boss.y + 1.3, z: boss.z });
+  }
+
+  private updateSepiksBoss(boss: DestinyBossActor, dt: number): void {
+    const player = this.host.player;
+    const dx = player.x - boss.x;
+    const dz = player.z - boss.z;
+    const desiredYaw = Math.atan2(-dx, -dz);
+    let diff = desiredYaw - boss.yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    const turn = (boss.enraged ? 1.15 : 0.85) * dt;
+    boss.yaw += Math.max(-turn, Math.min(turn, diff));
+
+    const ratio = boss.hp / Math.max(1, boss.maxHp);
+    if (!boss.enraged && ratio <= DESTINY_ENRAGE_RATIO) {
+      boss.enraged = true;
+      boss.nextTeleportAt = Math.min(boss.nextTeleportAt, this.clock + 1.5);
+      this.host.store.emit({
+        type: 'banner',
+        text: 'SEPIKS PRIME // ENRAGED',
+        sub: 'Void output critical',
+        tone: 'danger',
+        duration: 2200,
+      });
+      this.host.audio.servitorEnrage({ x: boss.x, y: boss.y, z: boss.z });
+    }
+
+    if (boss.action === 'summon') {
+      boss.actionT += dt;
+      if (!boss.actionHitDone && boss.actionT >= 0.35) {
+        boss.actionHitDone = true;
+        this.triggerSepiksSummon(boss);
+      }
+      this.presentBoss(boss, dt, 0, 'summon', Math.min(1, boss.actionT / boss.actionDuration));
+      if (boss.actionT >= boss.actionDuration) {
+        boss.action = 'idle';
+        boss.nextAttackAt = Math.max(boss.nextAttackAt, this.clock + 0.55);
+      }
+      return;
+    }
+    if (boss.action === 'teleport') {
+      boss.actionT += dt;
+      const progress = Math.min(1, boss.actionT / boss.actionDuration);
+      if (!boss.actionHitDone && boss.actionT >= boss.actionDuration * 0.72) {
+        boss.actionHitDone = true;
+        const anchor = SEPIKS_ANCHORS[boss.pendingAnchorIndex % SEPIKS_ANCHORS.length];
+        boss.anchorIndex = boss.pendingAnchorIndex % SEPIKS_ANCHORS.length;
+        boss.x = anchor.x;
+        boss.y = anchor.y;
+        boss.z = anchor.z;
+        this.host.effects.spawnVoidBurst(new THREE.Vector3(boss.x, boss.y, boss.z), 1.4);
+        this.host.audio.sepiksTeleport({ x: boss.x, y: boss.y, z: boss.z });
+      }
+      this.presentBoss(boss, dt, 0, 'charge', progress);
+      if (boss.actionT >= boss.actionDuration) {
+        boss.action = 'idle';
+        boss.nextAttackAt = Math.max(boss.nextAttackAt, this.clock + 0.55);
+        boss.nextTeleportAt =
+          this.clock + SEPIKS_BASE.teleportCooldown * (boss.enraged ? 0.62 : 1);
+      }
+      return;
+    }
+    if (boss.action === 'orb') {
+      boss.actionT += dt;
+      if (!boss.actionHitDone && boss.actionT >= 0.3) {
+        boss.actionHitDone = true;
+        this.fireSepiksOrbs(boss);
+      }
+      this.presentBoss(boss, dt, 0, 'attack', Math.min(1, boss.actionT / boss.actionDuration));
+      if (boss.actionT >= boss.actionDuration) {
+        boss.action = 'idle';
+        boss.nextAttackAt =
+          this.clock +
+          SEPIKS_BASE.attackInterval *
+            (boss.enraged ? 0.65 : 1) *
+            DESTINY_ENEMY_AGGRESSION.bossAttackIntervalMult;
+      }
+      return;
+    }
+    if (boss.action === 'beam') {
+      boss.actionT += dt;
+      const eye = this.sepiksEyePosition(boss);
+      const target = new THREE.Vector3(player.x, player.y + 1.15, player.z);
+      if (boss.actionT < SEPIKS_BASE.chargeDuration) {
+        if (Math.floor(boss.actionT / 0.14) !== Math.floor((boss.actionT - dt) / 0.14)) {
+          this.host.effects.spawnTracer(eye, target, '#c480ff', 0.012, 0.16);
+        }
+      } else if (!boss.actionHitDone) {
+        boss.actionHitDone = true;
+        const dir = target.sub(eye).normalize();
+        boss.beamDir = dir.clone();
+        this.spawnFallenProjectile(
+          'beam',
+          eye,
+          dir,
+          34,
+          fallenEnemyDamage(this.levelValue, this.difficulty, SEPIKS_BASE.beamDamage),
+          40,
+          boss.x,
+          boss.z,
+          `destiny-boss-${boss.id}`,
+          BOSS_NAMES.sepiks,
+        );
+        this.host.effects.spawnMuzzleFlash(eye, 0.55);
+        this.host.audio.sepiksBeam({ x: boss.x, y: boss.y, z: boss.z });
+      }
+      const progress = Math.min(1, boss.actionT / SEPIKS_BASE.chargeDuration);
+      this.presentBoss(boss, dt, 0, 'charge', progress);
+      if (boss.actionT >= boss.actionDuration) {
+        boss.action = 'idle';
+        boss.nextAttackAt =
+          this.clock +
+          SEPIKS_BASE.attackInterval *
+            (boss.enraged ? 0.65 : 1) *
+            DESTINY_ENEMY_AGGRESSION.bossAttackIntervalMult;
+      }
+      return;
+    }
+    if (boss.action === 'idle') {
+      for (let i = 0; i < DESTINY_SUMMON_PHASES.length; i++) {
+        if (!boss.summonsDone[i] && ratio <= DESTINY_SUMMON_PHASES[i]) {
+          boss.summonsDone[i] = true;
+          boss.action = 'summon';
+          boss.actionT = 0;
+          boss.actionDuration = 0.75;
+          boss.actionHitDone = false;
+          this.host.audio.servitorSummon({ x: boss.x, y: boss.y, z: boss.z });
+          this.presentBoss(boss, dt, 0, 'summon', 0);
+          return;
+        }
+      }
+      if (this.clock >= boss.nextTeleportAt) {
+        let nextAnchor = boss.anchorIndex;
+        let guard = 0;
+        while (nextAnchor === boss.anchorIndex && guard++ < 8) {
+          nextAnchor = Math.floor(Math.random() * SEPIKS_ANCHORS.length);
+        }
+        boss.pendingAnchorIndex = nextAnchor;
+        boss.action = 'teleport';
+        boss.actionT = 0;
+        boss.actionDuration = 0.5;
+        boss.actionHitDone = false;
+        this.presentBoss(boss, dt, 0, 'charge', 0);
+        return;
+      }
+      if (this.clock >= boss.nextAttackAt) {
+        const beamChance = boss.enraged ? 0.55 : 0.4;
+        if (Math.random() < beamChance) {
+          boss.action = 'beam';
+          boss.actionT = 0;
+          boss.actionDuration = SEPIKS_BASE.chargeDuration + 0.4;
+          boss.actionHitDone = false;
+          this.host.audio.servitorCharge({ x: boss.x, y: boss.y, z: boss.z });
+        } else {
+          boss.action = 'orb';
+          boss.actionT = 0;
+          boss.actionDuration = 0.52;
+          boss.actionHitDone = false;
+          this.host.audio.servitorOrbCharge({ x: boss.x, y: boss.y, z: boss.z });
+        }
+        this.presentBoss(boss, dt, 0, 'charge', 0);
+        return;
+      }
+    }
+    this.presentBoss(boss, dt, 0, 'idle', 0);
+  }
+
+  private sepiksEyePosition(boss: DestinyBossActor): THREE.Vector3 {
+    const fx = -Math.sin(boss.yaw);
+    const fz = -Math.cos(boss.yaw);
+    const off = SEPIKS_BASE.eyeOffset * SEPIKS_SCALE;
+    return new THREE.Vector3(boss.x + fx * off, boss.y, boss.z + fz * off);
+  }
+
+  private fireSepiksOrbs(boss: DestinyBossActor): void {
+    const player = this.host.player;
+    const eye = this.sepiksEyePosition(boss);
+    const target = new THREE.Vector3(player.x, player.y + 1.15, player.z);
+    const count = boss.enraged ? 3 : 2 + (Math.random() < 0.5 ? 1 : 0);
+    for (let i = 0; i < count; i++) {
+      const dir = target.clone().sub(eye).normalize();
+      dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), (i - (count - 1) / 2) * 0.12);
+      dir.y += (i - (count - 1) / 2) * 0.025;
+      dir.normalize();
+      this.spawnFallenProjectile(
+        'voidOrb',
+        eye,
+        dir,
+        12.5,
+        fallenEnemyDamage(this.levelValue, this.difficulty, SEPIKS_BASE.orbDamage),
+        40,
+        boss.x,
+        boss.z,
+        `destiny-boss-${boss.id}`,
+        BOSS_NAMES.sepiks,
+        1.7,
+      );
+    }
+    this.host.effects.spawnMuzzleFlash(eye, 0.5);
+    this.host.audio.sepiksOrb({ x: boss.x, y: boss.y, z: boss.z });
+  }
+
+  private triggerSepiksSummon(boss: DestinyBossActor): void {
+    const phaseIndex = boss.summonsDone.reduce((n, done) => n + (done ? 1 : 0), 0) - 1;
+    const kinds = rollDestinySummonWave(this.levelValue, Math.max(0, phaseIndex));
+    for (const kind of kinds) {
+      this.queue.push({ kind, summoned: true });
+    }
+    this.nextSpawnAt = Math.min(this.nextSpawnAt, this.clock + 0.15);
+    if (wantsSummonCaptain(this.levelValue, phaseIndex)) {
+      const spawn = this.pickSpawnPoint();
+      this.host.effects.spawnSummonBeacon(
+        spawn.x,
+        this.host.world.groundHeight(spawn.x, spawn.z),
+        spawn.z,
+        '#b25cff',
+        1.1,
+        1.3,
+        1.1,
+      );
+      this.spawnBoss('captain', spawn);
+    }
+    this.host.effects.spawnVoidBurst(new THREE.Vector3(boss.x, boss.y, boss.z), 1.8);
+    this.host.store.emit({
+      type: 'banner',
+      text: 'VOID SUMMON',
+      sub: 'Fallen reinforcements inbound',
+      tone: 'warn',
+      duration: 1800,
+    });
+    this.host.audio.sepiksSummon({ x: boss.x, y: boss.y, z: boss.z });
+  }
+
+  private moveGroundBoss(
+    boss: DestinyBossActor,
+    dt: number,
+    targetX: number,
+    targetZ: number,
+  ): number {
+    if (!boss.path || this.clock >= boss.nextPathAt) {
+      boss.path = this.host.world.nav.findPath(boss.x, boss.z, targetX, targetZ);
+      boss.pathIndex = 0;
+      boss.nextPathAt = this.clock + 0.6;
+    }
+    let tx = targetX;
+    let tz = targetZ;
     if (boss.path && boss.pathIndex < boss.path.length) {
       const next = boss.path[boss.pathIndex];
-      if (Math.hypot(next.x - boss.x, next.z - boss.z) < 0.7) {
+      if (next && Math.hypot(next.x - boss.x, next.z - boss.z) < 0.7) {
         boss.pathIndex++;
       }
       if (boss.pathIndex < boss.path.length) {
-        targetX = boss.path[boss.pathIndex].x;
-        targetZ = boss.path[boss.pathIndex].z;
+        tx = boss.path[boss.pathIndex].x;
+        tz = boss.path[boss.pathIndex].z;
       }
     }
-    const dx = targetX - boss.x;
-    const dz = targetZ - boss.z;
+    const dx = tx - boss.x;
+    const dz = tz - boss.z;
     const len = Math.hypot(dx, dz);
-    if (len < 0.01 || directDist < boss.attackRange * 0.72) return 0;
+    if (len < 0.01) return 0;
     const step = Math.min(len, boss.speed * dt);
-    const ux = dx / len;
-    const uz = dz / len;
-    const res = this.host.world.collideMove(boss.x + ux * step, boss.z + uz * step, boss.radius, boss.y);
+    const res = this.host.world.collideMove(
+      boss.x + (dx / len) * step,
+      boss.z + (dz / len) * step,
+      boss.radius,
+      boss.y,
+    );
     const ground = this.host.world.groundHeight(res.x, res.z, boss.y);
     let moved = 0;
     if (ground - boss.y <= 0.42) {
@@ -956,11 +1696,12 @@ export class DestinyMode {
     boss: DestinyBossActor,
     dt: number,
     speedRatio: number,
-    anim: ZombieAnim,
+    anim: FallenAnim,
     progress: number,
   ): void {
     boss.rig.root.position.set(boss.x, boss.y, boss.z);
     boss.rig.root.rotation.y = boss.yaw;
+    boss.rig.setShield?.(boss.shield > 0, boss.shield / Math.max(1, boss.maxShield), dt);
     boss.rig.update(dt, speedRatio, anim, progress);
   }
 
@@ -982,7 +1723,7 @@ export class DestinyMode {
         !this.bigBossSpawned
       ) {
         this.bigBossSpawned = true;
-        this.spawnBoss('big');
+        this.spawnBoss('sepiks');
         return;
       }
       this.finishLevel();
@@ -1006,16 +1747,43 @@ export class DestinyMode {
     ownerId: string,
     ownerName: string,
   ): void {
+    const kind = projectileVisualKind(weaponId);
+    this.spawnFallenProjectile(
+      kind,
+      origin,
+      dir,
+      destinyEnemyBulletSpeed(this.difficulty),
+      damage,
+      maxRange,
+      originX,
+      originZ,
+      ownerId,
+      ownerName,
+      0,
+    );
+  }
+
+  public spawnFallenProjectile(
+    kind: ProjectileVisualKind,
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    speed: number,
+    damage: number,
+    maxRange: number,
+    originX: number,
+    originZ: number,
+    ownerId: string,
+    ownerName: string,
+    splashRadius = 0,
+  ): void {
     if (this.disposed || this.stageValue !== 'combat') return;
     if (this.projectiles.length >= DESTINY_ENEMY_BULLET_MAX_ACTIVE) return;
-    const kind = projectileVisualKind(weaponId);
     const mesh = this.acquireProjectileMesh(kind);
     if (!mesh) return;
     const len = Math.hypot(dir.x, dir.y, dir.z) || 1;
     const ux = dir.x / len;
     const uy = dir.y / len;
     const uz = dir.z / len;
-    const speed = destinyEnemyBulletSpeed(this.difficulty);
     this.projDir.set(ux, uy, uz);
     this.projQuat.setFromUnitVectors(this.projUp, this.projDir);
     mesh.position.copy(origin);
@@ -1023,7 +1791,7 @@ export class DestinyMode {
     mesh.visible = true;
     this.projectiles.push({
       id: this.projectileSeq++,
-      weaponId,
+      visual: kind,
       x: origin.x,
       y: origin.y,
       z: origin.z,
@@ -1039,6 +1807,7 @@ export class DestinyMode {
       ownerId,
       ownerName,
       whizPlayed: false,
+      splashRadius,
       mesh,
     });
   }
@@ -1052,7 +1821,9 @@ export class DestinyMode {
     let geo = this.projectileGeos.get(kind);
     if (!geo) {
       const cfg = PROJECTILE_VISUALS[kind];
-      geo = new THREE.CylinderGeometry(cfg.radius, cfg.radius, cfg.length, 6);
+      geo = cfg.orb
+        ? new THREE.SphereGeometry(cfg.radius, 10, 8)
+        : new THREE.CylinderGeometry(cfg.radius, cfg.radius, cfg.length, 6);
       geo.userData.shared = true;
       this.projectileGeos.set(kind, geo);
     }
@@ -1078,7 +1849,7 @@ export class DestinyMode {
     const p = this.projectiles[index];
     if (!p) return;
     p.mesh.visible = false;
-    this.projectilePool[projectileVisualKind(p.weaponId)].push(p.mesh);
+    this.projectilePool[p.visual].push(p.mesh);
     this.projectiles.splice(index, 1);
   }
 
@@ -1086,6 +1857,11 @@ export class DestinyMode {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       this.removeProjectileAt(i);
     }
+    for (const g of this.arcGrenades) {
+      g.mesh.visible = false;
+      this.projectilePool.arcOrb.push(g.mesh);
+    }
+    this.arcGrenades = [];
   }
 
   private updateEnemyProjectiles(dt: number): void {
@@ -1102,7 +1878,9 @@ export class DestinyMode {
       const worldDist = worldHit ? worldHit.distance : Infinity;
       const playerDist = playerHit ? playerHit.distance : Infinity;
       if (playerDist < worldDist - 0.01) {
+        const point = playerHit?.point ?? p.mesh.position.clone();
         this.removeProjectileAt(i);
+        this.impactFallenProjectile(p, point, true);
         this.host.destinyDamagePlayer(p.damage, p.ownerName, {
           x: p.originX,
           z: p.originZ,
@@ -1113,14 +1891,25 @@ export class DestinyMode {
         continue;
       }
       if (worldHit) {
-        this.host.effects.spawnWorldImpact(
-          worldHit.kind,
-          worldHit.point,
-          worldHit.normal,
-          this.host.effects.gore,
-        );
-        this.host.audio.worldImpact('stone', worldHit.point);
         this.removeProjectileAt(i);
+        this.impactFallenProjectile(p, worldHit.point, false);
+        if (p.splashRadius > 0) {
+          const player = this.host.player;
+          const dist = Math.hypot(
+            player.x - worldHit.point.x,
+            player.y + 1.0 - worldHit.point.y,
+            player.z - worldHit.point.z,
+          );
+          if (player.alive && dist <= p.splashRadius) {
+            const mult = Math.max(0.35, 1 - dist / Math.max(0.1, p.splashRadius));
+            this.host.destinyDamagePlayer(p.damage * mult, p.ownerName, {
+              x: p.originX,
+              z: p.originZ,
+              id: p.ownerId,
+              cause: 'explosion',
+            });
+          }
+        }
         continue;
       }
       p.x += p.vx * dt;
@@ -1142,16 +1931,106 @@ export class DestinyMode {
         Math.abs(p.x) > 19 ||
         Math.abs(p.z) > 21
       ) {
+        if (p.splashRadius > 0) this.host.effects.spawnVoidBurst(p.mesh.position.clone(), 0.7);
         this.removeProjectileAt(i);
       }
+    }
+  }
+
+  private impactFallenProjectile(p: DestinyEnemyProjectile, point: THREE.Vector3, hitPlayer: boolean): void {
+    if (p.visual === 'voidOrb') {
+      this.host.effects.spawnVoidBurst(point, 1.0);
+      if (!hitPlayer) this.host.audio.worldImpact('stone', point);
+    } else if (p.visual === 'beam') {
+      this.host.effects.spawnVoidBurst(point, 1.4);
+      if (!hitPlayer) this.host.audio.worldImpact('stone', point);
+    } else if (p.visual === 'arc') {
+      this.host.effects.spawnArcBurst(point, 0.45);
+      if (!hitPlayer) this.host.audio.worldImpact('stone', point);
+    } else if (p.visual === 'shank' || p.visual === 'shrapnel') {
+      this.host.effects.spawnMetalBurst(point, null, false);
+      if (!hitPlayer) this.host.audio.worldImpact('stone', point);
+    }
+  }
+
+  private throwDregGrenade(minion: DestinyMinionActor): void {
+    const player = this.host.player;
+    const start = this.actorPoint(minion.x, minion.y, minion.z, minion.yaw, 0.35, 0.9, 0.2);
+    const mesh = this.acquireProjectileMesh('arcOrb');
+    if (!mesh) return;
+    const dx = player.x - start.x;
+    const dz = player.z - start.z;
+    const dy = player.y + 0.25 - start.y;
+    const flight = 0.9;
+    const gravity = 12;
+    const vx = dx / flight;
+    const vz = dz / flight;
+    const vy = (dy + 0.5 * gravity * flight * flight) / flight;
+    mesh.position.copy(start);
+    mesh.visible = true;
+    this.arcGrenades.push({
+      mesh,
+      x: start.x,
+      y: start.y,
+      z: start.z,
+      vx,
+      vy,
+      vz,
+      explodeAt: this.clock + 1.5,
+      landed: false,
+    });
+    this.host.effects.spawnArcBurst(start, 0.35);
+  }
+
+  private updateArcGrenades(dt: number): void {
+    for (let i = this.arcGrenades.length - 1; i >= 0; i--) {
+      const g = this.arcGrenades[i];
+      if (!g) continue;
+      if (!g.landed) {
+        g.vy -= 12 * dt;
+        g.x += g.vx * dt;
+        g.y += g.vy * dt;
+        g.z += g.vz * dt;
+        const ground = this.host.world.groundHeight(g.x, g.z);
+        if (g.y <= ground + 0.16) {
+          g.y = ground + 0.16;
+          g.landed = true;
+          g.vx = 0;
+          g.vy = 0;
+          g.vz = 0;
+        }
+      }
+      g.mesh.position.set(g.x, g.y, g.z);
+      if (this.clock >= g.explodeAt) {
+        this.arcGrenades.splice(i, 1);
+        g.mesh.visible = false;
+        this.projectilePool.arcOrb.push(g.mesh);
+        this.explodeArcGrenade(g.x, g.y, g.z);
+      }
+    }
+  }
+
+  private explodeArcGrenade(x: number, y: number, z: number): void {
+    const point = new THREE.Vector3(x, y, z);
+    this.host.effects.spawnArcBurst(point, 1.4);
+    this.host.audio.arcGrenade(point);
+    const player = this.host.player;
+    if (!player.alive) return;
+    const dist = Math.hypot(player.x - x, player.y + 1.0 - y, player.z - z);
+    if (dist <= 3.3) {
+      const mult = Math.max(0.35, 1 - dist / 3.3);
+      this.host.destinyDamagePlayer(
+        fallenEnemyDamage(this.levelValue, this.difficulty, 18) * mult,
+        'Dreg Arc Grenade',
+        { x, z, id: 'destiny-dreg-grenade', cause: 'explosion' },
+      );
     }
   }
 
   private finishLevel(): void {
     this.queue = [];
     this.clearProjectiles();
-    this.host.destinyClearGruntBots();
-    this.clearZombies();
+    this.clearMinions();
     this.clearBosses();
     this.host.world.setDestinyGateLocked(false);
     this.host.world.setDestinyConduitCleared(true);
@@ -1212,6 +2091,29 @@ export class DestinyMode {
     const hits: DestinyBossRayHit[] = [];
     for (const boss of this.bosses) {
       if (!boss.alive) continue;
+      if (boss.kind === 'sepiks') {
+        const center = new THREE.Vector3(boss.x, boss.y, boss.z);
+        const bodyRadius = SEPIKS_BASE.radius * SEPIKS_SCALE * 0.94;
+        const eyePos = this.sepiksEyePosition(boss);
+        const bodyDist = raySphere(origin, dir, center, bodyRadius, maxDistance);
+        const eyeDist = raySphere(origin, dir, eyePos, SEPIKS_BASE.eyeRadius * SEPIKS_SCALE, maxDistance);
+        if (eyeDist !== null && (bodyDist === null || eyeDist <= bodyDist + 0.08)) {
+          hits.push({
+            bossId: boss.id,
+            distance: eyeDist,
+            point: origin.clone().addScaledVector(dir, eyeDist),
+            headshot: true,
+          });
+        } else if (bodyDist !== null) {
+          hits.push({
+            bossId: boss.id,
+            distance: bodyDist,
+            point: origin.clone().addScaledVector(dir, bodyDist),
+            headshot: false,
+          });
+        }
+        continue;
+      }
       const hit = rayCharacter(origin, dir, this.buildBossBox(boss), maxDistance);
       if (!hit) continue;
       hits.push({
@@ -1231,14 +2133,40 @@ export class DestinyMode {
     dir: THREE.Vector3,
     weaponId: WeaponId,
     headMultiplier: number,
-  ): { kill: boolean; headshot: boolean } | null {
+  ): { kill: boolean; headshot: boolean; shieldOnly?: boolean; shieldBroken?: boolean } | null {
     const boss = this.bosses.find((b) => b.id === hit.bossId && b.alive);
     if (!boss) return null;
     const headshot = hit.headshot;
-    const finalDamage = damage * (headshot ? headMultiplier : 1);
-    const lethal = boss.hp - finalDamage <= 0;
-    const gore = this.host.effects.gore;
-    this.host.effects.spawnBloodBurst(hit.point, dir, lethal, headshot, gore);
+    let finalDamage = damage * (headshot ? headMultiplier : 1);
+    if (boss.kind === 'sepiks' && !headshot) finalDamage *= SEPIKS_BASE.armorDamageMult;
+    let shieldOnly = false;
+    let shieldBroken = false;
+    if (boss.kind === 'captain' && boss.shield > 0) {
+      const absorbed = Math.min(boss.shield, finalDamage);
+      boss.shield -= absorbed;
+      finalDamage -= absorbed;
+      if (finalDamage <= 0.01) shieldOnly = true;
+      if (boss.shield <= 0.01) {
+        boss.shield = 0;
+        shieldBroken = true;
+        boss.shieldStaggerUntil = this.clock + 1.2;
+        boss.action = 'idle';
+        boss.actionT = 0;
+        boss.actionHitDone = false;
+        boss.nextBlinkAt = Math.min(boss.nextBlinkAt, this.clock + 1.35);
+        this.host.effects.spawnArcBurst(new THREE.Vector3(boss.x, boss.y + 1.2, boss.z), 1.6);
+        this.host.audio.captainShieldBreak({ x: boss.x, y: boss.y + 1.2, z: boss.z });
+      }
+    }
+    boss.lastDamagedAt = this.clock;
+    if (boss.kind === 'sepiks') {
+      this.host.effects.spawnVoidBurst(hit.point, headshot ? 0.85 : 0.55);
+    } else if (shieldBroken || shieldOnly) {
+      this.host.effects.spawnArcBurst(hit.point, shieldBroken ? 1.0 : 0.4);
+    } else if (finalDamage > 0) {
+      this.host.effects.spawnEtherBurst(hit.point, dir, false, headshot, false);
+    }
+    const lethal = finalDamage > 0 && boss.hp - finalDamage <= 0;
     boss.hp = Math.max(0, boss.hp - finalDamage);
     void weaponId;
     if (lethal) {
@@ -1246,14 +2174,44 @@ export class DestinyMode {
       boss.deathAt = this.clock;
       boss.rig.die();
       this.killsValue += 1;
-      this.host.audio.zombieDeath({
-        x: boss.x,
-        y: boss.y + boss.bodyUpper * 0.5,
-        z: boss.z,
-      });
-      return { kill: true, headshot };
+      if (boss.kind === 'sepiks') {
+        for (let i = 0; i < 14; i++) {
+          const p = new THREE.Vector3(
+            boss.x + (Math.random() - 0.5) * 2.4,
+            boss.y + (Math.random() - 0.5) * 2.2,
+            boss.z + (Math.random() - 0.5) * 2.4,
+          );
+          this.host.effects.spawnVoidBurst(p, 1.0 + Math.random() * 0.8);
+        }
+        this.host.effects.spawnArcBurst(new THREE.Vector3(boss.x, boss.y, boss.z), 2.4);
+        this.host.store.emit({
+          type: 'banner',
+          text: 'SEPIKS PRIME DESTROYED',
+          sub: 'The Servitor collapses into the void',
+          tone: 'win',
+          duration: 2300,
+        });
+      } else {
+        this.host.effects.spawnArcBurst(new THREE.Vector3(boss.x, boss.y + 1.2, boss.z), 1.8);
+        this.host.effects.spawnEtherBurst(
+          new THREE.Vector3(boss.x, boss.y + 1.4, boss.z),
+          dir,
+          true,
+          headshot,
+          true,
+        );
+        this.host.store.emit({
+          type: 'banner',
+          text: 'CAPTAIN DOWN',
+          sub: 'Arc shield shattered',
+          tone: 'win',
+          duration: 1800,
+        });
+      }
+      this.host.audio.fallenBossDeath(boss.kind, { x: boss.x, y: boss.y + 1.2, z: boss.z });
+      return { kill: true, headshot, shieldOnly: false, shieldBroken };
     }
-    return { kill: false, headshot };
+    return { kill: false, headshot, shieldOnly, shieldBroken };
   }
 
   hasBossOnRay(origin: THREE.Vector3, dir: THREE.Vector3, maxDistance: number): boolean {
@@ -1264,85 +2222,118 @@ export class DestinyMode {
   }
 
   // -------------------------------------------------------------------------
-  // Basic zombie hit detection
+  // Fallen minion hit detection
   // -------------------------------------------------------------------------
 
-  private buildZombieBox(zombie: DestinyZombieActor): CharacterBox {
+  private buildMinionBox(minion: DestinyMinionActor): CharacterBox {
+    if (minion.kind === 'shank') {
+      return {
+        id: `destiny-minion-${minion.id}`,
+        feetX: minion.x,
+        feetY: minion.y - 0.5,
+        feetZ: minion.z,
+        headshotHeight: 0,
+        bodyHalfWidth: minion.def.bodyHalfWidth,
+        bodyTop: 1.0,
+        bodyBottom: 0,
+        headRadius: 0,
+        headOffsetY: 0,
+      };
+    }
     return {
-      id: `destiny-zombie-${zombie.id}`,
-      feetX: zombie.x,
-      feetY: zombie.y,
-      feetZ: zombie.z,
+      id: `destiny-minion-${minion.id}`,
+      feetX: minion.x,
+      feetY: minion.y,
+      feetZ: minion.z,
       headshotHeight: 0,
-      bodyHalfWidth: zombie.def.radius,
-      bodyTop: zombie.def.bodyUpper,
-      bodyBottom: zombie.def.bodyLower,
-      headRadius: zombie.def.headRadius,
-      headOffsetY: zombie.def.headCenter,
+      bodyHalfWidth: minion.def.bodyHalfWidth,
+      bodyTop: minion.def.bodyUpper,
+      bodyBottom: minion.def.bodyLower,
+      headRadius: minion.def.headRadius,
+      headOffsetY: minion.def.headCenter,
     };
   }
 
-  raycastZombie(
+  raycastMinion(
     origin: THREE.Vector3,
     dir: THREE.Vector3,
     maxDistance: number,
-  ): DestinyZombieRayHit | null {
-    return this.raycastZombieHits(origin, dir, maxDistance)[0] ?? null;
+  ): DestinyMinionRayHit | null {
+    return this.raycastMinionHits(origin, dir, maxDistance)[0] ?? null;
   }
 
-  /** All living Destiny zombie hits along a ray, nearest first. */
-  raycastZombieHits(
+  /** All living Fallen minion hits along a ray, nearest first. */
+  raycastMinionHits(
     origin: THREE.Vector3,
     dir: THREE.Vector3,
     maxDistance: number,
-  ): DestinyZombieRayHit[] {
-    const hits: DestinyZombieRayHit[] = [];
-    for (const zombie of this.zombies) {
-      if (!zombie.alive) continue;
-      const hit = rayCharacter(origin, dir, this.buildZombieBox(zombie), maxDistance);
+  ): DestinyMinionRayHit[] {
+    const hits: DestinyMinionRayHit[] = [];
+    for (const minion of this.minions) {
+      if (!minion.alive) continue;
+      const hit = rayCharacter(origin, dir, this.buildMinionBox(minion), maxDistance);
       if (!hit) continue;
       hits.push({
-        zombieId: zombie.id,
+        minionId: minion.id,
         distance: hit.distance,
         point: hit.point,
-        headshot: hit.headshot,
+        headshot: hit.headshot && minion.def.hasHeadshot,
       });
     }
     hits.sort((a, b) => a.distance - b.distance);
     return hits;
   }
 
-  applyZombieHit(
-    hit: DestinyZombieRayHit,
+  applyMinionHit(
+    hit: DestinyMinionRayHit,
     damage: number,
     dir: THREE.Vector3,
     weaponId: WeaponId,
     headMultiplier: number,
   ): { kill: boolean; headshot: boolean } | null {
-    const zombie = this.zombies.find((z) => z.id === hit.zombieId && z.alive);
-    if (!zombie) return null;
-    const headshot = hit.headshot;
+    const minion = this.minions.find((m) => m.id === hit.minionId && m.alive);
+    if (!minion) return null;
+    const headshot = hit.headshot && minion.def.hasHeadshot;
     const finalDamage = damage * (headshot ? headMultiplier : 1);
-    const lethal = zombie.hp - finalDamage <= 0;
-    const gore = this.host.effects.gore;
-    this.host.effects.spawnBloodBurst(hit.point, dir, lethal, headshot, gore);
-    zombie.hp = Math.max(0, zombie.hp - finalDamage);
+    const lethal = minion.hp - finalDamage <= 0;
+    if (minion.kind === 'dreg') {
+      this.host.effects.spawnEtherBurst(hit.point, dir, lethal, headshot, true);
+    } else if (minion.kind === 'vandal') {
+      this.host.effects.spawnEtherBurst(hit.point, dir, lethal, headshot, false);
+      if (lethal || headshot) this.host.effects.spawnArcBurst(hit.point, lethal ? 0.8 : 0.45);
+    } else {
+      this.host.effects.spawnMetalBurst(hit.point, dir, lethal);
+    }
+    minion.hp = Math.max(0, minion.hp - finalDamage);
     void weaponId;
     if (lethal) {
-      zombie.alive = false;
-      zombie.deathAt = this.clock;
-      zombie.rig.die();
+      minion.alive = false;
+      minion.deathAt = this.clock;
+      minion.rig.die();
       this.killsValue += 1;
-      this.host.audio.zombieDeath({
-        x: zombie.x,
-        y: zombie.y + zombie.def.bodyUpper * 0.5,
-        z: zombie.z,
-      });
-      if (gore) {
-        const groundY = this.host.world.groundHeight(zombie.x, zombie.z);
-        this.host.effects.spawnBloodPool(zombie.x, groundY, zombie.z, 0.95 + Math.random() * 0.25, true);
+      if (minion.kind === 'shank') {
+        this.host.effects.spawnMetalBurst(
+          new THREE.Vector3(minion.x, minion.y, minion.z),
+          null,
+          true,
+        );
       }
+      this.host.audio.fallenDeath(minion.kind, {
+        x: minion.x,
+        y: minion.y + (minion.kind === 'shank' ? 0 : 1.0),
+        z: minion.z,
+      });
       return { kill: true, headshot };
+    }
+    if (minion.kind === 'dreg' && minion.state !== 'melee' && (headshot || Math.random() < 0.35)) {
+      minion.state = 'stagger';
+      minion.stateT = 0;
+      minion.stateDuration = 0.35;
+    }
+    if (minion.kind === 'vandal') {
+      minion.orbitDir *= -1;
+      minion.orbitAngle += 0.8;
+      minion.nextLosAt = 0;
     }
     return { kill: false, headshot };
   }
@@ -1352,13 +2343,16 @@ export class DestinyMode {
     targets.length = 0;
     for (const boss of this.bosses) {
       if (!boss.alive) continue;
+      const radius =
+        boss.kind === 'sepiks' ? SEPIKS_BASE.radius * SEPIKS_SCALE * 0.95 : boss.bodyHalfWidth;
+      const height = boss.kind === 'sepiks' ? radius * 2 : boss.bodyUpper;
       let target = this.aimAssistPool.get(boss.id);
       if (!target) {
         target = {
           id: `destiny-boss-${boss.id}`,
           position: new THREE.Vector3(boss.x, boss.y, boss.z),
-          radius: boss.bodyHalfWidth,
-          height: boss.bodyUpper,
+          radius,
+          height,
           isAlive: true,
         };
         this.aimAssistPool.set(boss.id, target);
@@ -1369,27 +2363,28 @@ export class DestinyMode {
       }
       targets.push(target);
     }
-    for (const zombie of this.zombies) {
-      if (!zombie.alive) continue;
-      const key = -zombie.id;
+    for (const minion of this.minions) {
+      if (!minion.alive) continue;
+      const key = -minion.id;
       const distanceToPlayer = Math.hypot(
-        zombie.x - this.host.player.x,
-        zombie.z - this.host.player.z,
+        minion.x - this.host.player.x,
+        minion.z - this.host.player.z,
       );
       const weight = distanceToPlayer <= 3.5 ? 0.75 : distanceToPlayer <= 6 ? 0.95 : 1.45;
+      const isShank = minion.kind === 'shank';
       let target = this.aimAssistPool.get(key);
       if (!target) {
         target = {
-          id: `destiny-zombie-${zombie.id}`,
-          position: new THREE.Vector3(zombie.x, zombie.y, zombie.z),
-          radius: zombie.def.radius,
-          height: zombie.def.bodyHeight,
+          id: `destiny-minion-${minion.id}`,
+          position: new THREE.Vector3(minion.x, minion.y, minion.z),
+          radius: minion.def.radius,
+          height: isShank ? 0.85 : minion.def.bodyUpper,
           weight,
           isAlive: true,
         };
         this.aimAssistPool.set(key, target);
       } else {
-        target.position.set(zombie.x, zombie.y, zombie.z);
+        target.position.set(minion.x, minion.y, minion.z);
         target.weight = weight;
         target.isAlive = true;
       }
@@ -1473,19 +2468,19 @@ export class DestinyMode {
     this.aimAssistBuffer.length = 0;
   }
 
-  private clearZombies(): void {
-    for (const zombie of this.zombies) {
-      zombie.rig.dispose();
-      zombie.rig.root.parent?.remove(zombie.rig.root);
-      this.aimAssistPool.delete(-zombie.id);
+  private clearMinions(): void {
+    for (const minion of this.minions) {
+      minion.rig.dispose();
+      minion.rig.root.parent?.remove(minion.rig.root);
+      this.aimAssistPool.delete(-minion.id);
     }
-    this.zombies = [];
+    this.minions = [];
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.clearZombies();
+    this.clearMinions();
     this.clearBosses();
     this.clearProjectiles();
     for (const kind of Object.keys(this.projectilePool) as ProjectileVisualKind[]) {
@@ -1508,7 +2503,6 @@ export class DestinyMode {
     this.portalBeam = null;
     this.portalGeos = [];
     this.portalMats = [];
-    this.host.destinyClearGruntBots();
     this.host.world.setDestinyGateLocked(false);
     this.host.world.setDestinyConduitCleared(false);
   }

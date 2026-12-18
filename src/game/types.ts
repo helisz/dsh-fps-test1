@@ -347,6 +347,9 @@ export interface DestinyBossHud {
   health: number;
   maxHealth: number;
   kind: 'mini' | 'big';
+  shield?: number;
+  maxShield?: number;
+  enraged?: boolean;
 }
 
 export interface DestinyCardChoiceHud {

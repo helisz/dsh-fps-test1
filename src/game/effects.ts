@@ -474,6 +474,158 @@ export class Effects {
     }
   }
 
+  /** Blue-white Fallen ether burst used instead of blood in Destiny mode. */
+  spawnEtherBurst(
+    point: THREE.Vector3,
+    direction: THREE.Vector3,
+    lethal: boolean,
+    headshot: boolean,
+    heavy: boolean,
+  ): void {
+    const baseDirection = direction ?? new THREE.Vector3(0, 1, 0);
+    const colors = ['#8ff6ff', '#d8fbff', '#00f0ff'];
+    const trails = lethal ? (headshot ? 6 : 4) : headshot ? 4 : 2;
+    for (let i = 0; i < trails; i++) {
+      const dir = this.randomDir(baseDirection, 0.9, 0.3);
+      const len = (lethal ? 0.55 : 0.34) + Math.random() * 0.32;
+      this.spawnTracer(
+        point,
+        point.clone().addScaledVector(dir, len),
+        i % 2 === 0 ? '#8ff6ff' : '#e8fdff',
+        heavy ? 0.018 : 0.012,
+        lethal ? 0.2 : 0.12,
+      );
+    }
+    const count = lethal ? (headshot ? 26 : 16) : headshot ? 12 : 7;
+    for (let i = 0; i < count; i++) {
+      const dir = this.randomDir(baseDirection, 1.15, 0.35);
+      const speed = (lethal ? 1.8 : 1.2) + Math.random() * (lethal ? 3.2 : 1.9);
+      this.spawnParticle(
+        point.x + (Math.random() - 0.5) * 0.12,
+        point.y + (Math.random() - 0.5) * 0.16,
+        point.z + (Math.random() - 0.5) * 0.12,
+        dir.x * speed,
+        dir.y * speed + 0.8,
+        dir.z * speed,
+        0.35 + Math.random() * 0.4,
+        0.025 + Math.random() * 0.035,
+        new THREE.Color(colors[i % colors.length]),
+        2.2,
+        1.1,
+      );
+    }
+  }
+
+  /** Arc/electrical burst for shield breaks, Captain blink and Vandal impacts. */
+  spawnArcBurst(point: THREE.Vector3, scale = 1): void {
+    const rays = Math.max(4, Math.round(7 * scale));
+    for (let i = 0; i < rays; i++) {
+      const dir = this.randomDir(new THREE.Vector3(0, 1, 0), 1.7, -0.2);
+      this.spawnTracer(
+        point,
+        point.clone().addScaledVector(dir, (0.35 + Math.random() * 0.5) * scale),
+        i % 2 === 0 ? '#5feeff' : '#e2fdff',
+        0.014 * scale,
+        0.14 + Math.random() * 0.12,
+      );
+    }
+    const count = Math.round(10 * scale);
+    for (let i = 0; i < count; i++) {
+      const dir = this.randomDir(new THREE.Vector3(0, 1, 0), 1.6, 0.25);
+      const speed = 1.4 + Math.random() * 2.6;
+      this.spawnParticle(
+        point.x,
+        point.y,
+        point.z,
+        dir.x * speed,
+        dir.y * speed + 0.4,
+        dir.z * speed,
+        0.22 + Math.random() * 0.25,
+        0.025 + Math.random() * 0.035,
+        new THREE.Color(i % 2 === 0 ? '#4fe9ff' : '#d6fbff'),
+        2.5,
+        1,
+      );
+    }
+  }
+
+  /** Sparks, metal fragments and dark smoke for Shank / technology deaths. */
+  spawnMetalBurst(point: THREE.Vector3, direction: THREE.Vector3 | null, lethal: boolean): void {
+    const baseDir = direction ?? new THREE.Vector3(0, 1, 0);
+    const sparks = lethal ? 16 : 6;
+    for (let i = 0; i < sparks; i++) {
+      const dir = this.randomDir(baseDir, 1.5, 0.3);
+      const speed = 2 + Math.random() * 4.2;
+      this.spawnParticle(
+        point.x,
+        point.y,
+        point.z,
+        dir.x * speed,
+        dir.y * speed + 1.2,
+        dir.z * speed,
+        0.25 + Math.random() * 0.35,
+        0.02 + Math.random() * 0.035,
+        new THREE.Color(i % 3 === 0 ? '#fff0a8' : i % 3 === 1 ? '#ffb24a' : '#ff7a3c'),
+        8.5,
+        0.8,
+      );
+    }
+    const smoke = lethal ? 10 : 3;
+    for (let i = 0; i < smoke; i++) {
+      const dir = this.randomDir(new THREE.Vector3(0, 1, 0), 1.0, 0.5);
+      this.spawnParticle(
+        point.x + (Math.random() - 0.5) * 0.2,
+        point.y + (Math.random() - 0.5) * 0.15,
+        point.z + (Math.random() - 0.5) * 0.2,
+        dir.x * 0.6,
+        dir.y * (0.8 + Math.random() * 1.2),
+        dir.z * 0.6,
+        0.45 + Math.random() * 0.45,
+        0.07 + Math.random() * 0.08,
+        new THREE.Color(i % 2 === 0 ? '#30343a' : '#555b63'),
+        0.7,
+        1.4,
+      );
+    }
+    if (lethal) {
+      this.spawnMuzzleFlash(point, 0.65);
+    }
+  }
+
+  /** Purple void burst for Sepiks Prime, void orbs and teleports. */
+  spawnVoidBurst(point: THREE.Vector3, scale = 1): void {
+    const rays = Math.max(3, Math.round(5 * scale));
+    for (let i = 0; i < rays; i++) {
+      const dir = this.randomDir(new THREE.Vector3(0, 1, 0), 1.8, 0.1);
+      this.spawnTracer(
+        point,
+        point.clone().addScaledVector(dir, (0.35 + Math.random() * 0.55) * scale),
+        i % 2 === 0 ? '#c480ff' : '#f0d5ff',
+        0.02 * scale,
+        0.16 + Math.random() * 0.16,
+      );
+    }
+    const count = Math.max(6, Math.round(12 * scale));
+    for (let i = 0; i < count; i++) {
+      const dir = this.randomDir(new THREE.Vector3(0, 1, 0), 1.4, 0.25);
+      const speed = (1.2 + Math.random() * 2.8) * scale;
+      this.spawnParticle(
+        point.x + (Math.random() - 0.5) * 0.25 * scale,
+        point.y + (Math.random() - 0.5) * 0.25 * scale,
+        point.z + (Math.random() - 0.5) * 0.25 * scale,
+        dir.x * speed,
+        dir.y * speed + 0.4,
+        dir.z * speed,
+        0.35 + Math.random() * 0.35,
+        0.03 + Math.random() * 0.05,
+        new THREE.Color(i % 2 === 0 ? '#a45cff' : '#deb8ff'),
+        1.8,
+        1.1,
+      );
+    }
+    if (scale >= 1.2) this.spawnMuzzleFlash(point, Math.min(1.1, 0.45 * scale));
+  }
+
   /**
    * Cel-shaded Frag Grenade explosion whose visual radii match gameplay blast radii:
    * - Core fireball expands to `killRadius` (5m)

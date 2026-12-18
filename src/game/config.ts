@@ -66,7 +66,7 @@ export const MAPS: readonly MapMeta[] = [
     id: 'destiny-arena',
     name: 'Starfall Sanctum',
     tag: 'Destiny · Endless waves',
-    blurb: 'A floating voxel ruin where every third level summons a colossus.',
+    blurb: 'A floating sanctum where every third level summons Sepiks Prime.',
     size: '32×32m',
     mode: 'destiny',
   },

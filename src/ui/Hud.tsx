@@ -633,17 +633,33 @@ export function Hud({
           </div>
           {destiny.boss && (
             <div
-              className={'zombie-boss-panel destiny-boss-panel destiny-boss-panel--' + destiny.boss.kind}
+              className={
+                'zombie-boss-panel destiny-boss-panel destiny-boss-panel--' +
+                destiny.boss.kind +
+                (destiny.boss.enraged ? ' is-enraged' : '')
+              }
               role="group"
               aria-label={`${destiny.boss.name} health`}
             >
               <div className="zombie-boss-head">
                 <span>{destiny.boss.name.toUpperCase()}</span>
-                <b>{Math.ceil(destiny.boss.health)} / {destiny.boss.maxHealth}</b>
+                <b>
+                  {Math.ceil(destiny.boss.health)} / {destiny.boss.maxHealth}
+                  {destiny.boss.maxShield ? ` · ${Math.ceil(destiny.boss.shield ?? 0)} SHIELD` : ''}
+                </b>
               </div>
               <div className="zombie-boss-track">
                 <span style={{ width: `${clamp01(destiny.boss.health / destiny.boss.maxHealth) * 100}%` }} />
               </div>
+              {destiny.boss.maxShield ? (
+                <div className="zombie-boss-track destiny-boss-shield-track">
+                  <span
+                    style={{
+                      width: `${clamp01((destiny.boss.shield ?? 0) / destiny.boss.maxShield) * 100}%`,
+                    }}
+                  />
+                </div>
+              ) : null}
             </div>
           )}
         </header>

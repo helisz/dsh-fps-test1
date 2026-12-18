@@ -6,7 +6,7 @@ import {
   DestinyMode,
   type DestinyBossRayHit,
   type DestinyHost,
-  type DestinyZombieRayHit,
+  type DestinyMinionRayHit,
 } from './destiny/DestinyMode';
 import {
   DESTINY_BASE_REGEN,
@@ -283,7 +283,6 @@ export class Game implements ZombieHost, DestinyHost {
     shieldRegenMult: 1,
   };
   private destinyStacks = emptyDestinyStacks();
-  private destinyGruntSeq = 0;
 
   get difficulty(): Difficulty {
     return this.matchConfig.difficulty;
@@ -950,7 +949,6 @@ export class Game implements ZombieHost, DestinyHost {
     this.flashFadeDuration = 0;
     this.destinyStacks = emptyDestinyStacks();
     this.destinyMods = destinyModifiersFor(this.destinyStacks);
-    this.destinyGruntSeq = 0;
     this.player.alive = true;
     this.player.team = 'blue';
     this.player.isPlayer = true;
@@ -1119,38 +1117,6 @@ export class Game implements ZombieHost, DestinyHost {
     return true;
   }
 
-  public destinySpawnGrunt(
-    spawn: { x: number; z: number },
-    classId: TdmClassId,
-    hp: number,
-  ): void {
-    if (!this.destiny) return;
-    const id = `destiny-grunt-${this.destinyGruntSeq++}`;
-    const lane: BotLane = spawn.x < -2 ? 'west' : spawn.x > 2 ? 'east' : 'mid';
-    const yaw = Math.atan2(-(this.player.x - spawn.x), -(this.player.z - spawn.z));
-    const bot = new Bot(
-      this,
-      id,
-      'Rift Soldier',
-      'red',
-      getClassPrimary(classId),
-      lane,
-      spawn,
-      yaw,
-      classId,
-      true,
-    );
-    bot.configureDestinyHealth(hp);
-    this.stats.set(id, { kills: 0, deaths: 0 });
-    this.bots.push(bot);
-  }
-
-  public destinyAliveBots(): number {
-    let count = 0;
-    for (const bot of this.bots) if (bot.alive) count++;
-    return count;
-  }
-
   public destinyRaycastPlayer(
     origin: THREE.Vector3,
     dir: THREE.Vector3,
@@ -1161,13 +1127,21 @@ export class Game implements ZombieHost, DestinyHost {
     return hit ? { distance: hit.distance, point: hit.point } : null;
   }
 
-  public destinyClearGruntBots(): void {
-    const remaining: Bot[] = [];
-    for (const bot of this.bots) {
-      if (bot.destinyEnemy) bot.dispose();
-      else remaining.push(bot);
+  public destinyKnockbackPlayer(strength: number, fromX: number, fromZ: number): void {
+    if (!this.destiny || !this.player.alive || this.phase !== 'playing') return;
+    let dx = this.player.x - fromX;
+    let dz = this.player.z - fromZ;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.01) {
+      dx = 0;
+      dz = 1;
+    } else {
+      dx /= len;
+      dz /= len;
     }
-    this.bots = remaining;
+    this.velX += dx * strength;
+    this.velZ += dz * strength;
+    this.recoilPitch += 0.03;
   }
 
   public destinyDamagePlayer(
@@ -3307,8 +3281,8 @@ export class Game implements ZombieHost, DestinyHost {
     if (this.destiny) {
       const bossHit = this.destiny.raycastBoss(origin, this.autoFireDir, maxDistance);
       if (bossHit && bossHit.distance < nearestDist) nearestDist = bossHit.distance;
-      const zombieHit = this.destiny.raycastZombie(origin, this.autoFireDir, maxDistance);
-      if (zombieHit && zombieHit.distance < nearestDist) nearestDist = zombieHit.distance;
+      const minionHit = this.destiny.raycastMinion(origin, this.autoFireDir, maxDistance);
+      if (minionHit && minionHit.distance < nearestDist) nearestDist = minionHit.distance;
     }
     if (!Number.isFinite(nearestDist)) {
       this.autoFireCached = false;
@@ -3817,26 +3791,13 @@ export class Game implements ZombieHost, DestinyHost {
       if (weaponId === 'sniper') {
         type Target =
           | { kind: 'boss'; distance: number; point: THREE.Vector3; bossHit: DestinyBossRayHit }
-          | { kind: 'zombie'; distance: number; point: THREE.Vector3; zombieHit: DestinyZombieRayHit }
-          | {
-              kind: 'bot';
-              distance: number;
-              point: THREE.Vector3;
-              actor: Combatant;
-              hit: ReturnType<typeof rayCharacter> & object;
-            };
+          | { kind: 'minion'; distance: number; point: THREE.Vector3; minionHit: DestinyMinionRayHit };
         const targets: Target[] = [];
         for (const hit of mode.raycastBossHits(origin, dir, maxDistance)) {
           targets.push({ kind: 'boss', distance: hit.distance, point: hit.point, bossHit: hit });
         }
-        for (const hit of mode.raycastZombieHits(origin, dir, maxDistance)) {
-          targets.push({ kind: 'zombie', distance: hit.distance, point: hit.point, zombieHit: hit });
-        }
-        for (const bot of this.bots) {
-          if (!bot.alive || bot.team === this.player.team) continue;
-          const hit = rayCharacter(origin, dir, this.buildCharacterBox(bot), maxDistance);
-          if (!hit) continue;
-          targets.push({ kind: 'bot', distance: hit.distance, point: hit.point, actor: bot, hit });
+        for (const hit of mode.raycastMinionHits(origin, dir, maxDistance)) {
+          targets.push({ kind: 'minion', distance: hit.distance, point: hit.point, minionHit: hit });
         }
         const worldHit = this.world.raycast(origin, dir, maxDistance);
         const worldDist = worldHit ? worldHit.distance : Infinity;
@@ -3865,32 +3826,21 @@ export class Game implements ZombieHost, DestinyHost {
                 anyHeadshot = anyHeadshot || applied.headshot;
                 anyDamaged = true;
               }
-            } else if (target.kind === 'zombie') {
+            } else if (target.kind === 'minion') {
               const damageBase = baseDamage * penMult * falloff;
-              const applied = mode.applyZombieHit(target.zombieHit, damageBase, dir, weaponId, headMult);
+              const applied = mode.applyMinionHit(
+                target.minionHit,
+                damageBase,
+                dir,
+                weaponId,
+                headMult,
+              );
               if (applied) {
                 this.finishDestinySpecialHit(applied, damageBase, headMult, false);
                 anyKill = anyKill || applied.kill;
                 anyHeadshot = anyHeadshot || applied.headshot;
                 anyDamaged = true;
               }
-            } else {
-              const headshot = target.hit.headshot;
-              const zoneMult = headshot ? headMult : target.hit.limb ? (weaponDef.limbMult ?? 1) : 1;
-              const damage = baseDamage * penMult * falloff * zoneMult;
-              const applied = this.applyCharacterHit(
-                this.player,
-                target.actor,
-                target.hit,
-                damage,
-                headshot,
-                weaponId,
-                dir,
-              );
-              anyKill = anyKill || applied.kill;
-              anyHeadshot = anyHeadshot || headshot;
-              anyDamaged = anyDamaged || applied.damaged;
-              anyImmune = anyImmune || applied.immune;
             }
           }
           if (countHitStat && anyDamaged) this.shotsHit++;
@@ -3912,19 +3862,13 @@ export class Game implements ZombieHost, DestinyHost {
         }
       } else {
       const bossHit = mode.raycastBoss(origin, dir, maxDistance);
-      const zombieHit = mode.raycastZombie(origin, dir, maxDistance);
-      let botNearest = Infinity;
-      for (const bot of this.bots) {
-        if (!bot.alive || bot.team === this.player.team) continue;
-        const hit = rayCharacter(origin, dir, this.buildCharacterBox(bot), maxDistance);
-        if (hit && hit.distance < botNearest) botNearest = hit.distance;
-      }
+      const minionHit = mode.raycastMinion(origin, dir, maxDistance);
       const worldHit = this.world.raycast(origin, dir, maxDistance);
       const worldDist = worldHit ? worldHit.distance : Infinity;
       const bossDist = bossHit ? bossHit.distance : Infinity;
-      const zombieDist = zombieHit ? zombieHit.distance : Infinity;
+      const minionDist = minionHit ? minionHit.distance : Infinity;
 
-      if (bossHit && bossDist <= Math.min(zombieDist, botNearest, worldDist) - 0.01) {
+      if (bossHit && bossDist <= Math.min(minionDist, worldDist) - 0.01) {
         const damageBase = baseDamage * damageFalloffAt(bossDist, weaponDef);
         const applied = mode.applyBossHit(bossHit, damageBase, dir, weaponId, headMult);
         if (applied) {
@@ -3932,12 +3876,12 @@ export class Game implements ZombieHost, DestinyHost {
           return { hitCharacter: true, kill: applied.kill, headshot: applied.headshot, endPoint: bossHit.point };
         }
       }
-      if (zombieHit && zombieDist <= Math.min(bossDist, botNearest, worldDist) - 0.01) {
-        const damageBase = baseDamage * damageFalloffAt(zombieDist, weaponDef);
-        const applied = mode.applyZombieHit(zombieHit, damageBase, dir, weaponId, headMult);
+      if (minionHit && minionDist <= Math.min(bossDist, worldDist) - 0.01) {
+        const damageBase = baseDamage * damageFalloffAt(minionDist, weaponDef);
+        const applied = mode.applyMinionHit(minionHit, damageBase, dir, weaponId, headMult);
         if (applied) {
           this.finishDestinySpecialHit(applied, damageBase, headMult, countHitStat);
-          return { hitCharacter: true, kill: applied.kill, headshot: applied.headshot, endPoint: zombieHit.point };
+          return { hitCharacter: true, kill: applied.kill, headshot: applied.headshot, endPoint: minionHit.point };
         }
       }
       }
@@ -3955,7 +3899,7 @@ export class Game implements ZombieHost, DestinyHost {
   }
 
   private finishDestinySpecialHit(
-    applied: { kill: boolean; headshot: boolean },
+    applied: { kill: boolean; headshot: boolean; shieldOnly?: boolean; shieldBroken?: boolean },
     baseDamage: number,
     headMult: number,
     countHitStat: boolean,
@@ -3977,9 +3921,15 @@ export class Game implements ZombieHost, DestinyHost {
         streak: 1,
       });
     } else {
+      if (applied.shieldOnly) this.audio.shieldHit();
       this.audio.hitmarker(headshot ? 'headshot' : 'hit');
       this.haptics.hit(headshot, false);
-      this.store.emit({ type: 'hitmarker', kill: false, headshot });
+      this.store.emit({
+        type: 'hitmarker',
+        kill: false,
+        headshot,
+        shield: applied.shieldOnly || applied.shieldBroken,
+      });
     }
   }
 

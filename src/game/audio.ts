@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GameSettings, SkillId, SoundSurface, WeaponId } from './types';
 import type { ZombieKind } from './zombieData';
+import type { FallenKind } from './destiny/fallenData';
 
 interface Spatial {
   x: number;
@@ -551,6 +552,168 @@ const SOUND_SPECS: Record<string, SoundSpec> = {
       burst(c, o, n, 0.18, 0.36, 'bandpass', 500, 0.8);
       burst(c, o, n, 0.4, 0.42, 'lowpass', 300, 0.4);
       tone(c, o, 'square', 120, 60, 0.25, 0.12);
+    },
+  },
+
+  // --- Fallen / House of Devils enemy sounds ------------------------------
+  fallen_voice: {
+    duration: 0.42,
+    build: (c, o, n) => {
+      tone(c, o, 'sawtooth', 150, 105, 0.28, 0.08);
+      tone(c, o, 'triangle', 92, 72, 0.34, 0.09, 0.04);
+      burst(c, o, n, 0.22, 0.08, 'bandpass', 720, 0.9, 0.02, 0.05, 520);
+    },
+  },
+  shank_hum: {
+    duration: 0.6,
+    build: (c, o, n) => {
+      tone(c, o, 'sawtooth', 172, 164, 0.5, 0.045);
+      tone(c, o, 'sine', 344, 330, 0.5, 0.035, 0.04);
+      burst(c, o, n, 0.45, 0.035, 'bandpass', 1500, 1.2);
+    },
+  },
+  servitor_hum: {
+    duration: 0.9,
+    build: (c, o, n) => {
+      tone(c, o, 'sine', 58, 52, 0.8, 0.13);
+      tone(c, o, 'triangle', 116, 104, 0.7, 0.06, 0.08);
+      tone(c, o, 'sine', 174, 160, 0.55, 0.035, 0.16);
+      burst(c, o, n, 0.65, 0.05, 'lowpass', 260, 0.7);
+    },
+  },
+  fallen_attack: {
+    duration: 0.28,
+    build: (c, o, n) => {
+      burst(c, o, n, 0.14, 0.17, 'bandpass', 1300, 0.8, 0, 0.004, 2200);
+      tone(c, o, 'sawtooth', 250, 120, 0.12, 0.07);
+    },
+  },
+  fallen_aim: {
+    duration: 0.35,
+    build: (c, o, n) => {
+      tone(c, o, 'sine', 980, 1560, 0.26, 0.055);
+      tone(c, o, 'triangle', 1620, 1880, 0.18, 0.03, 0.06);
+      burst(c, o, n, 0.2, 0.025, 'highpass', 3500, 0.7);
+    },
+  },
+  arc_rifle: {
+    duration: 0.28,
+    build: (c, o, n) => {
+      tone(c, o, 'sawtooth', 1800, 360, 0.16, 0.13);
+      tone(c, o, 'square', 900, 240, 0.1, 0.055, 0.015);
+      burst(c, o, n, 0.16, 0.15, 'highpass', 2800, 0.8);
+    },
+  },
+  shank_shot: {
+    duration: 0.17,
+    build: (c, o, n) => {
+      tone(c, o, 'square', 700, 1100, 0.07, 0.06);
+      burst(c, o, n, 0.1, 0.12, 'highpass', 3000, 0.8);
+    },
+  },
+  fallen_death: {
+    duration: 0.62,
+    build: (c, o, n) => {
+      burst(c, o, n, 0.42, 0.18, 'bandpass', 850, 0.7, 0, 0.01, 380);
+      tone(c, o, 'sawtooth', 190, 65, 0.42, 0.08);
+      burst(c, o, n, 0.28, 0.08, 'highpass', 3600, 0.8, 0.08);
+    },
+  },
+  shank_explode: {
+    duration: 0.56,
+    build: (c, o, n) => {
+      burst(c, o, n, 0.36, 0.42, 'lowpass', 620, 0.5);
+      tone(c, o, 'square', 140, 42, 0.3, 0.14);
+      burst(c, o, n, 0.18, 0.16, 'highpass', 2400, 0.8, 0.04);
+    },
+  },
+  servitor_death: {
+    duration: 1.35,
+    build: (c, o, n) => {
+      tone(c, o, 'sine', 80, 26, 1.1, 0.24);
+      tone(c, o, 'sawtooth', 240, 48, 0.9, 0.11, 0.04);
+      burst(c, o, n, 0.7, 0.34, 'lowpass', 420, 0.5, 0.08);
+      burst(c, o, n, 0.65, 0.2, 'highpass', 2200, 0.7, 0.25);
+    },
+  },
+  captain_blink: {
+    duration: 0.34,
+    build: (c, o, n) => {
+      tone(c, o, 'sine', 520, 1700, 0.16, 0.1);
+      burst(c, o, n, 0.22, 0.18, 'highpass', 2600, 0.8, 0.04);
+      tone(c, o, 'sawtooth', 1500, 420, 0.14, 0.06, 0.1);
+    },
+  },
+  captain_shrapnel: {
+    duration: 0.5,
+    build: (c, o, n) => {
+      burst(c, o, n, 0.3, 0.5, 'lowpass', 800, 0.5);
+      tone(c, o, 'square', 180, 52, 0.26, 0.16);
+      burst(c, o, n, 0.22, 0.18, 'bandpass', 2200, 0.7, 0.04);
+    },
+  },
+  captain_shield_break: {
+    duration: 0.6,
+    build: (c, o, n) => {
+      tone(c, o, 'sawtooth', 2100, 260, 0.36, 0.14);
+      tone(c, o, 'sine', 880, 180, 0.3, 0.08);
+      burst(c, o, n, 0.38, 0.28, 'highpass', 3000, 0.8, 0.02);
+    },
+  },
+  servitor_spawn: {
+    duration: 1.1,
+    build: (c, o, n) => {
+      tone(c, o, 'sine', 44, 74, 0.9, 0.16);
+      tone(c, o, 'triangle', 132, 166, 0.7, 0.07, 0.12);
+      burst(c, o, n, 0.8, 0.12, 'lowpass', 380, 0.6);
+    },
+  },
+  servitor_enrage: {
+    duration: 0.9,
+    build: (c, o, n) => {
+      tone(c, o, 'sawtooth', 92, 260, 0.6, 0.14);
+      tone(c, o, 'sine', 180, 420, 0.55, 0.08, 0.1);
+      burst(c, o, n, 0.55, 0.16, 'bandpass', 1200, 0.7, 0.1, 0.02, 2600);
+    },
+  },
+  servitor_summon: {
+    duration: 0.9,
+    build: (c, o, n) => {
+      tone(c, o, 'sine', 68, 56, 0.8, 0.16);
+      tone(c, o, 'triangle', 204, 142, 0.5, 0.07, 0.12);
+      burst(c, o, n, 0.6, 0.12, 'bandpass', 700, 0.8, 0.08);
+    },
+  },
+  servitor_charge: {
+    duration: 1.15,
+    build: (c, o, n) => {
+      tone(c, o, 'sawtooth', 110, 760, 0.95, 0.17);
+      tone(c, o, 'sine', 220, 1500, 0.95, 0.09, 0.05);
+      burst(c, o, n, 0.9, 0.09, 'bandpass', 1800, 0.8, 0.04, 0.3, 4200);
+    },
+  },
+  sepiks_orb: {
+    duration: 0.42,
+    build: (c, o, n) => {
+      tone(c, o, 'sine', 420, 160, 0.3, 0.15);
+      tone(c, o, 'triangle', 840, 240, 0.22, 0.06, 0.03);
+      burst(c, o, n, 0.24, 0.14, 'bandpass', 900, 0.7);
+    },
+  },
+  sepiks_beam: {
+    duration: 0.65,
+    build: (c, o, n) => {
+      tone(c, o, 'sawtooth', 260, 80, 0.5, 0.18);
+      tone(c, o, 'sine', 1300, 320, 0.45, 0.09, 0.02);
+      burst(c, o, n, 0.5, 0.26, 'bandpass', 1600, 0.6, 0, 0.01, 500);
+    },
+  },
+  sepiks_teleport: {
+    duration: 0.5,
+    build: (c, o, n) => {
+      tone(c, o, 'sine', 700, 180, 0.28, 0.1);
+      tone(c, o, 'triangle', 180, 760, 0.22, 0.07, 0.08);
+      burst(c, o, n, 0.3, 0.16, 'bandpass', 1600, 0.8, 0.02);
     },
   },
   wave_start: {
@@ -1344,6 +1507,111 @@ export class AudioManager {
 
   bossDoorBreak(spatial?: Spatial): void {
     this.spatialOr2d('boss_door_break', spatial, { gain: 1.0, refDistance: 7, rolloff: 1.2 });
+  }
+
+  fallenGrowl(kind: FallenKind, spatial?: Spatial): void {
+    if (kind === 'sepiks') {
+      this.spatialOr2d('servitor_hum', spatial, { gain: 0.7, rate: 0.85 + Math.random() * 0.15 });
+      return;
+    }
+    if (kind === 'shank') {
+      this.spatialOr2d('shank_hum', spatial, { gain: 0.65, rate: 0.9 + Math.random() * 0.2 });
+      return;
+    }
+    const rate = kind === 'captain' ? 0.68 : kind === 'dreg' ? 1.22 : 0.92;
+    this.spatialOr2d('fallen_voice', spatial, {
+      gain: kind === 'captain' ? 0.95 : 0.75,
+      rate: rate + (Math.random() - 0.5) * 0.12,
+    });
+  }
+
+  fallenAttack(kind: FallenKind, spatial?: Spatial): void {
+    this.spatialOr2d('fallen_attack', spatial, {
+      gain: kind === 'captain' ? 1 : 0.8,
+      rate: kind === 'dreg' ? 1.2 : 0.9,
+    });
+  }
+
+  fallenAim(kind: FallenKind, spatial?: Spatial): void {
+    this.spatialOr2d('fallen_aim', spatial, {
+      gain: kind === 'captain' ? 0.85 : 0.7,
+      rate: kind === 'captain' ? 0.8 : 1,
+    });
+  }
+
+  fallenShot(kind: FallenKind, spatial?: Spatial): void {
+    this.spatialOr2d(kind === 'shank' ? 'shank_shot' : 'arc_rifle', spatial, {
+      gain: kind === 'vandal' ? 0.85 : 0.65,
+      rate: 0.9 + Math.random() * 0.2,
+    });
+  }
+
+  fallenDeath(kind: FallenKind, spatial?: Spatial): void {
+    this.spatialOr2d(kind === 'shank' ? 'shank_explode' : 'fallen_death', spatial, {
+      gain: kind === 'captain' ? 1 : 0.88,
+      rate: kind === 'dreg' ? 1.15 : kind === 'vandal' ? 0.92 : 0.78,
+    });
+  }
+
+  fallenBossDeath(kind: FallenKind, spatial?: Spatial): void {
+    this.spatialOr2d(kind === 'sepiks' ? 'servitor_death' : 'fallen_death', spatial, {
+      gain: 1,
+      refDistance: 9,
+      rolloff: 1.1,
+      rate: kind === 'sepiks' ? 0.9 : 0.68,
+    });
+  }
+
+  captainBlink(spatial?: Spatial): void {
+    this.spatialOr2d('captain_blink', spatial, { gain: 0.9, refDistance: 7, rolloff: 1.1 });
+  }
+
+  captainShrapnel(spatial?: Spatial): void {
+    this.spatialOr2d('captain_shrapnel', spatial, { gain: 1, refDistance: 8, rolloff: 1.1 });
+  }
+
+  captainShieldBreak(spatial?: Spatial): void {
+    this.spatialOr2d('captain_shield_break', spatial, { gain: 1, refDistance: 8, rolloff: 1.1 });
+  }
+
+  servitorSpawn(spatial?: Spatial): void {
+    this.spatialOr2d('servitor_spawn', spatial, { gain: 1, refDistance: 10, rolloff: 1.05 });
+  }
+
+  servitorEnrage(spatial?: Spatial): void {
+    this.spatialOr2d('servitor_enrage', spatial, { gain: 1, refDistance: 10, rolloff: 1.05 });
+  }
+
+  servitorSummon(spatial?: Spatial): void {
+    this.spatialOr2d('servitor_summon', spatial, { gain: 0.95, refDistance: 9, rolloff: 1.1 });
+  }
+
+  sepiksSummon(spatial?: Spatial): void {
+    this.spatialOr2d('servitor_summon', spatial, { gain: 0.8, refDistance: 8, rolloff: 1.1 });
+  }
+
+  servitorCharge(spatial?: Spatial): void {
+    this.spatialOr2d('servitor_charge', spatial, { gain: 0.95, refDistance: 9, rolloff: 1.1 });
+  }
+
+  servitorOrbCharge(spatial?: Spatial): void {
+    this.spatialOr2d('sepiks_orb', spatial, { gain: 0.75, refDistance: 8, rolloff: 1.1 });
+  }
+
+  sepiksOrb(spatial?: Spatial): void {
+    this.spatialOr2d('sepiks_orb', spatial, { gain: 0.9, refDistance: 8, rolloff: 1.1 });
+  }
+
+  sepiksBeam(spatial?: Spatial): void {
+    this.spatialOr2d('sepiks_beam', spatial, { gain: 1, refDistance: 9, rolloff: 1.05 });
+  }
+
+  sepiksTeleport(spatial?: Spatial): void {
+    this.spatialOr2d('sepiks_teleport', spatial, { gain: 0.9, refDistance: 8, rolloff: 1.1 });
+  }
+
+  arcGrenade(spatial?: Spatial): void {
+    this.spatialOr2d('shank_explode', spatial, { gain: 0.75, rate: 1.35, refDistance: 6, rolloff: 1.15 });
   }
 
   waveStart(): void {
