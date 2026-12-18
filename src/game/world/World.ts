@@ -1242,7 +1242,7 @@ export class World {
     if (this.destinyLights.length > 0) {
       for (let i = 0; i < this.destinyLights.length; i++) {
         const light = this.destinyLights[i];
-        light.intensity = 11 + Math.sin(t * 8.5 + i * 2.1) * 1.8 + Math.sin(t * 13.2 + i) * 0.8;
+        light.intensity = 3.8 + Math.sin(t * 8.5 + i * 2.1) * 0.7 + Math.sin(t * 13.2 + i) * 0.35;
       }
     }
   }

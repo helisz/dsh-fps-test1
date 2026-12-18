@@ -374,20 +374,20 @@ function makeDaySkyTexture(): THREE.CanvasTexture {
     512,
     (ctx, w, h) => {
       const sky = ctx.createLinearGradient(0, 0, 0, h);
-      sky.addColorStop(0, '#6887a6');
-      sky.addColorStop(0.32, '#8aa5be');
-      sky.addColorStop(0.5, '#b6c9d8');
-      sky.addColorStop(0.65, '#d3dee6');
-      sky.addColorStop(0.8, '#c3d0da');
-      sky.addColorStop(1, '#a9bac7');
+      sky.addColorStop(0, '#3f5871');
+      sky.addColorStop(0.32, '#5c758d');
+      sky.addColorStop(0.5, '#8195a7');
+      sky.addColorStop(0.65, '#9eadba');
+      sky.addColorStop(0.8, '#8e9eab');
+      sky.addColorStop(1, '#798996');
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, w, h);
       // pale cold sun halo behind haze
       const sx = w * 0.68;
       const sy = h * 0.24;
       const sun = ctx.createRadialGradient(sx, sy, 2, sx, sy, 110);
-      sun.addColorStop(0, 'rgba(245,250,255,0.75)');
-      sun.addColorStop(0.2, 'rgba(235,244,252,0.25)');
+      sun.addColorStop(0, 'rgba(235,244,252,0.5)');
+      sun.addColorStop(0.2, 'rgba(225,236,246,0.16)');
       sun.addColorStop(1, 'rgba(235,244,252,0)');
       ctx.fillStyle = sun;
       ctx.fillRect(0, 0, w, h);
@@ -399,7 +399,7 @@ function makeDaySkyTexture(): THREE.CanvasTexture {
         const rw = 60 + rng() * 140;
         const rh = 5 + rng() * 11;
         const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rw);
-        g.addColorStop(0, `rgba(240,246,250,${0.12 + rng() * 0.16})`);
+        g.addColorStop(0, `rgba(225,234,242,${0.08 + rng() * 0.12})`);
         g.addColorStop(1, 'rgba(240,246,250,0)');
         ctx.save();
         ctx.translate(cx, cy);
@@ -431,8 +431,8 @@ export function buildDestinyArena(
 ): DestinyArenaBuildResult {
   type SurfaceKindLocal = 'wall' | 'pillar' | 'platform' | 'floor' | 'ramp';
 
-  scene.background = new THREE.Color('#aabccb');
-  scene.fog = new THREE.FogExp2(0xb2c4d1, 0.0048);
+  scene.background = new THREE.Color('#74889b');
+  scene.fog = new THREE.FogExp2(0x7e91a2, 0.0054);
 
   // ---------------------------------------------------------------------------
   // Materials — cold Marathon concrete / carbon / anodized metal + neon accents
@@ -630,9 +630,9 @@ export function buildDestinyArena(
   // ---------------------------------------------------------------------------
   // Lighting: cold daylight, sharp shadows, neon wayfinding points
   // ---------------------------------------------------------------------------
-  scene.add(new THREE.AmbientLight('#bdcddb', 0.44));
-  scene.add(new THREE.HemisphereLight('#dce9f4', '#35414a', 0.88));
-  const starlight = new THREE.DirectionalLight('#f0f6ff', 2.45);
+  scene.add(new THREE.AmbientLight('#9fb5ca', 0.24));
+  scene.add(new THREE.HemisphereLight('#b4c9dc', '#232d35', 0.52));
+  const starlight = new THREE.DirectionalLight('#dde9f5', 1.72);
   starlight.position.set(24, 44, 20);
   starlight.target.position.set(0, 0, 0);
   starlight.castShadow = true;
@@ -647,22 +647,18 @@ export function buildDestinyArena(
   starlight.shadow.bias = -0.0005;
   starlight.shadow.normalBias = 0.02;
   scene.add(starlight, starlight.target);
-  const fill = new THREE.DirectionalLight('#6f9dc4', 0.3);
+  const fill = new THREE.DirectionalLight('#6f9dc4', 0.14);
   fill.position.set(-18, 14, -20);
   scene.add(fill);
-  const rim = new THREE.DirectionalLight('#9fe2ff', 0.24);
-  rim.position.set(-16, 18, 18);
-  scene.add(rim);
 
+  // Fewer accent pools: keep only gate acid + sanctum cyan; emissive strips do the rest.
   const neonLight = (color: string, x: number, y: number, z: number, intensity: number, dist: number) => {
     const light = new THREE.PointLight(new THREE.Color(color), intensity, dist, 2);
     light.position.set(x, y, z);
     scene.add(light);
   };
-  neonLight(C.acid, -12, 3.2, 17.4, 16, 16);
-  neonLight(C.cyan, 0, 3.0, 0, 16, 18);
-  neonLight(C.magenta, 11.5, 3.0, -11.5, 14, 16);
-  neonLight(C.orange, 12.2, 3.4, 14.2, 10, 13);
+  neonLight(C.acid, -12, 3.4, 17.4, 4.2, 13);
+  neonLight(C.cyan, 0, 3.0, 0, 4.8, 14);
 
   // ---------------------------------------------------------------------------
   // Sky dome, stars, floating concrete/metal debris
@@ -675,7 +671,7 @@ export function buildDestinyArena(
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      color: new THREE.Color('#c7d6e2'),
+      color: new THREE.Color('#a9bccd'),
     }),
   ) as THREE.MeshBasicMaterial;
   skyMat.userData.worldRealistic = true;
@@ -1152,7 +1148,7 @@ export function buildDestinyArena(
     addMesh(new THREE.CylinderGeometry(0.19 * scale, 0.15 * scale, 0.28 * scale, 8), flameMat, x, y + 0.72 * scale, z, 0, 0, 0, false);
     addMesh(new THREE.TorusGeometry(0.22 * scale, 0.035 * scale, 5, 14), neonOrange, x, y + 0.58 * scale, z, Math.PI / 2, 0, 0, false);
     if (withLight) {
-      const light = new THREE.PointLight('#ff9a3c', 4.5, 9, 2);
+      const light = new THREE.PointLight('#ff9a3c', 2.8, 7, 2);
       light.position.set(x, y + 0.7 * scale, z);
       scene.add(light);
       brazierLights.push(light);

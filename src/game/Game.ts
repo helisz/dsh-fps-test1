@@ -1207,6 +1207,22 @@ export class Game implements ZombieHost, DestinyHost {
     this.setScoped(false);
     this.velX = 0;
     this.velZ = 0;
+    // The player is still human: keep blood feedback on a Destiny death.
+    if (this.effects.gore) {
+      const deathPoint = new THREE.Vector3(this.player.x, this.world.groundHeight(this.player.x, this.player.z) + 1.05, this.player.z);
+      const sprayDir =
+        attacker !== undefined
+          ? new THREE.Vector3(this.player.x - attacker.x, 0.35, this.player.z - attacker.z)
+          : new THREE.Vector3(0, 1, 0);
+      this.effects.spawnBloodBurst(deathPoint, sprayDir, true, false, true);
+      this.effects.spawnBloodPool(
+        this.player.x,
+        this.world.groundHeight(this.player.x, this.player.z),
+        this.player.z,
+        1.7,
+        true,
+      );
+    }
     this.endDestinyRun();
   }
 
@@ -4130,11 +4146,16 @@ export class Game implements ZombieHost, DestinyHost {
     const lethal = result.lethal;
     const gore = this.effects.gore;
     if (result.healthDamage > 0) {
-      this.effects.spawnBloodBurst(hit.point, dir, lethal, headshot, gore);
-      if (gore && !lethal && Math.random() < (headshot ? 0.45 : 0.18)) {
-        const sx = actor.x + (Math.random() - 0.5) * 0.9;
-        const sz = actor.z + (Math.random() - 0.5) * 0.9;
-        this.effects.spawnBloodPool(sx, this.world.groundHeight(sx, sz), sz, 0.45 + Math.random() * 0.45, true);
+      if (this.destiny && !actor.isPlayer) {
+        // Destiny enemies never bleed: armored/alien bodies burst into hot metal sparks.
+        this.effects.spawnEnemySparkBurst(hit.point, dir, lethal, headshot, false);
+      } else {
+        this.effects.spawnBloodBurst(hit.point, dir, lethal, headshot, gore);
+        if (gore && !lethal && Math.random() < (headshot ? 0.45 : 0.18)) {
+          const sx = actor.x + (Math.random() - 0.5) * 0.9;
+          const sz = actor.z + (Math.random() - 0.5) * 0.9;
+          this.effects.spawnBloodPool(sx, this.world.groundHeight(sx, sz), sz, 0.45 + Math.random() * 0.45, true);
+        }
       }
     }
     if (shooter.isPlayer) this.playerDamage += finalDamage;
@@ -4371,15 +4392,14 @@ export class Game implements ZombieHost, DestinyHost {
     if (bot.alive) bot.die({ x: dir.x, z: dir.z });
     this.bumpStat(victim.id, 'deaths');
     this.destiny.notifyEnemyKilled();
-    if (this.effects.gore) {
-      this.effects.spawnBloodPool(
-        victim.x,
-        this.world.groundHeight(victim.x, victim.z),
-        victim.z,
-        (headshot ? 2.0 : 1.55) + Math.random() * 0.35,
-        true,
-      );
-    }
+    // No blood pools in Destiny: enemies burst into metal sparks.
+    this.effects.spawnEnemySparkBurst(
+      new THREE.Vector3(victim.x, victim.y + 0.9, victim.z),
+      dir,
+      true,
+      headshot,
+      false,
+    );
     if (killer.isPlayer) {
       this.bumpStat(killer.id, 'kills');
       if (headshot) this.playerHeadshotKills++;

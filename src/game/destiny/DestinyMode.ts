@@ -2181,12 +2181,12 @@ export class DestinyMode {
       }
     }
     boss.lastDamagedAt = this.clock;
-    if (boss.kind === 'sepiks') {
-      this.host.effects.spawnVoidBurst(hit.point, headshot ? 0.85 : 0.55);
-    } else if (shieldBroken || shieldOnly) {
+    if (shieldBroken || shieldOnly) {
       this.host.effects.spawnArcBurst(hit.point, shieldBroken ? 1.0 : 0.4);
+      this.host.effects.spawnEnemySparkBurst(hit.point, dir, false, headshot, true);
     } else if (finalDamage > 0) {
-      this.host.effects.spawnEtherBurst(hit.point, dir, false, headshot, false);
+      this.host.effects.spawnEnemySparkBurst(hit.point, dir, false, headshot, true);
+      if (boss.kind === 'sepiks') this.host.effects.spawnArcBurst(hit.point, 0.5);
     }
     const lethal = finalDamage > 0 && boss.hp - finalDamage <= 0;
     boss.hp = Math.max(0, boss.hp - finalDamage);
@@ -2197,13 +2197,13 @@ export class DestinyMode {
       boss.rig.die();
       this.killsValue += 1;
       if (boss.kind === 'sepiks') {
-        for (let i = 0; i < 14; i++) {
+        for (let i = 0; i < 10; i++) {
           const p = new THREE.Vector3(
             boss.x + (Math.random() - 0.5) * 2.4,
             boss.y + (Math.random() - 0.5) * 2.2,
             boss.z + (Math.random() - 0.5) * 2.4,
           );
-          this.host.effects.spawnVoidBurst(p, 1.0 + Math.random() * 0.8);
+          this.host.effects.spawnEnemySparkBurst(p, null, true, false, true);
         }
         this.host.effects.spawnArcBurst(new THREE.Vector3(boss.x, boss.y, boss.z), 2.4);
         this.host.store.emit({
@@ -2215,8 +2215,8 @@ export class DestinyMode {
         });
       } else {
         this.host.effects.spawnArcBurst(new THREE.Vector3(boss.x, boss.y + 1.2, boss.z), 1.8);
-        this.host.effects.spawnEtherBurst(
-          new THREE.Vector3(boss.x, boss.y + 1.4, boss.z),
+        this.host.effects.spawnEnemySparkBurst(
+          new THREE.Vector3(boss.x, boss.y + 1.3, boss.z),
           dir,
           true,
           headshot,
@@ -2318,14 +2318,8 @@ export class DestinyMode {
     const headshot = hit.headshot && minion.def.hasHeadshot;
     const finalDamage = damage * (headshot ? headMultiplier : 1);
     const lethal = minion.hp - finalDamage <= 0;
-    if (minion.kind === 'dreg') {
-      this.host.effects.spawnEtherBurst(hit.point, dir, lethal, headshot, true);
-    } else if (minion.kind === 'vandal') {
-      this.host.effects.spawnEtherBurst(hit.point, dir, lethal, headshot, false);
-      if (lethal || headshot) this.host.effects.spawnArcBurst(hit.point, lethal ? 0.8 : 0.45);
-    } else {
-      this.host.effects.spawnMetalBurst(hit.point, dir, lethal);
-    }
+    // Destiny enemies burst into metal sparks rather than blood, for every Fallen type.
+    this.host.effects.spawnEnemySparkBurst(hit.point, dir, lethal, headshot, false);
     minion.hp = Math.max(0, minion.hp - finalDamage);
     void weaponId;
     if (lethal) {
@@ -2334,9 +2328,11 @@ export class DestinyMode {
       minion.rig.die();
       this.killsValue += 1;
       if (minion.kind === 'shank') {
-        this.host.effects.spawnMetalBurst(
-          new THREE.Vector3(minion.x, minion.y, minion.z),
+        this.host.effects.spawnEnemySparkBurst(
+          new THREE.Vector3(minion.x, minion.y + 0.2, minion.z),
           null,
+          true,
+          headshot,
           true,
         );
       }

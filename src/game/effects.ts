@@ -549,6 +549,98 @@ export class Effects {
     }
   }
 
+  /**
+   * Bright metal spark burst for Destiny enemy hits/deaths. Replaces blood with
+   * hot orange/white sparks, short streak jets, tumbling metal shards and a little smoke.
+   */
+  spawnEnemySparkBurst(
+    point: THREE.Vector3,
+    direction: THREE.Vector3 | null,
+    lethal: boolean,
+    headshot: boolean,
+    heavy = false,
+  ): void {
+    const baseDir = direction && direction.lengthSq() > 1e-6 ? direction.clone().normalize() : new THREE.Vector3(0, 1, 0);
+    const scale = heavy ? 1.35 : 1;
+    // Bright directional spark jets (readable at mid/long range)
+    const jets = Math.max(2, Math.round((lethal ? (headshot ? 6 : 4) : headshot ? 3 : 2) * scale));
+    for (let i = 0; i < jets; i++) {
+      const backward = i === 0 && !lethal;
+      const sprayDir = this.randomDir(backward ? baseDir.clone().negate() : baseDir, lethal ? 1.0 : 0.8, 0.32);
+      const len = ((lethal ? 0.7 : 0.42) + Math.random() * (lethal ? 0.6 : 0.32)) * scale;
+      this.spawnTracer(
+        point,
+        point.clone().addScaledVector(sprayDir, len),
+        i % 3 === 0 ? '#fff6c8' : i % 3 === 1 ? '#ffd15a' : '#ff8a24',
+        (lethal ? 0.022 : 0.015) * Math.min(1.4, scale),
+        lethal ? 0.17 : 0.11,
+      );
+    }
+    // Hot sparks
+    const sparkCount = Math.max(
+      6,
+      Math.round((lethal ? (headshot ? 26 : 20) : headshot ? 14 : 9) * scale),
+    );
+    const palette = ['#fff6c8', '#ffe28a', '#ffc247', '#ff9630', '#ff6a18'];
+    for (let i = 0; i < sparkCount; i++) {
+      const dir = this.randomDir(baseDir, lethal ? 1.5 : 1.15, lethal ? 0.42 : 0.28);
+      const speed = (2.2 + Math.random() * 4.8) * (heavy ? 1.2 : 1);
+      this.spawnParticle(
+        point.x + (Math.random() - 0.5) * 0.16,
+        point.y + (Math.random() - 0.5) * 0.16,
+        point.z + (Math.random() - 0.5) * 0.16,
+        dir.x * speed + baseDir.x * 1.4,
+        dir.y * speed + 1.15,
+        dir.z * speed + baseDir.z * 1.4,
+        0.16 + Math.random() * (lethal ? 0.38 : 0.24),
+        0.018 + Math.random() * 0.03,
+        new THREE.Color(palette[i % palette.length]),
+        9.5,
+        0.7,
+      );
+    }
+    // Small metal shards / fragments tumbling out
+    const shards = Math.round((lethal ? (headshot ? 5 : 4) : 2) * scale);
+    for (let i = 0; i < shards; i++) {
+      const dir = this.randomDir(baseDir, 1.35, 0.55);
+      const speed = 2.6 + Math.random() * 3.8;
+      this.spawnParticle(
+        point.x,
+        point.y + 0.03,
+        point.z,
+        dir.x * speed,
+        dir.y * speed + 1.8,
+        dir.z * speed,
+        0.42 + Math.random() * 0.34,
+        0.045 + Math.random() * 0.035,
+        new THREE.Color(i % 2 === 0 ? '#6f7882' : '#2b3238'),
+        12.0,
+        0.5,
+      );
+    }
+    // A short dark smoke puff on lethal / heavy bursts only (no red mist)
+    if (lethal || heavy) {
+      const smokeCount = lethal ? 4 : 2;
+      for (let i = 0; i < smokeCount; i++) {
+        const dir = this.randomDir(new THREE.Vector3(0, 1, 0), 0.9, 0.45);
+        this.spawnParticle(
+          point.x + (Math.random() - 0.5) * 0.14,
+          point.y + (Math.random() - 0.5) * 0.1,
+          point.z + (Math.random() - 0.5) * 0.14,
+          dir.x * 0.5,
+          dir.y * (0.7 + Math.random() * 0.9),
+          dir.z * 0.5,
+          0.35 + Math.random() * 0.3,
+          0.065 + Math.random() * 0.06,
+          new THREE.Color(i % 2 === 0 ? '#30353b' : '#4a5057'),
+          0.8,
+          1.6,
+        );
+      }
+    }
+    if (lethal) this.spawnMuzzleFlash(point, heavy ? 0.55 : 0.38);
+  }
+
   /** Sparks, metal fragments and dark smoke for Shank / technology deaths. */
   spawnMetalBurst(point: THREE.Vector3, direction: THREE.Vector3 | null, lethal: boolean): void {
     const baseDir = direction ?? new THREE.Vector3(0, 1, 0);
