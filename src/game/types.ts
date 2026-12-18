@@ -98,6 +98,8 @@ export interface WeaponDef {
   mode: WeaponMode;
   damage: number;
   headMult: number;
+  /** Damage multiplier applied to limb hits. Defaults to 1. */
+  limbMult?: number;
   magSize: number;
   reserveMags: number;
   fireInterval: number;
@@ -416,7 +418,7 @@ export type BannerTone = 'info' | 'danger' | 'win' | 'lose' | 'warn';
 export type DamageCause = 'bullet' | 'projectile' | 'melee' | 'explosion' | 'goo';
 
 export type GameEvent =
-  | { type: 'hitmarker'; kill: boolean; headshot: boolean; shield?: boolean }
+  | { type: 'hitmarker'; kill: boolean; headshot: boolean; shield?: boolean; flash?: boolean }
   | { type: 'immune' }
   | {
       type: 'player-hit';

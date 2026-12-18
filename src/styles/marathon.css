@@ -1615,6 +1615,10 @@ kbd,
   background: var(--magenta) !important;
 }
 
+.hitmarker.is-flash span {
+  background: #ffffff !important;
+}
+
 .kill-feed {
   gap: 2px;
 }

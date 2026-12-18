@@ -2982,6 +2982,7 @@ export class Game implements ZombieHost, DestinyHost {
     // Flashbang: 3D cyan-white flash burst + facing/LOS/distance blind check.
     this.effects.spawnFlashbangBurst(center);
     this.audio.flashbang(center);
+    let flashedEnemy = false;
     for (const target of this.getCombatants()) {
       if (this.phase !== 'playing') break;
       if (!target.alive) continue;
@@ -3010,7 +3011,13 @@ export class Game implements ZombieHost, DestinyHost {
         const fz = -Math.cos(bot.yaw);
         if (!withinFacingCone(fx, fz, center.x - bot.x, center.z - bot.z)) continue;
         bot.blindUntil = Math.max(bot.blindUntil, this.time + timings.white);
+        if (owner.isPlayer) flashedEnemy = true;
       }
+    }
+    if (flashedEnemy) {
+      this.audio.hitmarker('hit');
+      this.haptics.hit(false, false);
+      this.store.emit({ type: 'hitmarker', kill: false, headshot: false, flash: true });
     }
   }
 
@@ -3783,7 +3790,8 @@ export class Game implements ZombieHost, DestinyHost {
               }
             } else {
               const headshot = target.hit.headshot;
-              const damage = baseDamage * penMult * falloff * (headshot ? headMult : 1);
+              const zoneMult = headshot ? headMult : target.hit.limb ? (weaponDef.limbMult ?? 1) : 1;
+              const damage = baseDamage * penMult * falloff * zoneMult;
               const applied = this.applyCharacterHit(
                 this.player,
                 target.actor,
@@ -3927,11 +3935,12 @@ export class Game implements ZombieHost, DestinyHost {
       for (let i = 0; i < valid.length; i++) {
         const { actor, hit } = valid[i];
         const headshot = hit.headshot;
+        const zoneMult = headshot ? headMult : hit.limb ? (def.limbMult ?? 1) : 1;
         anyHeadshot = anyHeadshot || headshot;
         lastPoint = hit.point;
         const damage =
           baseDamage *
-          (headshot ? headMult : 1) *
+          zoneMult *
           damageFalloffAt(hit.distance, def) *
           penetrationDamageMult(i);
         const applied = this.applyCharacterHit(shooter, actor, hit, damage, headshot, weaponId, dir);

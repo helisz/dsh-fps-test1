@@ -50,7 +50,9 @@ describe('game configuration', () => {
       expect(w.reloadTime).toBeGreaterThan(0);
       expect(w.headMult).toBeGreaterThanOrEqual(1);
     }
-    expect(WEAPONS.sniper.damage).toBeGreaterThanOrEqual(100);
+    expect(WEAPONS.sniper.damage).toBe(190);
+    expect(WEAPONS.sniper.limbMult).toBeCloseTo(0.55, 5);
+    expect(WEAPONS.sniper.damage).toBeGreaterThanOrEqual(180);
     expect(WEAPONS.pistol.reserveMags).toBe(4);
     expect(WEAPONS.smg.reserveMags).toBe(3);
     expect(WEAPONS.sniper.reserveMags).toBe(2);
@@ -232,22 +234,23 @@ describe('game configuration', () => {
 
   it('balances shotgun damage, falloff and sniper penetration', () => {
     const shotgun = WEAPONS.shotgun;
-    expect(shotgun.damage).toBe(24);
+    expect(shotgun.damage).toBe(30);
     expect(shotgun.pellets).toBe(8);
     expect(shotgun.headMult).toBe(1.5);
-    expect(shotgun.fireInterval).toBeCloseTo(0.7, 5);
-    expect(shotgun.spreadStanding).toBeCloseTo(0.038, 5);
+    expect(shotgun.fireInterval).toBeCloseTo(0.66, 5);
+    expect(shotgun.spreadStanding).toBeCloseTo(0.03, 5);
+    expect(shotgun.range).toBe(40);
     expect(shotgun.damageFalloff).toEqual({
-      fullRange: 8,
-      falloffEnd: 20,
-      midMult: 0.55,
-      minMult: 0.3,
+      fullRange: 10,
+      falloffEnd: 26,
+      midMult: 0.62,
+      minMult: 0.38,
     });
     expect(damageFalloffAt(5, shotgun)).toBe(1);
-    expect(damageFalloffAt(8, shotgun)).toBe(1);
-    expect(damageFalloffAt(20, shotgun)).toBeCloseTo(0.55, 5);
-    expect(damageFalloffAt(32, shotgun)).toBeCloseTo(0.3, 5);
-    expect(damageFalloffAt(14, shotgun)).toBeCloseTo(0.775, 5);
+    expect(damageFalloffAt(10, shotgun)).toBe(1);
+    expect(damageFalloffAt(26, shotgun)).toBeCloseTo(0.62, 5);
+    expect(damageFalloffAt(40, shotgun)).toBeCloseTo(0.38, 5);
+    expect(damageFalloffAt(18, shotgun)).toBeCloseTo(0.81, 5);
     expect(damageFalloffAt(10, WEAPONS.sniper)).toBe(1);
 
     expect(MAX_PENETRATION_TARGETS).toBe(3);

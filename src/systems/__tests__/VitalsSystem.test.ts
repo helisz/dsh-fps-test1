@@ -50,18 +50,26 @@ describe('VitalsSystem', () => {
     expect(vitals.health).toBe(70);
   });
 
-  it('lets a body shot take two hits and a headshot one-shot a full 180 pool', () => {
+  it('one-shots a full 180 pool with sniper torso/head hits but not limbs', () => {
     const sniper = WEAPONS.sniper;
     const body = sniper.damage;
+    const limb = sniper.damage * (sniper.limbMult ?? 1);
     const head = sniper.damage * sniper.headMult;
-    expect(body).toBe(100);
-    expect(head).toBeCloseTo(180, 6);
+    expect(body).toBe(190);
+    expect(limb).toBeCloseTo(104.5, 6);
+    expect(limb).toBeLessThan(180);
+    expect(head).toBeCloseTo(342, 6);
 
     const bodyTarget = makeVitals('tdm');
-    expect(bodyTarget.applyDamage(body).lethal).toBe(false);
-    expect(bodyTarget.health).toBe(80);
-    expect(bodyTarget.applyDamage(body).lethal).toBe(true);
+    const bodyShot = bodyTarget.applyDamage(body);
+    expect(bodyShot.lethal).toBe(true);
     expect(bodyTarget.health).toBe(0);
+    expect(bodyTarget.shield).toBe(0);
+
+    const limbTarget = makeVitals('tdm');
+    const limbShot = limbTarget.applyDamage(limb);
+    expect(limbShot.lethal).toBe(false);
+    expect(limbTarget.health).toBeGreaterThan(0);
 
     const headTarget = makeVitals('tdm');
     const headShot = headTarget.applyDamage(head);

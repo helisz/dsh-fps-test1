@@ -32,6 +32,7 @@ interface HitmarkerState {
   id: number;
   kill: boolean;
   headshot: boolean;
+  flash?: boolean;
 }
 
 interface BannerState {
@@ -338,12 +339,17 @@ export function Hud({
       if (event.type === 'hitmarker') {
         seq.current++;
         const hitId = seq.current;
-        setHitmarker({ id: hitId, kill: event.kill, headshot: event.headshot });
+        setHitmarker({
+          id: hitId,
+          kill: event.kill,
+          headshot: event.headshot,
+          flash: event.flash,
+        });
         schedule(
           'hitmarker',
           () =>
             setHitmarker((current) => (current && current.id === hitId ? null : current)),
-          event.kill ? 460 : 260,
+          event.flash ? 360 : event.kill ? 460 : 260,
         );
         if (event.shield) {
           setShieldPing({ id: seq.current });
@@ -700,7 +706,7 @@ export function Hud({
       {hitmarker && (
         <div
           key={hitmarker.id}
-          className={`hitmarker${hitmarker.kill ? ' is-kill' : ''}${hitmarker.headshot ? ' is-head' : ''}`}
+          className={`hitmarker${hitmarker.kill ? ' is-kill' : ''}${hitmarker.headshot ? ' is-head' : ''}${hitmarker.flash ? ' is-flash' : ''}`}
           aria-hidden="true"
           onAnimationEnd={(event) => {
             if (event.target !== event.currentTarget) return;

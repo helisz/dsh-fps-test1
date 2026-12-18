@@ -149,6 +149,7 @@ export function rayPlaneY(
 export interface CharacterHit {
   targetId: string;
   headshot: boolean;
+  limb: boolean;
   distance: number;
   point: Vector3;
 }
@@ -179,6 +180,7 @@ export function rayCharacter(origin: Vector3, dir: Vector3, c: CharacterBox, max
     best = {
       targetId: c.id,
       headshot: true,
+      limb: false,
       distance: th,
       point: origin.clone().addScaledVector(dir, th),
     };
@@ -196,9 +198,15 @@ export function rayCharacter(origin: Vector3, dir: Vector3, c: CharacterBox, max
   );
   const tb = rayBox(origin, dir, scratchBody, maxDistance);
   if (tb && (!best || tb.distance < best.distance)) {
+    const localY = tb.point.y - c.feetY;
+    const radial = Math.hypot(tb.point.x - c.feetX, tb.point.z - c.feetZ);
+    const limb =
+      localY < c.bodyBottom + (c.bodyTop - c.bodyBottom) * 0.46 ||
+      radial > c.bodyHalfWidth + 0.06;
     best = {
       targetId: c.id,
       headshot: false,
+      limb,
       distance: tb.distance,
       point: tb.point,
     };

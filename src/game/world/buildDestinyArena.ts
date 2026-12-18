@@ -25,27 +25,85 @@ export interface DestinyArenaBuildResult {
   stars: THREE.Points;
 }
 
-const SKY_VERT = `
-varying vec3 vDir;
-void main() {
-  vDir = normalize(position);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
+function makeDaySkyTexture(): THREE.CanvasTexture {
+  const tex = canvasTexture(1024, 512, (ctx, w, h) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#2472ca');
+    sky.addColorStop(0.3, '#4796dd');
+    sky.addColorStop(0.48, '#7dbbe9');
+    sky.addColorStop(0.6, '#b9d9ef');
+    sky.addColorStop(0.68, '#dcebf5');
+    sky.addColorStop(0.78, '#c9dce9');
+    sky.addColorStop(1, '#aebfcd');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
 
-const SKY_FRAG = `
-varying vec3 vDir;
-uniform vec3 topColor;
-uniform vec3 midColor;
-uniform vec3 bottomColor;
-void main() {
-  float h = clamp(vDir.y * 0.5 + 0.5, 0.0, 1.0);
-  vec3 c = mix(bottomColor, midColor, smoothstep(0.05, 0.52, h));
-  c = mix(c, topColor, smoothstep(0.5, 0.95, h));
-  float band = 0.035 * sin(vDir.x * 7.0 + vDir.z * 5.0) * smoothstep(0.2, 0.7, h);
-  gl_FragColor = vec4(c + band * vec3(0.35, 0.5, 0.65), 1.0);
+    // Soft solar bloom high in the sky.
+    const sunX = w * 0.7;
+    const sunY = h * 0.2;
+    const sun = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, 115);
+    sun.addColorStop(0, 'rgba(255, 253, 242, 0.96)');
+    sun.addColorStop(0.12, 'rgba(255, 247, 220, 0.5)');
+    sun.addColorStop(0.42, 'rgba(255, 246, 218, 0.1)');
+    sun.addColorStop(1, 'rgba(255, 246, 218, 0)');
+    ctx.fillStyle = sun;
+    ctx.fillRect(0, 0, w, h);
+
+    // Layered cumulus puff clouds with horizontal wrap-around.
+    const crng = mulberry32(0xc10d5);
+    const puff = (
+      cx: number,
+      cy: number,
+      r: number,
+      alpha: number,
+      rgb = '255, 255, 255',
+    ) => {
+      for (const dx of [-w, 0, w]) {
+        const g = ctx.createRadialGradient(cx + dx, cy, 0, cx + dx, cy, r);
+        g.addColorStop(0, `rgba(${rgb}, ${alpha})`);
+        g.addColorStop(0.55, `rgba(${rgb}, ${alpha * 0.78})`);
+        g.addColorStop(1, `rgba(${rgb}, 0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx + dx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+    for (let c = 0; c < 20; c++) {
+      const cx = crng() * w;
+      const cy = h * (0.12 + crng() * 0.37);
+      const span = 65 + crng() * 105;
+      const puffs = 5 + Math.floor(crng() * 4);
+      const baseAlpha = 0.58 + crng() * 0.32;
+      const pts: Array<{ x: number; y: number; r: number }> = [];
+      for (let i = 0; i < puffs; i++) {
+        const t = puffs <= 1 ? 0.5 : i / (puffs - 1);
+        const px = cx + (t - 0.5) * span * 1.4 + (crng() - 0.5) * 22;
+        const edge = 1 - Math.abs(t - 0.5) * 1.35;
+        const py = cy + (crng() - 0.5) * 14 - edge * 9;
+        const r = (19 + crng() * 23) * (0.65 + edge * 0.55);
+        pts.push({ x: px, y: py, r });
+      }
+      // Soft blue-grey underside first, then the bright white crown.
+      for (const p of pts) {
+        puff(p.x, p.y + p.r * 0.34, p.r * 1.08, baseAlpha * 0.42, '148, 174, 201');
+      }
+      for (const p of pts) puff(p.x, p.y, p.r, baseAlpha);
+      // Flatter underside.
+      puff(cx + (crng() - 0.5) * 26, cy + 10, 22 + crng() * 26, baseAlpha * 0.6);
+    }
+    // Thin horizon streak clouds.
+    for (let i = 0; i < 18; i++) {
+      const cx = crng() * w;
+      const cy = h * (0.48 + crng() * 0.13);
+      puff(cx, cy, 30 + crng() * 42, 0.18 + crng() * 0.16);
+    }
+  });
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.name = 'destiny-day-sky';
+  return tex;
 }
-`;
 
 export function buildDestinyArena(
   scene: THREE.Scene,
@@ -60,8 +118,8 @@ export function buildDestinyArena(
     capHigh?: boolean,
   ) => THREE.BufferGeometry,
 ): DestinyArenaBuildResult {
-  scene.background = new THREE.Color('#586d82');
-  scene.fog = new THREE.FogExp2(0x586d82, 0.014);
+  scene.background = new THREE.Color('#bcd9ed');
+  scene.fog = new THREE.FogExp2(0xc9dfee, 0.0042);
 
   const rng = mulberry32(0xde57a17);
 
@@ -128,12 +186,12 @@ export function buildDestinyArena(
     { repeat: [2, 1] },
   );
 
-  const rockMat = track(standardMaterial('#38434e', { roughness: 0.95 }));
+  const rockMat = track(standardMaterial('#586573', { roughness: 0.95 }));
   const stoneBump = makeBumpMapFromTexture(stoneTex, 1.5, 1, 'primary');
   const wallBump = makeBumpMapFromTexture(wallTex, 1.55, 1, 'secondary');
-  const stoneMat = track(standardMaterial('#92a0ad', { map: stoneTex, bumpMap: stoneBump ?? undefined, bumpScale: 0.03, roughness: 0.8, metalness: 0.22 }));
-  const wallMat = track(standardMaterial('#7f8d9a', { map: wallTex, bumpMap: wallBump ?? undefined, bumpScale: 0.03, roughness: 0.82, metalness: 0.2 }));
-  const darkStoneMat = track(standardMaterial('#4d5a67', { map: wallTex, bumpMap: wallBump ?? undefined, bumpScale: 0.03, roughness: 0.86, metalness: 0.22 }));
+  const stoneMat = track(standardMaterial('#bcc8d3', { map: stoneTex, bumpMap: stoneBump ?? undefined, bumpScale: 0.03, roughness: 0.8, metalness: 0.22 }));
+  const wallMat = track(standardMaterial('#a8b6c3', { map: wallTex, bumpMap: wallBump ?? undefined, bumpScale: 0.03, roughness: 0.82, metalness: 0.2 }));
+  const darkStoneMat = track(standardMaterial('#73818f', { map: wallTex, bumpMap: wallBump ?? undefined, bumpScale: 0.03, roughness: 0.86, metalness: 0.22 }));
   const goldMat = track(
     new THREE.MeshStandardMaterial({
       color: '#aab7c4',
@@ -183,10 +241,10 @@ export function buildDestinyArena(
   // ---------------------------------------------------------------------------
   // Lighting
   // ---------------------------------------------------------------------------
-  scene.add(new THREE.AmbientLight('#9fb6cc', 0.5));
-  scene.add(new THREE.HemisphereLight('#8da9c4', '#46545f', 0.95));
-  const starlight = new THREE.DirectionalLight('#fff2dc', 2.7);
-  starlight.position.set(16, 32, -14);
+  scene.add(new THREE.AmbientLight('#d7e7f5', 0.72));
+  scene.add(new THREE.HemisphereLight('#c4e1f8', '#8f8d80', 1.12));
+  const starlight = new THREE.DirectionalLight('#fff4dd', 3.1);
+  starlight.position.set(22, 42, 18);
   starlight.target.position.set(0, 0, 0);
   starlight.castShadow = true;
   starlight.shadow.mapSize.set(2048, 2048);
@@ -200,8 +258,8 @@ export function buildDestinyArena(
   starlight.shadow.bias = -0.0005;
   starlight.shadow.normalBias = 0.02;
   scene.add(starlight, starlight.target);
-  const warmFill = new THREE.DirectionalLight('#5e88b0', 0.38);
-  warmFill.position.set(-14, 12, 18);
+  const warmFill = new THREE.DirectionalLight('#9fc5e8', 0.46);
+  warmFill.position.set(-18, 14, -20);
   scene.add(warmFill);
 
   const brazierLights: THREE.PointLight[] = [];
@@ -228,22 +286,20 @@ export function buildDestinyArena(
   };
 
   // ---------------------------------------------------------------------------
-  // Nebula sky, stars & floating rubble
+  // Daytime sky dome, clouds & floating rubble
   // ---------------------------------------------------------------------------
+  const skyTexture = makeDaySkyTexture();
+  skyTexture.userData.disposeWithWorld = true;
   const skyMat = track(
-    new THREE.ShaderMaterial({
+    new THREE.MeshBasicMaterial({
+      map: skyTexture,
       side: THREE.BackSide,
       depthWrite: false,
-      uniforms: {
-        topColor: { value: new THREE.Color('#182433') },
-        midColor: { value: new THREE.Color('#2b3d4f') },
-        bottomColor: { value: new THREE.Color('#586d82') },
-      },
-      vertexShader: SKY_VERT,
-      fragmentShader: SKY_FRAG,
+      fog: false,
+      toneMapped: false,
     }),
   );
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(230, 24, 12), skyMat);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(230, 32, 16), skyMat);
   sky.renderOrder = -100;
   sky.frustumCulled = false;
   scene.add(sky);
@@ -294,6 +350,189 @@ export function buildDestinyArena(
   }
   debrisGroup.userData.debris = debrisData;
   scene.add(debrisGroup);
+
+  // ---------------------------------------------------------------------------
+  // Distant holy city: colossal sanctuary, sentinels, halos and megastructures
+  // ---------------------------------------------------------------------------
+  const sanctumIvoryMat = track(
+    standardMaterial('#e2e6e8', { roughness: 0.76, metalness: 0.08 }),
+  );
+  const sanctumWarmMat = track(
+    standardMaterial('#d6c9b0', { roughness: 0.7, metalness: 0.12 }),
+  );
+  const sanctumGoldMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#d9b66c',
+      emissive: new THREE.Color('#5a431c'),
+      emissiveIntensity: 0.35,
+      roughness: 0.34,
+      metalness: 0.62,
+    }),
+  );
+  const sanctumGlowMat = track(
+    new THREE.MeshBasicMaterial({ color: '#e6fbff', toneMapped: false }),
+  );
+  const sanctumCyanMat = track(
+    new THREE.MeshBasicMaterial({ color: '#5fe8ff', toneMapped: false }),
+  );
+  const sanctuary = new THREE.Group();
+  sanctuary.name = 'DestinyDistantSanctuary';
+  scene.add(sanctuary);
+
+  const farBox = (
+    mat: THREE.Material,
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    rz = 0,
+    ry = 0,
+  ): THREE.Mesh => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.set(0, ry, rz);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    sanctuary.add(mesh);
+    return mesh;
+  };
+  const farCylinder = (
+    mat: THREE.Material,
+    top: number,
+    bottom: number,
+    height: number,
+    seg: number,
+    x: number,
+    y: number,
+    z: number,
+  ): THREE.Mesh => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, height, seg), mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = false;
+    sanctuary.add(mesh);
+    return mesh;
+  };
+  const farCone = (
+    mat: THREE.Material,
+    radius: number,
+    height: number,
+    seg: number,
+    x: number,
+    y: number,
+    z: number,
+  ): THREE.Mesh => {
+    const mesh = new THREE.Mesh(new THREE.ConeGeometry(radius, height, seg), mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = false;
+    sanctuary.add(mesh);
+    return mesh;
+  };
+  const farRing = (
+    mat: THREE.Material,
+    radius: number,
+    tube: number,
+    x: number,
+    y: number,
+    z: number,
+    rx = 0,
+    rz = 0,
+  ): THREE.Mesh => {
+    const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, 40), mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.set(rx, 0, rz);
+    mesh.castShadow = false;
+    sanctuary.add(mesh);
+    return mesh;
+  };
+
+  // Central high sanctuary (north, behind the arena).
+  const templeZ = -118;
+  farBox(sanctumIvoryMat, 78, 12, 38, 0, -2, templeZ);
+  farBox(sanctumIvoryMat, 64, 14, 32, 0, 11, templeZ);
+  farBox(sanctumWarmMat, 50, 14, 26, 0, 25, templeZ);
+  farBox(sanctumIvoryMat, 36, 14, 20, 0, 39, templeZ);
+  farBox(sanctumWarmMat, 24, 16, 16, 0, 54, templeZ);
+  farBox(sanctumIvoryMat, 15, 20, 12, 0, 72, templeZ);
+  farCylinder(sanctumGoldMat, 8, 10, 10, 10, 0, 87, templeZ);
+  farCylinder(sanctumIvoryMat, 6.2, 7.2, 12, 8, 0, 98, templeZ);
+  farCone(sanctumGoldMat, 6, 24, 8, 0, 116, templeZ);
+  // Luminous apertures down the façade.
+  farBox(sanctumCyanMat, 1.6, 11, 0.8, 0, 25, templeZ + 13.2);
+  farBox(sanctumGlowMat, 1.2, 9, 0.8, 0, 39, templeZ + 10.2);
+  farBox(sanctumCyanMat, 1.0, 8, 0.8, 0, 52, templeZ + 8.2);
+  farBox(sanctumGlowMat, 2.4, 13, 0.8, 0, 72, templeZ + 6.2);
+  const rose = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.8, 3.8, 0.7, 12),
+    sanctumCyanMat,
+  );
+  rose.rotation.x = Math.PI / 2;
+  rose.position.set(0, 64, templeZ + 8.4);
+  rose.castShadow = false;
+  sanctuary.add(rose);
+  // Grand halo rings framing the central spire.
+  farRing(sanctumGoldMat, 27, 1.35, 0, 72, templeZ - 10);
+  farRing(sanctumGlowMat, 22, 0.45, 0, 72, templeZ - 9.1);
+  farRing(sanctumGoldMat, 19, 0.95, 0, 95, templeZ, Math.PI / 2);
+
+  // Twin cathedral spires + sky bridges.
+  for (const side of [-1, 1] as const) {
+    const tx = side * 57;
+    farBox(sanctumIvoryMat, 22, 34, 22, tx, 6, -114);
+    farBox(sanctumWarmMat, 16, 18, 16, tx, 32, -114);
+    farBox(sanctumIvoryMat, 10, 14, 10, tx, 48, -114);
+    farCone(sanctumGoldMat, 7.5, 28, 8, tx, 69, -114);
+    farBox(sanctumCyanMat, 1.3, 14, 0.8, tx, 32, -105.7);
+    farBox(sanctumGlowMat, 1.1, 10, 0.8, tx, 18, -102.7);
+    farBox(sanctumWarmMat, 28, 4.5, 8, side * 34, 38, -113);
+    farBox(sanctumGoldMat, 3, 5.5, 8.4, side * 22, 38, -113);
+  }
+
+  // Colossal winged sentinels flanking the approach.
+  for (const side of [-1, 1] as const) {
+    const sx = side * 31;
+    farBox(sanctumWarmMat, 10, 6, 10, sx, -4, -91);
+    farBox(sanctumIvoryMat, 6.2, 30, 6.2, sx, 14, -91);
+    farBox(sanctumWarmMat, 7.6, 7, 7.2, sx, 33, -91);
+    farCone(sanctumGoldMat, 4.2, 10, 4, sx, 42, -91);
+    farBox(sanctumWarmMat, 2.6, 19, 7.2, sx + side * 8, 22, -91, side * -0.34);
+    farBox(sanctumWarmMat, 2.0, 15, 6.2, sx + side * 12.5, 13, -91, side * -0.52);
+    farBox(sanctumGoldMat, 3.4, 3.4, 3.4, sx, 48, -91);
+  }
+
+  // Ring of outer megastructures around the horizon.
+  const farTowers: Array<{ x: number; z: number; w: number; h: number; spire: number }> = [
+    { x: -114, z: -36, w: 28, h: 50, spire: 26 },
+    { x: 116, z: -30, w: 30, h: 56, spire: 28 },
+    { x: -88, z: -88, w: 18, h: 38, spire: 20 },
+    { x: 90, z: -82, w: 20, h: 42, spire: 22 },
+    { x: -108, z: 48, w: 22, h: 40, spire: 22 },
+    { x: 110, z: 56, w: 24, h: 44, spire: 24 },
+    { x: -78, z: 96, w: 16, h: 32, spire: 18 },
+    { x: 82, z: 102, w: 18, h: 36, spire: 20 },
+  ];
+  for (const t of farTowers) {
+    const baseY = -8;
+    farBox(sanctumIvoryMat, t.w, t.h * 0.55, t.w * 0.9, t.x, baseY + t.h * 0.275, t.z);
+    farBox(sanctumWarmMat, t.w * 0.72, t.h * 0.28, t.w * 0.68, t.x, baseY + t.h * 0.69, t.z);
+    farBox(sanctumIvoryMat, t.w * 0.42, t.h * 0.17, t.w * 0.4, t.x, baseY + t.h * 0.915, t.z);
+    farCone(sanctumGoldMat, t.w * 0.3, t.spire, 6, t.x, baseY + t.h + t.spire / 2, t.z);
+    farBox(sanctumCyanMat, Math.max(1.2, t.w * 0.08), t.h * 0.24, 0.7, t.x, baseY + t.h * 0.48, t.z + t.w * 0.46);
+    farBox(sanctumGlowMat, Math.max(0.9, t.w * 0.05), t.h * 0.16, 0.7, t.x, baseY + t.h * 0.56, t.z + t.w * 0.46);
+  }
+
+  // Colossal southern gate/arch on the far side of the spawn.
+  for (const side of [-1, 1] as const) {
+    farBox(sanctumIvoryMat, 17, 44, 17, side * 54, 13, 112);
+    farBox(sanctumWarmMat, 12, 10, 12, side * 54, 38, 112);
+    farCone(sanctumGoldMat, 8, 20, 6, side * 54, 53, 112);
+    farBox(sanctumCyanMat, 1.4, 20, 0.8, side * 54, 22, 103.4);
+  }
+  farBox(sanctumWarmMat, 110, 5.5, 8, 0, 37, 112);
+  farBox(sanctumGoldMat, 68, 2.2, 9, 0, 41, 112);
+  farRing(sanctumGoldMat, 19, 1.15, 0, 52, 112);
+  farRing(sanctumGlowMat, 15, 0.4, 0, 52, 113);
 
   // ---------------------------------------------------------------------------
   // Main floating platform, bridge, cliff underside

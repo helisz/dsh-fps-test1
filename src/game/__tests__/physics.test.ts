@@ -20,12 +20,27 @@ describe('hitscan and collision math', () => {
       headRadius: 0.235, headOffsetY: 1.62,
     }, 40);
     expect(headshot?.headshot).toBe(true);
+    expect(headshot?.limb).toBe(false);
     const body = rayCharacter(new Vector3(0, 1.0, 6), new Vector3(0, 0, -1), {
       id: 'target', feetX: 0, feetY: 0, feetZ: 0, headshotHeight: 0,
       bodyHalfWidth: 0.36, bodyTop: 1.38, bodyBottom: 0.25,
       headRadius: 0.235, headOffsetY: 1.62,
     }, 40);
     expect(body?.headshot).toBe(false);
+    expect(body?.limb).toBe(false);
+    const leg = rayCharacter(new Vector3(0, 0.45, 6), new Vector3(0, 0, -1), {
+      id: 'target', feetX: 0, feetY: 0, feetZ: 0, headshotHeight: 0,
+      bodyHalfWidth: 0.36, bodyTop: 1.38, bodyBottom: 0.25,
+      headRadius: 0.235, headOffsetY: 1.62,
+    }, 40);
+    expect(leg?.headshot).toBe(false);
+    expect(leg?.limb).toBe(true);
+    const arm = rayCharacter(new Vector3(0.34, 1.05, 6), new Vector3(0, 0, -1), {
+      id: 'target', feetX: 0, feetY: 0, feetZ: 0, headshotHeight: 0,
+      bodyHalfWidth: 0.36, bodyTop: 1.38, bodyBottom: 0.25,
+      headRadius: 0.235, headOffsetY: 1.62,
+    }, 40);
+    expect(arm?.limb).toBe(true);
     expect(raySphere(origin, new Vector3(0, 0, -1), new Vector3(10, 0, 0), 0.25, 40)).toBeNull();
   });
 
