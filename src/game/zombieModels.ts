@@ -18,6 +18,7 @@ import {
   zToon,
 } from './zombieCharacterKit';
 import type { ZombieKind } from './zombieData';
+import { smoothStep01 } from './botAnimation';
 
 interface ZombieBoneTemplates {
   torso: MergedMeshTemplate[];
@@ -110,6 +111,9 @@ class ProceduralZombieRig implements ZombieRig {
   private walkPhase = Math.random() * Math.PI * 2;
   private deathT = 0;
   private elapsed = 0;
+  private readonly gaitTempo = 0.9 + Math.random() * 0.2;
+  private readonly deathSide = Math.random() * 2 - 1;
+  private readonly deathFall = Math.random() < 0.72 ? 1 : -1;
 
   constructor(kind: ZombieKind) {
     // Yaw-then-pitch order keeps vault/death pitches following the zombie's facing.
@@ -1299,7 +1303,9 @@ class ProceduralZombieRig implements ZombieRig {
     const sr = clamp(speedRatio, 0, 1.35);
     const p01 = clamp(animProgress, 0, 1);
     const moving = sr > 0.06;
-    this.walkPhase += dt * (moving ? c.walkRate + 6.8 * sr : 1.4);
+    // Speed-matched cadence: slow shamble at low speed, rapid lope at full chase.
+    this.walkPhase +=
+      dt * (moving ? (2.4 + sr * c.walkRate * 2.05) * this.gaitTempo : 1.15 * this.gaitTempo);
 
     // Per-species gait personality
     const isWalker = this.kind === 'walker';
@@ -1308,26 +1314,32 @@ class ProceduralZombieRig implements ZombieRig {
     const isBrute = this.kind === 'brute';
 
     const limpBias = isWalker ? 0.22 : 0;
-    const swing = Math.sin(this.walkPhase) * (moving ? 0.25 + 0.65 * sr : 0.04);
-    let legLx = swing * c.legSwing * (1 + limpBias);
-    let legRx = -swing * c.legSwing * (1 - limpBias * 0.45);
-    let kneeL = -Math.max(0, Math.sin(this.walkPhase + 0.7)) * c.kneeBend * (moving ? 0.3 + 0.7 * sr : 0.08);
-    let kneeR = -Math.max(0, Math.sin(this.walkPhase + 0.7 + Math.PI)) * c.kneeBend * (moving ? 0.3 + 0.7 * sr : 0.08);
+    const gaitPhase = this.walkPhase;
+    const cosGait = Math.cos(gaitPhase);
+    const sinGait = Math.sin(gaitPhase);
+    const gaitAmp = (moving ? 0.25 + 0.62 * sr : 0.04) * (isRunner ? 1.12 : 1);
+    // Alternating stance/swing legs: knee folds only on the swing side, stance leg stays braced.
+    let legLx = cosGait * gaitAmp * c.legSwing * (1 + limpBias);
+    let legRx = -cosGait * gaitAmp * c.legSwing * (1 - limpBias * 0.45);
+    const liftL = Math.max(0, -sinGait) * (moving ? 0.35 + 0.65 * sr : 0.05);
+    const liftR = Math.max(0, sinGait) * (moving ? 0.35 + 0.65 * sr : 0.05);
+    let kneeL = -(0.06 + liftL * c.kneeBend);
+    let kneeR = -(0.06 + liftR * c.kneeBend);
     let legLStatic: number | null = null;
     let legRStatic: number | null = null;
 
     let lean = c.forwardLean - (isRunner && moving ? 0.12 * sr : 0);
-    let twist = Math.sin(this.walkPhase) * (isBrute ? 0.16 : isRunner ? 0.14 : 0.1) * sr;
-    let armLx = c.armRestX + Math.sin(this.walkPhase + Math.PI) * c.armSwing * sr + (isWalker ? 0.18 : 0);
-    let armRx = c.armRestX + Math.sin(this.walkPhase) * c.armSwing * sr - (isWalker ? 0.08 : 0);
+    let twist = sinGait * (isBrute ? 0.16 : isRunner ? 0.14 : 0.1) * sr;
+    let armLx = c.armRestX + sinGait * -1 * c.armSwing * sr + (isWalker ? 0.18 : 0);
+    let armRx = c.armRestX + sinGait * c.armSwing * sr - (isWalker ? 0.08 : 0);
     let armLz = -c.armSpread;
     let armRz = c.armSpread;
     // Idle creepy head twitch when standing still
     const idleTwitch = !moving ? Math.sin(this.elapsed * 2.1) * 0.08 + Math.sin(this.elapsed * 5.7) * 0.03 : 0;
     let headX = -c.forwardLean * 0.65 + (isRunner && moving ? 0.12 : 0);
     let headY = idleTwitch;
-    let headZ = Math.sin(this.walkPhase) * (isWalker ? 0.14 : 0.05) * sr + idleTwitch * 0.9;
-    let torsoZ = Math.sin(this.walkPhase) * (isBrute ? 0.1 : isWalker ? 0.09 : 0.045) * sr;
+    let headZ = sinGait * (isWalker ? 0.14 : 0.05) * sr + idleTwitch * 0.9;
+    let torsoZ = sinGait * (isBrute ? 0.1 : isWalker ? 0.09 : 0.045) * sr;
     let hipDip = 0;
 
     if (anim === 'leap') {
@@ -1432,7 +1444,11 @@ class ProceduralZombieRig implements ZombieRig {
       legLx = legLStatic;
       legRx = legRStatic ?? legLStatic;
     }
-    const strideBob = moving && anim === 'walk' ? Math.abs(Math.sin(this.walkPhase)) * c.bob * sr : 0;
+    const strideBob = moving && anim === 'walk' ? Math.abs(cosGait) * c.bob * sr : 0;
+    this.torso.position.x =
+      moving && anim === 'walk'
+        ? -sinGait * (isBrute ? 0.045 : 0.03) * sr * (isWalker ? 1.25 : 1)
+        : 0;
     this.torso.position.y = c.hipY + strideBob + hipDip;
     this.torso.rotation.set(lean, twist, torsoZ);
     this.head.rotation.set(headX, headY, headZ);
@@ -1443,8 +1459,8 @@ class ProceduralZombieRig implements ZombieRig {
     this.foreR.rotation.x = c.elbow + (anim === 'throw' ? -0.34 : activeArmBend);
     this.legL.rotation.x = legLx;
     this.legR.rotation.x = legRx;
-    this.legL.position.y = c.hipY + hipDip + (moving ? Math.max(0, Math.sin(this.walkPhase)) * c.bob * 0.9 * sr : 0);
-    this.legR.position.y = c.hipY + hipDip + (moving ? Math.max(0, -Math.sin(this.walkPhase)) * c.bob * 0.9 * sr : 0);
+    this.legL.position.y = c.hipY + hipDip + (moving ? liftL * c.bob * 1.1 : 0);
+    this.legR.position.y = c.hipY + hipDip + (moving ? liftR * c.bob * 1.1 : 0);
     this.shinL.rotation.x = kneeL;
     this.shinR.rotation.x = kneeR;
 
@@ -1478,25 +1494,61 @@ class ProceduralZombieRig implements ZombieRig {
 
   updateDeath(dt: number): void {
     if (!this.dead) return;
-    this.deathT = Math.min(1, this.deathT + dt * 1.6);
-    const e = 1 - Math.pow(1 - this.deathT, 3);
+    this.deathT = Math.min(1, this.deathT + dt * 1.75);
+    const raw = this.deathT;
     const c = this.cfg;
-    this.root.rotation.x = e * 1.38;
-    this.root.rotation.z = 0;
-    this.torso.rotation.set(c.forwardLean * (1 - e) - e * 0.25, 0, 0);
-    this.torso.position.y = c.hipY;
-    this.head.rotation.set(-c.forwardLean * 0.65 * (1 - e) + e * 0.28, 0, 0);
-    this.armL.rotation.set(0.62 - e * 0.35, 0, -c.armSpread * (1 - 0.5 * e));
-    this.armR.rotation.set(0.62 - e * 0.35, 0, c.armSpread * (1 - 0.5 * e));
-    this.foreL.rotation.x = c.elbow * (1 - 0.6 * e);
-    this.foreR.rotation.x = c.elbow * (1 - 0.6 * e);
-    this.legL.rotation.x = 0;
-    this.legR.rotation.x = 0;
-    this.shinL.rotation.x = 0;
-    this.shinR.rotation.x = 0;
-    this.legL.position.y = c.hipY;
-    this.legR.position.y = c.hipY;
-    if (this.sacGroup) this.sacGroup.scale.setScalar(1 - 0.08 * e);
+    const dir = this.deathFall;
+    const side = this.deathSide;
+    const buckle = smoothStep01(raw / 0.32);
+    const fall = smoothStep01((raw - 0.12) / 0.6);
+    const settle = smoothStep01((raw - 0.66) / 0.34);
+    const bounce =
+      Math.sin(Math.min(1, Math.max(0, (raw - 0.6) / 0.4)) * Math.PI) * (1 - settle);
+    const splay = smoothStep01((raw - 0.1) / 0.5);
+    // 1) Knees give way under the hit. 2) Body topples with a side twist and bounce.
+    // 3) Limbs splay and settle on the ground.
+    this.root.rotation.x = dir * 1.36 * fall;
+    this.root.rotation.z = side * 0.38 * fall + Math.sin(raw * Math.PI) * 0.08 * dir;
+    this.root.position.y = bounce * 0.035;
+    const hipDrop = 0.3 * buckle * (1 - fall) + 0.04 * fall;
+    this.torso.position.set(side * 0.08 * fall, c.hipY - hipDrop, 0);
+    this.torso.rotation.set(
+      c.forwardLean * (1 - fall) - 0.32 * buckle + 0.26 * fall,
+      -side * 0.18 * fall,
+      side * 0.24 * fall + 0.07 * dir * fall,
+    );
+    this.head.rotation.set(
+      -c.forwardLean * 0.65 * (1 - fall) - 0.25 * buckle + 0.3 * fall,
+      -side * 0.22 * fall,
+      side * 0.32 * fall + 0.06 * dir * fall,
+    );
+    this.armL.rotation.set(
+      0.62 - 0.5 * splay + 0.2 * side * splay,
+      0,
+      -c.armSpread - 0.35 * splay - 0.18 * side * splay,
+    );
+    this.armR.rotation.set(
+      0.62 - 0.35 * splay - 0.2 * side * splay,
+      0,
+      c.armSpread + 0.45 * splay - 0.14 * side * splay,
+    );
+    this.foreL.rotation.x = c.elbow * (1 - 0.6 * fall) + 0.25 * splay;
+    this.foreR.rotation.x = c.elbow * (1 - 0.6 * fall) - 0.2 * splay;
+    this.legL.rotation.set(
+      0.24 * buckle + 0.36 * fall * dir + 0.16 * side * fall,
+      -side * 0.08 * fall,
+      -0.06 * splay - 0.08 * side * splay,
+    );
+    this.legR.rotation.set(
+      0.16 * buckle + 0.24 * fall * dir - 0.14 * side * fall,
+      -side * 0.06 * fall,
+      0.06 * splay - 0.08 * side * splay,
+    );
+    this.shinL.rotation.x = -(0.08 * buckle + 0.78 * fall * (1 + 0.22 * side));
+    this.shinR.rotation.x = -(0.07 * buckle + 0.56 * fall * (1 - 0.22 * side));
+    this.legL.position.y = c.hipY - hipDrop * 0.55;
+    this.legR.position.y = c.hipY - hipDrop * 0.45;
+    if (this.sacGroup) this.sacGroup.scale.setScalar(Math.max(0.35, 1 - 0.08 * fall - 0.25 * settle));
   }
 
   dispose(): void {

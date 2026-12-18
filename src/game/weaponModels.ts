@@ -11,6 +11,40 @@ import type { Team, WeaponId } from './types';
 interface CachedThirdPersonGun {
   templates: MergedMeshTemplate[];
   muzzlePos: THREE.Vector3;
+  parts: Partial<Record<DynamicGunPartKey, CachedGunPart>>;
+}
+
+type DynamicGunPartKey = 'slide' | 'bolt' | 'magazine' | 'loadingShell';
+const DYNAMIC_GUN_PART_KEYS: DynamicGunPartKey[] = ['slide', 'bolt', 'magazine', 'loadingShell'];
+
+interface CachedGunPart {
+  templates: MergedMeshTemplate[];
+  pos: THREE.Vector3;
+  quat: THREE.Quaternion;
+  scale: THREE.Vector3;
+}
+
+function instantiateThirdPersonGun(cached: CachedThirdPersonGun): THREE.Group {
+  const group = new THREE.Group();
+  instantiateTemplates(group, cached.templates);
+  const parts: GunParts = {};
+  for (const key of DYNAMIC_GUN_PART_KEYS) {
+    const part = cached.parts[key];
+    if (!part) continue;
+    const partGroup = new THREE.Group();
+    partGroup.position.copy(part.pos);
+    partGroup.quaternion.copy(part.quat);
+    partGroup.scale.copy(part.scale);
+    instantiateTemplates(partGroup, part.templates);
+    group.add(partGroup);
+    parts[key] = partGroup;
+  }
+  const muzzle = new THREE.Object3D();
+  muzzle.position.copy(cached.muzzlePos);
+  group.add(muzzle);
+  group.userData.muzzle = muzzle;
+  group.userData.parts = parts;
+  return group;
 }
 
 const thirdPersonGunCache = new Map<WeaponId, CachedThirdPersonGun>();
@@ -338,14 +372,7 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
   if (!fp) {
     const cached = thirdPersonGunCache.get(weapon);
     if (cached) {
-      const group = new THREE.Group();
-      instantiateTemplates(group, cached.templates);
-      const muzzle = new THREE.Object3D();
-      muzzle.position.copy(cached.muzzlePos);
-      group.add(muzzle);
-      group.userData.muzzle = muzzle;
-      group.userData.parts = {};
-      return group;
+      return instantiateThirdPersonGun(cached);
     }
   }
 
@@ -425,17 +452,35 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
       origMuzzle.getWorldPosition(muzzlePos);
       group.worldToLocal(muzzlePos);
     }
+    // Keep animated mechanical parts (slide / charging handle or pump / magazine / shell)
+    // separate from the static batch so bots can animate reloads and firing mechanisms.
+    group.updateMatrixWorld(true);
+    const invRoot = group.matrixWorld.clone().invert();
+    const partCache: Partial<Record<DynamicGunPartKey, CachedGunPart>> = {};
+    for (const key of DYNAMIC_GUN_PART_KEYS) {
+      const partObj = parts[key];
+      if (!partObj) continue;
+      const local = new THREE.Matrix4().multiplyMatrices(invRoot, partObj.matrixWorld);
+      const pos = new THREE.Vector3();
+      const quat = new THREE.Quaternion();
+      const scale = new THREE.Vector3();
+      local.decompose(pos, quat, scale);
+      partObj.parent?.remove(partObj);
+      const partTemplates = mergeGroupByMaterial(partObj, {
+        disableCastShadow: true,
+        markShared: true,
+      });
+      if (partTemplates.length > 0) {
+        partCache[key] = { templates: partTemplates, pos, quat, scale };
+      }
+    }
     const templates = mergeGroupByMaterial(group, {
       disableCastShadow: true,
       markShared: true,
     });
-    const muzzle = new THREE.Object3D();
-    muzzle.position.copy(muzzlePos);
-    group.add(muzzle);
-    group.userData.muzzle = muzzle;
-    group.userData.parts = {};
-    thirdPersonGunCache.set(weapon, { templates, muzzlePos });
-    return group;
+    const cached: CachedThirdPersonGun = { templates, muzzlePos, parts: partCache };
+    thirdPersonGunCache.set(weapon, cached);
+    return instantiateThirdPersonGun(cached);
   }
 
   group.userData.parts = parts;

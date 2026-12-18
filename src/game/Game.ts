@@ -3007,6 +3007,11 @@ export class Game implements ZombieHost, DestinyHost {
       return;
     }
     if (owner.isPlayer && !self) this.playerDamage += damage;
+    if (!result.lethal && target instanceof Bot) {
+      const dir = new THREE.Vector3(target.x - p.x, 0, target.z - p.z);
+      if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+      target.flinch(false, { x: dir.x, z: dir.z }, 1.7);
+    }
     if (result.lethal) {
       const dir = new THREE.Vector3(target.x - p.x, 0, target.z - p.z);
       if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);

@@ -296,7 +296,7 @@ export class Bot implements Combatant {
   }
 
   /** Plays a direction-aware hit flinch when struck by non-lethal damage. */
-  flinch(headshot = false, fromDirection?: { x: number; z: number }): void {
+  flinch(headshot = false, fromDirection?: { x: number; z: number }, strength = 1): void {
     if (!this.alive) return;
     let side = 0;
     let front = 1;
@@ -312,7 +312,7 @@ export class Bot implements Combatant {
       side = Math.max(-1, Math.min(1, sx * rightX + sz * rightZ));
       front = Math.max(-1, Math.min(1, sx * forwardX + sz * forwardZ));
     }
-    this.rig.triggerFlinch(headshot, side, front);
+    this.rig.triggerFlinch(headshot, side, front, strength);
   }
 
   /** Brief full-body white flash when a protected spawn absorbs a hit. */
@@ -844,7 +844,10 @@ export class Bot implements Combatant {
         this.classActionKind = null;
         this.classActionAt = 0;
         const ok = kind === 'throwable' ? this.game.botThrowThrowable(this) : this.game.botUseSkill(this);
-        if (ok && kind === 'throwable') this.rig.triggerThrow();
+        if (ok) {
+          if (kind === 'throwable') this.rig.triggerThrow();
+          else this.rig.triggerSkill(this.skillId);
+        }
         if (!ok && this.alive) this.scheduleClassAction(now + 1.2);
       }
     }

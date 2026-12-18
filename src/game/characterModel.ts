@@ -7,8 +7,16 @@ import {
   mergeGroupByMaterial,
   type MergedMeshTemplate,
 } from './meshBatch';
-import type { Team, WeaponId } from './types';
-import { buildGunModel } from './weaponModels';
+import type { SkillId, Team, WeaponId } from './types';
+import { buildGunModel, type GunParts } from './weaponModels';
+import {
+  BOT_SHIN_FOOT_LEN,
+  BOT_THIGH_LEN,
+  createBotPersonality,
+  footGaitPose,
+  smoothStep01,
+  solveLegIK,
+} from './botAnimation';
 
 export interface BotAnimInput {
   speedRatio: number;
@@ -51,14 +59,17 @@ export interface BotRig {
   falling: boolean;
   legL: THREE.Group;
   legR: THREE.Group;
+  footL: THREE.Group;
+  footR: THREE.Group;
   armL: THREE.Mesh[];
   armR: THREE.Mesh[];
   gun: THREE.Group;
   update(dt: number, input: number | BotAnimInput): void;
   triggerFire(): void;
   triggerThrow(): void;
-  triggerFlinch(headshot?: boolean, side?: number, front?: number): void;
+  triggerFlinch(headshot?: boolean, side?: number, front?: number, strength?: number): void;
   triggerLand(strength?: number): void;
+  triggerSkill(skillId: SkillId): void;
   /** Brief full-body white flash for spawn-protected hits. */
   triggerShieldFlash(): void;
   startDeath(sign?: number, side?: number, front?: number): void;
@@ -455,7 +466,10 @@ function weaponHold(weaponId: WeaponId): WeaponHoldSpec {
 // ---------------------------------------------------------------------------
 // Articulated 5-head Legs (hip -> thigh -> knee/shin -> boot touching y = 0)
 // ---------------------------------------------------------------------------
-function makeBlueLeg(side: number, m: BlueMats): { leg: THREE.Group; shin: THREE.Group } {
+function makeBlueLeg(
+  side: number,
+  m: BlueMats,
+): { leg: THREE.Group; shin: THREE.Group; foot: THREE.Group } {
   const leg = new THREE.Group();
   leg.position.set(side * 0.145, HIP_Y, 0);
 
@@ -475,6 +489,9 @@ function makeBlueLeg(side: number, m: BlueMats): { leg: THREE.Group; shin: THREE
   const shin = new THREE.Group();
   shin.position.set(0, -THIGH_LEN, 0);
   leg.add(shin);
+  const foot = new THREE.Group();
+  foot.position.set(0, -0.34, 0);
+  shin.add(foot);
 
   // Armored knee pad with bright blue plate
   box(shin, m.armor, 0.175, 0.15, 0.095, 0, -0.02, -0.105, { outline: 1.06 });
@@ -483,15 +500,18 @@ function makeBlueLeg(side: number, m: BlueMats): { leg: THREE.Group; shin: THREE
   // Shin + ankle strap + tactical boot (bottom at y = -0.45 => world y = 0)
   box(shin, m.suit, 0.165, 0.29, 0.185, 0, -0.16, 0.01, { outline: 1.05 });
   box(shin, m.blue, 0.185, 0.035, 0.205, 0, -0.26, 0);
-  box(shin, m.boot, 0.185, 0.18, 0.27, 0, -0.345, -0.025, { outline: 1.05 });
-  box(shin, m.armor, 0.19, 0.095, 0.13, 0, -0.38, -0.155, { outline: 1.05 });
-  box(shin, m.sole, 0.2, 0.036, 0.32, 0, -0.432, -0.035);
-  box(shin, m.blue, 0.204, 0.018, 0.16, 0, -0.422, -0.1);
+  box(foot, m.boot, 0.185, 0.18, 0.27, 0, -0.005, -0.025, { outline: 1.05 });
+  box(foot, m.armor, 0.19, 0.095, 0.13, 0, -0.04, -0.155, { outline: 1.05 });
+  box(foot, m.sole, 0.2, 0.036, 0.32, 0, -0.092, -0.035);
+  box(foot, m.blue, 0.204, 0.018, 0.16, 0, -0.082, -0.1);
 
-  return { leg, shin };
+  return { leg, shin, foot };
 }
 
-function makeRedLeg(side: number, m: RedMats): { leg: THREE.Group; shin: THREE.Group } {
+function makeRedLeg(
+  side: number,
+  m: RedMats,
+): { leg: THREE.Group; shin: THREE.Group; foot: THREE.Group } {
   const leg = new THREE.Group();
   leg.position.set(side * 0.145, HIP_Y, 0);
 
@@ -508,6 +528,9 @@ function makeRedLeg(side: number, m: RedMats): { leg: THREE.Group; shin: THREE.G
   const shin = new THREE.Group();
   shin.position.set(0, -THIGH_LEN, 0);
   leg.add(shin);
+  const foot = new THREE.Group();
+  foot.position.set(0, -0.34, 0);
+  shin.add(foot);
 
   // Tan knee pad with red straps
   box(shin, m.knee, 0.175, 0.15, 0.095, 0, -0.02, -0.105, { outline: 1.06 });
@@ -517,15 +540,15 @@ function makeRedLeg(side: number, m: RedMats): { leg: THREE.Group; shin: THREE.G
   // Trouser shin tucked into laced sand-brown boot
   box(shin, m.pants, 0.165, 0.27, 0.185, 0, -0.155, 0.01, { outline: 1.05 });
   box(shin, m.redDark, 0.185, 0.032, 0.2, 0, -0.255, 0);
-  box(shin, m.boot, 0.185, 0.19, 0.27, 0, -0.34, -0.025, { outline: 1.05 });
-  box(shin, m.bootDark, 0.19, 0.1, 0.13, 0, -0.38, -0.155, { outline: 1.05 });
+  box(foot, m.boot, 0.185, 0.19, 0.27, 0, 0, -0.025, { outline: 1.05 });
+  box(foot, m.bootDark, 0.19, 0.1, 0.13, 0, -0.04, -0.155, { outline: 1.05 });
   // Red boot laces accent
   for (let i = 0; i < 3; i++) {
     box(shin, m.red, 0.08, 0.016, 0.02, 0, -0.285 - i * 0.036, -0.162);
   }
-  box(shin, m.sole, 0.2, 0.036, 0.32, 0, -0.432, -0.035);
+  box(foot, m.sole, 0.2, 0.036, 0.32, 0, -0.092, -0.035);
 
-  return { leg, shin };
+  return { leg, shin, foot };
 }
 
 // ---------------------------------------------------------------------------
@@ -846,12 +869,32 @@ function getBotFlare(): THREE.Texture {
   return sharedBotFlare;
 }
 
+let sharedShellGeo: THREE.BoxGeometry | null = null;
+let sharedShellMat: THREE.MeshStandardMaterial | null = null;
+
+function getShellAssets(): { geo: THREE.BoxGeometry; mat: THREE.MeshStandardMaterial } {
+  if (!sharedShellGeo) {
+    sharedShellGeo = new THREE.BoxGeometry(0.018, 0.014, 0.034);
+    sharedShellGeo.userData.shared = true;
+  }
+  if (!sharedShellMat) {
+    sharedShellMat = new THREE.MeshStandardMaterial({
+      color: '#e8b24a',
+      roughness: 0.35,
+      metalness: 0.75,
+    });
+  }
+  return { geo: sharedShellGeo, mat: sharedShellMat };
+}
+
 interface BotBoneTemplates {
   body: MergedMeshTemplate[];
   legL: MergedMeshTemplate[];
   shinL: MergedMeshTemplate[];
+  footL: MergedMeshTemplate[];
   legR: MergedMeshTemplate[];
   shinR: MergedMeshTemplate[];
+  footR: MergedMeshTemplate[];
   torso: MergedMeshTemplate[];
   head: MergedMeshTemplate[];
   tail: MergedMeshTemplate[] | null;
@@ -861,8 +904,10 @@ interface BotBoneTemplates {
   armLFore: MergedMeshTemplate[];
   legLPos: THREE.Vector3;
   shinLPos: THREE.Vector3;
+  footLPos: THREE.Vector3;
   legRPos: THREE.Vector3;
   shinRPos: THREE.Vector3;
+  footRPos: THREE.Vector3;
   tailPos: THREE.Vector3 | null;
   tailRot: THREE.Euler | null;
 }
@@ -928,8 +973,10 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
 
   let legL: THREE.Group;
   let shinL: THREE.Group;
+  let footL: THREE.Group;
   let legR: THREE.Group;
   let shinR: THREE.Group;
+  let footR: THREE.Group;
   const torso = new THREE.Group();
   torso.position.set(0, WAIST_Y, 0);
   body.add(torso);
@@ -949,19 +996,27 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
     shinL = new THREE.Group();
     shinL.position.copy(cached.shinLPos);
     legL.add(shinL);
+    footL = new THREE.Group();
+    footL.position.copy(cached.footLPos);
+    shinL.add(footL);
 
     legR = new THREE.Group();
     legR.position.copy(cached.legRPos);
     shinR = new THREE.Group();
     shinR.position.copy(cached.shinRPos);
     legR.add(shinR);
+    footR = new THREE.Group();
+    footR.position.copy(cached.footRPos);
+    shinR.add(footR);
 
     body.add(legL, legR);
     instantiateTemplates(body, cached.body);
     instantiateTemplates(legL, cached.legL);
     instantiateTemplates(shinL, cached.shinL);
+    instantiateTemplates(footL, cached.footL);
     instantiateTemplates(legR, cached.legR);
     instantiateTemplates(shinR, cached.shinR);
+    instantiateTemplates(footR, cached.footR);
     instantiateTemplates(torso, cached.torso);
     instantiateTemplates(head, cached.head);
 
@@ -996,8 +1051,10 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
     const rightLeg = team === 'blue' ? makeBlueLeg(1, c.blue) : makeRedLeg(1, c.red);
     legL = leftLeg.leg;
     shinL = leftLeg.shin;
+    footL = leftLeg.foot;
     legR = rightLeg.leg;
     shinR = rightLeg.shin;
+    footR = rightLeg.foot;
     body.add(legL, legR);
 
     // ---- Pelvis + Articulated Upper Torso ----
@@ -1018,9 +1075,11 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       markShared: true,
     });
     const legLT = mergeGroupByMaterial(legL, { exclude: new Set([shinL]), markShared: true });
-    const shinLT = mergeGroupByMaterial(shinL, { markShared: true });
+    const shinLT = mergeGroupByMaterial(shinL, { exclude: new Set([footL]), markShared: true });
+    const footLT = mergeGroupByMaterial(footL, { markShared: true });
     const legRT = mergeGroupByMaterial(legR, { exclude: new Set([shinR]), markShared: true });
-    const shinRT = mergeGroupByMaterial(shinR, { markShared: true });
+    const shinRT = mergeGroupByMaterial(shinR, { exclude: new Set([footR]), markShared: true });
+    const footRT = mergeGroupByMaterial(footR, { markShared: true });
     const torsoT = mergeGroupByMaterial(torso, {
       exclude: new Set([head, armRight.upper, armRight.fore, armLeft.upper, armLeft.fore]),
       markShared: true,
@@ -1046,8 +1105,10 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       body: bodyT,
       legL: legLT,
       shinL: shinLT,
+      footL: footLT,
       legR: legRT,
       shinR: shinRT,
+      footR: footRT,
       torso: torsoT,
       head: headT,
       tail: tailT,
@@ -1057,8 +1118,10 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       armLFore: armLForeT,
       legLPos: legL.position.clone(),
       shinLPos: shinL.position.clone(),
+      footLPos: footL.position.clone(),
       legRPos: legR.position.clone(),
       shinRPos: shinR.position.clone(),
+      footRPos: footR.position.clone(),
       tailPos: tail ? tail.position.clone() : null,
       tailRot: tail ? tail.rotation.clone() : null,
     });
@@ -1090,6 +1153,40 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
   else muzzleFlash.position.set(0, 0.04, -0.45);
   muzzleFlash.visible = false;
   gun.add(muzzleFlash);
+
+  // ---- Animated weapon parts, shell casings and personality ----
+  const gunParts = (gun.userData.parts as GunParts | undefined) ?? {};
+  const partRest = new Map<THREE.Object3D, { pos: THREE.Vector3; quat: THREE.Quaternion }>();
+  const partKeys = ['slide', 'bolt', 'magazine', 'loadingShell'] as const;
+  for (const key of partKeys) {
+    const part = gunParts[key];
+    if (part) partRest.set(part, { pos: part.position.clone(), quat: part.quaternion.clone() });
+  }
+  const personality = createBotPersonality();
+  const shellAssets = getShellAssets();
+  const shellPool: Array<{
+    mesh: THREE.Mesh;
+    vel: THREE.Vector3;
+    spin: THREE.Vector3;
+    life: number;
+    active: boolean;
+  }> = [];
+  for (let i = 0; i < 3; i++) {
+    const mesh = new THREE.Mesh(shellAssets.geo, shellAssets.mat);
+    mesh.visible = false;
+    mesh.castShadow = false;
+    root.add(mesh);
+    shellPool.push({ mesh, vel: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, active: false });
+  }
+  let shellCursor = 0;
+  let pumpT = 0;
+  let boltCycleT = 0;
+  let skillT = 0;
+  let skillDuration = 0.65;
+  let skillKind: SkillId | null = null;
+  let flinchStrength = 1;
+  const gunDropStart = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), scale: 1 };
+  let gunDropped = false;
 
   // Reusable math temporaries
   const shoulderR = new THREE.Vector3(0.285, 0.455, 0.015);
@@ -1135,10 +1232,7 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
   let turnStepPhase = 0;
   let deathSide = 0;
   let deathFront = 0;
-  const smooth01 = (v: number) => {
-    const t = Math.max(0, Math.min(1, v));
-    return t * t * (3 - 2 * t);
-  };
+  const smooth01 = smoothStep01;
 
   const updateHandsIK = (reloading: boolean, reloadProgress: number) => {
     // Transform right & left grip points from gun-local into torso-local
@@ -1155,6 +1249,17 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       } else {
         const f = (p - 0.45) / 0.55;
         handLTarget.set(-0.36 + 0.22 * f, 0.76 - 0.34 * f, 0.28 - 0.72 * f);
+      }
+      solveTwoBoneArm(armLeft, shoulderL, handLTarget, poleThrowL, tmpVec, tmpDir, tmpBend, tmpElbow);
+    } else if (skillT > 0 && skillKind) {
+      const p = Math.max(0, Math.min(1, 1 - skillT / Math.max(0.1, skillDuration)));
+      const arc = Math.sin(p * Math.PI);
+      if (skillKind === 'adrenaline') {
+        handLTarget.set(-0.16 - 0.06 * Math.sin(p * Math.PI * 2), 0.5 - 0.18 * arc, -0.16 + 0.08 * arc);
+      } else if (skillKind === 'mark') {
+        handLTarget.set(-0.2 + 0.1 * arc, 0.62 + 0.06 * arc, -0.1 - 0.28 * arc);
+      } else {
+        handLTarget.set(-0.3 + 0.2 * arc, 0.36 - 0.24 * arc, -0.02 - 0.24 * arc);
       }
       solveTwoBoneArm(armLeft, shoulderL, handLTarget, poleThrowL, tmpVec, tmpDir, tmpBend, tmpElbow);
     } else if (reloading) {
@@ -1216,6 +1321,27 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
   updateHandsIK(false, 0);
   applyTierToObject(root);
 
+  const ejectShell = () => {
+    const slot =
+      shellPool.find((s) => !s.active) ?? shellPool[shellCursor++ % shellPool.length];
+    if (!slot) return;
+    slot.active = true;
+    slot.life = 0.85;
+    slot.mesh.visible = true;
+    slot.mesh.position.set(
+      0.16 + Math.random() * 0.08,
+      1.18 + Math.random() * 0.08,
+      -0.25 - Math.random() * 0.1,
+    );
+    slot.mesh.rotation.set(Math.random() * 2, Math.random() * 2, Math.random() * 2);
+    slot.vel.set(1.1 + Math.random() * 0.6, 1.3 + Math.random() * 0.6, 0.15 + Math.random() * 0.4);
+    slot.spin.set(
+      (Math.random() - 0.5) * 14,
+      (Math.random() - 0.5) * 14,
+      (Math.random() - 0.5) * 14,
+    );
+  };
+
   const rig: BotRig = {
     root,
     body,
@@ -1229,6 +1355,8 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
     falling: false,
     legL,
     legR,
+    footL,
+    footR,
     armL: armLeft.meshes,
     armR: armRight.meshes,
     gun,
@@ -1244,8 +1372,12 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
               : weaponId === 'lmg'
                 ? 5.8
                 : 4.8;
-      recoilVel += kick;
+      const scaledKick = kick * personality.recoil;
+      recoilVel += scaledKick;
       recoilYawVel += (Math.random() - 0.5) * kick * 1.4;
+      if (weaponId === 'shotgun') pumpT = 0.5;
+      else if (weaponId === 'sniper') boltCycleT = 0.55;
+      if (weaponId !== 'lmg' || Math.random() < 0.5) ejectShell();
       flashTime = weaponId === 'sniper' ? 0.08 : 0.05;
       muzzleFlash.visible = true;
       muzzleFlash.material.rotation = Math.random() * Math.PI * 2;
@@ -1255,12 +1387,19 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       throwT = 0.44;
     },
 
-    triggerFlinch(headshot = false, side = 0, front = 1) {
+    triggerFlinch(headshot = false, side = 0, front = 1, strength = 1) {
       flinchHead = headshot;
-      flinchDuration = headshot ? 0.3 : 0.22;
+      flinchDuration = (headshot ? 0.3 : 0.22) * (0.85 + 0.25 * Math.min(1.6, strength));
       flinchT = flinchDuration;
       flinchSide = Math.max(-1, Math.min(1, side));
       flinchFront = Math.max(-1, Math.min(1, front));
+      flinchStrength = Math.max(0.4, Math.min(1.8, strength));
+    },
+
+    triggerSkill(skillId: SkillId) {
+      skillKind = skillId;
+      skillDuration = skillId === 'mark' ? 0.7 : skillId === 'ammoCache' ? 0.85 : 0.65;
+      skillT = skillDuration;
     },
 
     triggerLand(strength = 0.5) {
@@ -1305,6 +1444,25 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       if (throwT > 0) throwT = Math.max(0, throwT - dt);
       if (landT > 0) landT = Math.max(0, landT - dt);
       if (takeoffT > 0) takeoffT = Math.max(0, takeoffT - dt);
+      if (pumpT > 0) pumpT = Math.max(0, pumpT - dt);
+      if (boltCycleT > 0) boltCycleT = Math.max(0, boltCycleT - dt);
+      if (skillT > 0) {
+        skillT = Math.max(0, skillT - dt);
+        if (skillT <= 0) skillKind = null;
+      }
+      for (const shell of shellPool) {
+        if (!shell.active) continue;
+        shell.life -= dt;
+        shell.vel.y -= 9.8 * dt;
+        shell.mesh.position.addScaledVector(shell.vel, dt);
+        shell.mesh.rotation.x += shell.spin.x * dt;
+        shell.mesh.rotation.y += shell.spin.y * dt;
+        shell.mesh.rotation.z += shell.spin.z * dt;
+        if (shell.life <= 0 || shell.mesh.position.y < 0.02) {
+          shell.active = false;
+          shell.mesh.visible = false;
+        }
+      }
       if (shieldFlashT > 0) {
         shieldFlashT -= dt;
         if (shieldFlashT <= 0) {
@@ -1350,7 +1508,7 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       recoilPos = Math.max(-0.15, Math.min(0.9, recoilPos));
       recoilYawPos = Math.max(-0.45, Math.min(0.45, recoilYawPos));
 
-      // ---- 1. Lower-body locomotion: stride matched to real speed ----
+      // ---- 1. Lower-body locomotion: speed-matched stride + foot-lock IK ----
       const absForward = Math.abs(moveForward);
       const absStrafe = Math.abs(moveStrafe);
       const lateralWeight = absForward + absStrafe > 0.05 ? absStrafe / (absForward + absStrafe) : 0;
@@ -1358,41 +1516,21 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       const groundSpeedNorm = Math.max(0, Math.min(1.2, speedMs / minMoveSpeed));
       const phaseDir =
         absForward >= absStrafe ? (moveForward >= 0 ? 1 : -1) : moveStrafe >= 0 ? 1 : -1;
-      const strideCycleMeters = 1.85;
+      const strideCycleMeters = 1.25;
       if (!airborne && groundSpeedNorm > 0.05) {
-        const strideRate = (2 * Math.PI * speedMs) / strideCycleMeters;
+        const strideRate = ((2 * Math.PI * speedMs) / strideCycleMeters) * personality.tempo;
         rig.walkPhase = (rig.walkPhase + dt * strideRate * phaseDir) % (Math.PI * 2);
         if (rig.walkPhase < 0) rig.walkPhase += Math.PI * 2;
       }
 
       const phase = rig.walkPhase;
-      const cosP = Math.cos(phase);
       const sinP = Math.sin(phase);
       const strideBlend = Math.max(0, Math.min(1.2, rig.walkBlend));
       const backward = moveForward < -0.08;
-      const strideAmp = (0.54 + 0.16 * Math.min(1, groundSpeedNorm)) * (backward ? 0.78 : 1);
-
-      // Forward/back gait: stance leg straight, swing leg lifts through the knee.
-      const swingF = cosP * strideAmp;
-      const liftL = Math.max(0, -sinP);
-      const liftR = Math.max(0, sinP);
-      let legLx = swingF * forwardWeight;
-      let legRx = -swingF * forwardWeight;
-      let kneeL = -(0.08 + 0.82 * liftL * strideBlend) * forwardWeight * strideBlend;
-      let kneeR = -(0.08 + 0.82 * liftR * strideBlend) * forwardWeight * strideBlend;
-
-      // Lateral shuffle gait: widened stance with alternating side steps.
-      const strafeSign = moveStrafe >= 0 ? 1 : -1;
-      const lateralSwing = sinP * 0.34 * strideBlend * strafeSign;
-      const legLz = (-0.075 * strideBlend + lateralSwing) * lateralWeight;
-      const legRz = (0.075 * strideBlend + lateralSwing) * lateralWeight;
-      legLx += Math.sin(phase + 0.6) * 0.16 * strideBlend * strafeSign * lateralWeight;
-      legRx += Math.sin(phase + Math.PI + 0.6) * 0.16 * strideBlend * strafeSign * lateralWeight;
-      kneeL += -(0.16 + Math.max(0, -Math.sin(phase + 0.6)) * 0.6) * strideBlend * lateralWeight;
-      kneeR +=
-        -(0.16 + Math.max(0, -Math.sin(phase + Math.PI + 0.6)) * 0.6) *
-        strideBlend *
-        lateralWeight;
+      const cycleTravel = 0.58 * strideCycleMeters * personality.stride;
+      const strideAmount = Math.min(1, Math.max(0, Math.hypot(moveForward, moveStrafe)));
+      const poseL = footGaitPose(phase, 0.58, cycleTravel, 0.15);
+      const poseR = footGaitPose(phase + Math.PI, 0.58, cycleTravel, 0.15);
 
       // Turn steps: alternate foot lifts while the body pivots.
       const turnTarget = airborne
@@ -1405,12 +1543,63 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       }
       const turnLiftL = Math.max(0, Math.sin(turnStepPhase)) * turnBlend;
       const turnLiftR = Math.max(0, -Math.sin(turnStepPhase)) * turnBlend;
-      legLx += turnLiftL * 0.22 * turnDir;
-      legRx += turnLiftR * 0.22 * turnDir;
-      kneeL -= turnLiftL * 0.58;
-      kneeR -= turnLiftR * 0.58;
-      const legLzTurn = turnLiftL * 0.04 * turnDir;
-      const legRzTurn = turnLiftR * 0.04 * turnDir;
+
+      // Idle weight shift and support-foot transfer keep the stance alive.
+      const idleWeight =
+        (1 - Math.min(1, strideBlend)) *
+        (1 - airBlend) *
+        Math.sin(elapsed * 0.7 + idleSeed) *
+        personality.sway;
+      const supportShift =
+        -Math.sin(phase) * 0.018 * strideBlend * forwardWeight * (backward ? -1 : 1);
+      body.position.x = supportShift + idleWeight * 0.014 + moveStrafe * 0.012 * strideBlend;
+      body.position.z = 0;
+      const takeoffAmt = takeoffT > 0 ? Math.sin((takeoffT / 0.22) * Math.PI) : 0;
+      const landSquash =
+        landT > 0 ? Math.sin((landT / 0.26) * Math.PI) * (0.55 + 0.45 * landStrength) : 0;
+      const throwPhase = throwT > 0 ? 1 - throwT / 0.44 : 0;
+      const throwArc = throwT > 0 ? Math.sin(throwPhase * Math.PI) : 0;
+      const skillProgress =
+        skillT > 0 ? Math.max(0, Math.min(1, 1 - skillT / Math.max(0.1, skillDuration))) : 0;
+      const skillArc = skillT > 0 ? Math.sin(skillProgress * Math.PI) : 0;
+      const skillCrouch =
+        skillKind === 'ammoCache' ? 0.05 * skillArc : skillKind === 'adrenaline' ? 0.025 * skillArc : 0;
+      // A slight crouch while moving gives the legs room to stride while feet stay locked.
+      const strideCrouch = (0.098 + 0.014 * Math.cos(phase * 2)) * Math.min(1, strideBlend);
+      body.position.y =
+        -strideCrouch +
+        idleWeight * 0.004 -
+        landSquash * 0.12 +
+        takeoffAmt * 0.02 -
+        throwArc * 0.022 -
+        skillCrouch;
+
+      // Solve two-bone leg IK so stance feet stay planted on the ground.
+      const targetFootY = -body.position.y;
+      const strafeSign = moveStrafe >= 0 ? 1 : -1;
+      const lateralShuffle = sinP * 0.24 * strideBlend * strafeSign * lateralWeight;
+      const legLz =
+        (-0.07 * strideBlend + lateralShuffle) * lateralWeight + turnLiftL * 0.04 * turnDir;
+      const legRz =
+        (0.07 * strideBlend + lateralShuffle) * lateralWeight + turnLiftR * 0.04 * turnDir;
+      const zFootL = poseL.z * forwardWeight * strideAmount;
+      const zFootR = poseR.z * forwardWeight * strideAmount;
+      const liftL = poseL.lift * strideAmount + turnLiftL * 0.11;
+      const liftR = poseR.lift * strideAmount + turnLiftR * 0.11;
+      const ikL = solveLegIK(
+        HIP_Y,
+        targetFootY + liftL,
+        zFootL,
+        BOT_THIGH_LEN,
+        BOT_SHIN_FOOT_LEN,
+      );
+      const ikR = solveLegIK(
+        HIP_Y,
+        targetFootY + liftR,
+        zFootR,
+        BOT_THIGH_LEN,
+        BOT_SHIN_FOOT_LEN,
+      );
 
       // Airborne tuck, take-off extension and landing cushion.
       const apexTuck = Math.max(0, Math.min(1, (velY + 2.5) / 6.5));
@@ -1418,51 +1607,52 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       const aLegRx = -0.32 * apexTuck - 0.08;
       const aKneeL = -0.95 * apexTuck - 0.25;
       const aKneeR = -0.65 * apexTuck - 0.18;
-      const takeoffAmt = takeoffT > 0 ? Math.sin((takeoffT / 0.22) * Math.PI) : 0;
-      const landSquash =
-        landT > 0 ? Math.sin((landT / 0.26) * Math.PI) * (0.55 + 0.45 * landStrength) : 0;
       const airTuckBlend = airBlend * (1 - takeoffAmt * 0.55);
-      legL.rotation.x = legLx * (1 - airBlend) + aLegLx * airTuckBlend + landSquash * 0.26;
-      legR.rotation.x = legRx * (1 - airBlend) + aLegRx * airTuckBlend + landSquash * 0.26;
-      legL.rotation.z = legLz + legLzTurn;
-      legR.rotation.z = legRz + legRzTurn;
-      shinL.rotation.x = kneeL * (1 - airBlend) + aKneeL * airTuckBlend - landSquash * 0.55;
-      shinR.rotation.x = kneeR * (1 - airBlend) + aKneeR * airTuckBlend - landSquash * 0.55;
-
-      // Idle weight shift and support-foot transfer keep the stance alive.
-      const idleWeight =
-        (1 - Math.min(1, strideBlend)) * (1 - airBlend) * Math.sin(elapsed * 0.7 + idleSeed);
-      const supportShift =
-        -Math.sin(phase) * 0.018 * strideBlend * forwardWeight * (backward ? -1 : 1);
-      body.position.x = supportShift + idleWeight * 0.014 + moveStrafe * 0.012 * strideBlend;
-      body.position.z = 0;
-      const walkBob =
-        Math.abs(Math.sin(phase)) *
-        0.038 *
-        strideBlend *
-        (1 - airBlend) *
-        (0.7 + 0.3 * groundSpeedNorm);
-      body.position.y = walkBob + idleWeight * 0.004 - landSquash * 0.12 + takeoffAmt * 0.025;
-      if (idleWeight !== 0) {
-        legL.rotation.x += idleWeight * 0.025;
-        legR.rotation.x -= idleWeight * 0.025;
-        shinL.rotation.x -= Math.max(0, idleWeight) * 0.06;
-        shinR.rotation.x -= Math.max(0, -idleWeight) * 0.06;
-      }
+      legL.rotation.x = ikL.hip * (1 - airBlend) + aLegLx * airTuckBlend;
+      legR.rotation.x = ikR.hip * (1 - airBlend) + aLegRx * airTuckBlend;
+      legL.rotation.z = legLz;
+      legR.rotation.z = legRz;
+      shinL.rotation.x = ikL.knee * (1 - airBlend) + aKneeL * airTuckBlend;
+      shinR.rotation.x = ikR.knee * (1 - airBlend) + aKneeR * airTuckBlend;
+      // Dedicated foot bones keep boot soles flat in stance and toe-off in swing.
+      const groundedBlend = 1 - airBlend;
+      const toeL = poseL.stance ? 0 : -0.28 * Math.min(1, liftL / 0.15);
+      const toeR = poseR.stance ? 0 : -0.28 * Math.min(1, liftR / 0.15);
+      footL.rotation.x =
+        -(legL.rotation.x + shinL.rotation.x) * groundedBlend + toeL * groundedBlend - 0.15 * airBlend;
+      footR.rotation.x =
+        -(legR.rotation.x + shinR.rotation.x) * groundedBlend + toeR * groundedBlend - 0.15 * airBlend;
+      footL.rotation.z = -legL.rotation.z * groundedBlend;
+      footR.rotation.z = -legR.rotation.z * groundedBlend;
 
       // Directional hit flinch envelope.
       const flinchAmt =
-        flinchT > 0 ? Math.sin((1 - flinchT / flinchDuration) * Math.PI) : 0;
+        (flinchT > 0 ? Math.sin((1 - flinchT / flinchDuration) * Math.PI) : 0) * flinchStrength;
       const flinchPitch = flinchFront * flinchAmt * (flinchHead ? 0.34 : 0.18);
       const flinchRoll = -flinchSide * flinchAmt * (flinchHead ? 0.3 : 0.16);
       const flinchYaw = flinchSide * flinchAmt * 0.16;
 
       // ---- 2. Upper body: layered aim, lean, strafe roll, flinch, blind sway ----
-      const throwTwist = throwT > 0 ? Math.sin((1 - throwT / 0.44) * Math.PI) * 0.36 : 0;
+      const throwTwist = throwArc * 0.36;
       const idleBreath =
-        Math.sin(elapsed * 2.2 + idleSeed) * 0.014 * (1 - Math.min(1, strideBlend));
-      const blindSway = Math.sin(elapsed * 2.5 + idleSeed) * blindBlend;
+        Math.sin(elapsed * 2.2 + idleSeed) *
+        0.014 *
+        personality.sway *
+        (1 - Math.min(1, strideBlend));
+      const blindSway = Math.sin(elapsed * 2.5 + idleSeed) * blindBlend * personality.sway;
       const blindPitch = blindBlend * 0.1;
+      const skillLean =
+        skillKind === 'ammoCache'
+          ? 0.12 * skillArc
+          : skillKind === 'adrenaline'
+            ? 0.07 * skillArc
+            : -0.05 * skillArc;
+      const skillRoll =
+        skillKind === 'mark'
+          ? 0.1 * skillArc
+          : skillKind === 'adrenaline'
+            ? -0.08 * skillArc
+            : 0;
       const aimPitchApplied = aimPitchSmooth * aimBlend;
       const aimYawApplied = aimYawSmooth * aimBlend;
       const backwardLean = backward ? 0.055 * Math.min(1, absForward) : 0;
@@ -1476,7 +1666,9 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
         takeoffAmt * 0.05 +
         blindPitch -
         accelForward * 0.008 +
-        backwardLean;
+        backwardLean +
+        skillLean -
+        throwArc * 0.12;
       const strafeRoll =
         -moveStrafe * 0.11 * Math.min(1, strideBlend) * (1 - airBlend) +
         Math.sin(phase) * 0.022 * strideBlend * forwardWeight * (1 - airBlend) -
@@ -1484,7 +1676,9 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
         flinchRoll +
         idleWeight * 0.055 +
         blindSway * 0.07 +
-        landSquash * 0.04;
+        landSquash * 0.04 +
+        skillRoll +
+        throwArc * 0.06;
       const torsoYaw =
         -0.11 * aimBlend +
         aimYawApplied * 0.38 +
@@ -1492,7 +1686,8 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
         throwTwist +
         flinchYaw +
         recoilYawPos * 0.04 -
-        turnDir * turnBlend * 0.06;
+        turnDir * turnBlend * 0.06 +
+        (skillKind === 'mark' ? 0.12 * skillArc : 0);
 
       torso.position.y = WAIST_Y + idleBreath * 0.45 - landSquash * 0.04;
       torso.rotation.set(forwardLean, torsoYaw, strafeRoll);
@@ -1559,6 +1754,81 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
           recoilPos * 0.075,
       );
 
+      // ---- 4b. Weapon mechanical parts: slide / bolt / pump / reloading magazine ----
+      const resetPart = (part: THREE.Object3D | undefined) => {
+        if (!part) return;
+        const rest = partRest.get(part);
+        if (!rest) return;
+        part.position.copy(rest.pos);
+        part.quaternion.copy(rest.quat);
+        part.visible = true;
+      };
+      for (const key of partKeys) resetPart(gunParts[key]);
+      const rp = Math.max(0, Math.min(1, reloadProgress));
+      const reloadRack = reloading
+        ? Math.sin(Math.max(0, Math.min(1, (rp - 0.78) / 0.2)) * Math.PI) * 0.15
+        : 0;
+      const pumpPhase = pumpT > 0 ? 1 - pumpT / 0.5 : -1;
+      const pumpOffset =
+        pumpPhase >= 0
+          ? Math.sin(Math.max(0, Math.min(1, (pumpPhase - 0.06) / 0.78)) * Math.PI) * 0.17
+          : 0;
+      const boltPhase = boltCycleT > 0 ? 1 - boltCycleT / 0.55 : -1;
+      const boltOffset =
+        boltPhase >= 0
+          ? Math.sin(Math.max(0, Math.min(1, (boltPhase - 0.06) / 0.78)) * Math.PI) * 0.18
+          : 0;
+      const mechBack = Math.max(0, recoilPos);
+      if (gunParts.slide) gunParts.slide.position.z += mechBack * 0.16 + reloadRack * 0.9;
+      if (gunParts.bolt) {
+        if (weaponId === 'shotgun') {
+          gunParts.bolt.position.z += pumpOffset + reloadRack * 0.8;
+        } else if (weaponId === 'sniper') {
+          const back = Math.max(boltOffset, reloadRack);
+          gunParts.bolt.position.z += back + mechBack * 0.025;
+          gunParts.bolt.rotateZ(back * 2.8);
+        } else {
+          gunParts.bolt.position.z += mechBack * 0.085 + reloadRack;
+        }
+      }
+      if (gunParts.magazine && weaponId !== 'shotgun') {
+        const rest = partRest.get(gunParts.magazine);
+        if (reloading) {
+          let magShift = 0;
+          let magTilt = 0;
+          let visible = true;
+          if (rp >= 0.16 && rp < 0.42) {
+            const u = (rp - 0.16) / 0.26;
+            magShift = -0.38 * u;
+            magTilt = -0.55 * u;
+            if (u > 0.94) visible = false;
+          } else if (rp >= 0.42 && rp < 0.62) {
+            visible = false;
+          } else if (rp >= 0.62 && rp < 0.86) {
+            const u = (rp - 0.62) / 0.24;
+            magShift = -0.34 * (1 - u);
+            magTilt = -0.4 * (1 - u);
+          }
+          gunParts.magazine.visible = visible;
+          if (rest) {
+            gunParts.magazine.position.y = rest.pos.y + magShift;
+            gunParts.magazine.position.z = rest.pos.z + Math.abs(magShift) * 0.12;
+            gunParts.magazine.rotateX(magTilt);
+          }
+        }
+      }
+      if (gunParts.loadingShell && reloading && rp > 0.2 && rp < 0.7) {
+        const u = Math.max(0, Math.min(1, (rp - 0.2) / 0.5));
+        gunParts.loadingShell.position.z -= 0.04 * Math.sin(u * Math.PI * 2);
+      }
+      if (skillT > 0) {
+        const kind = skillKind;
+        if (kind === 'adrenaline') weaponPivot.rotation.z += -0.14 * skillArc;
+        else if (kind === 'mark') weaponPivot.rotation.x += -0.08 * skillArc;
+        else weaponPivot.rotation.x += 0.14 * skillArc;
+      }
+      if (throwArc > 0) weaponPivot.rotation.x += -0.22 * throwArc;
+
       // ---- 5. Analytical 2-Bone Arm IK ----
       updateHandsIK(reloading, reloadProgress);
 
@@ -1596,11 +1866,42 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       landT = 0;
       takeoffT = 0;
       blindBlend = 0;
+      pumpT = 0;
+      boltCycleT = 0;
+      skillT = 0;
+      skillKind = null;
+      for (const shell of shellPool) {
+        shell.active = false;
+        shell.mesh.visible = false;
+      }
+      for (const part of partRest.keys()) {
+        const rest = partRest.get(part);
+        if (!rest) continue;
+        part.position.copy(rest.pos);
+        part.quaternion.copy(rest.quat);
+        part.visible = true;
+      }
+      // Weapon leaves the hands and falls independently of the collapsing body.
+      root.updateMatrixWorld(true);
+      const invRoot = root.matrixWorld.clone().invert();
+      const dropLocal = new THREE.Matrix4().multiplyMatrices(invRoot, gun.matrixWorld);
+      const dropScale = new THREE.Vector3();
+      dropLocal.decompose(gunDropStart.pos, gunDropStart.quat, dropScale);
+      gunDropStart.scale = dropScale.x;
+      gunDropped = true;
+      root.add(gun);
+      gun.position.copy(gunDropStart.pos);
+      gun.quaternion.copy(gunDropStart.quat);
+      gun.scale.setScalar(gunDropStart.scale);
+      weaponPivot.position.set(0, 0.36, -0.05);
+      weaponPivot.rotation.set(0, 0, 0);
       setShieldFlash(false);
       legL.rotation.x = 0.08;
       legR.rotation.x = -0.08;
       shinL.rotation.x = -0.18;
       shinR.rotation.x = -0.12;
+      footL.rotation.set(0, 0, 0);
+      footR.rotation.set(0, 0, 0);
     },
 
     updateDeath(dt: number) {
@@ -1646,23 +1947,31 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       );
       shinL.rotation.x = -0.9 * buckle - 0.45 * fall;
       shinR.rotation.x = -0.7 * buckle - 0.35 * fall;
+      footL.rotation.x = 0.22 * fall;
+      footR.rotation.x = 0.18 * fall;
 
       const splay = smooth01((raw - 0.08) / 0.5);
       handLTarget.set(-0.33 - 0.2 * splay, 0.44 - 0.4 * splay, 0.05 + 0.16 * splay);
       handRTarget.set(0.33 + 0.2 * splay, 0.44 - 0.4 * splay, 0.05 + 0.12 * splay);
       solveTwoBoneArm(armLeft, shoulderL, handLTarget, poleL, tmpVec, tmpDir, tmpBend, tmpElbow);
       solveTwoBoneArm(armRight, shoulderR, handRTarget, poleR, tmpVec, tmpDir, tmpBend, tmpElbow);
-      weaponPivot.position.set(
-        0.12 * deathSide * splay,
-        0.36 - 0.2 * splay,
-        -0.05 + 0.06 * splay,
-      );
-      weaponPivot.rotation.set(
-        -0.3 * splay - 0.25 * buckle,
-        0.35 * splay * rig.deathSign,
-        0.65 * splay * rig.deathSign + 0.3 * deathSide * splay,
-      );
-      gun.position.set(hold.aimPos[0], hold.aimPos[1] - 0.06 * splay, hold.aimPos[2]);
+      if (gunDropped) {
+        const drop = smooth01((raw - 0.12) / 0.58);
+        const groundY = 0.035;
+        gun.position.set(
+          gunDropStart.pos.x + deathSide * 0.42 * drop,
+          Math.max(
+            groundY,
+            gunDropStart.pos.y - (gunDropStart.pos.y - groundY) * drop + bounce * 0.8,
+          ),
+          gunDropStart.pos.z + (deathFront || 0.35) * 0.3 * drop - 0.12 * drop,
+        );
+        gun.quaternion.copy(gunDropStart.quat);
+        gun.rotateX(-1.22 * drop);
+        gun.rotateZ(deathSide * 1.05 * drop + rig.deathSign * 0.85 * drop);
+        gun.scale.setScalar(gunDropStart.scale);
+        gun.visible = true;
+      }
       if (raw >= 1) {
         rig.falling = false;
       }
@@ -1699,6 +2008,27 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       turnStepPhase = 0;
       deathSide = 0;
       deathFront = 0;
+      pumpT = 0;
+      boltCycleT = 0;
+      skillT = 0;
+      skillDuration = 0.65;
+      skillKind = null;
+      flinchStrength = 1;
+      for (const shell of shellPool) {
+        shell.active = false;
+        shell.mesh.visible = false;
+      }
+      for (const part of partRest.keys()) {
+        const rest = partRest.get(part);
+        if (!rest) continue;
+        part.position.copy(rest.pos);
+        part.quaternion.copy(rest.quat);
+        part.visible = true;
+      }
+      if (gunDropped) {
+        weaponPivot.add(gun);
+        gunDropped = false;
+      }
       shieldFlashT = 0;
       setShieldFlash(false);
       muzzleFlash.visible = false;
@@ -1711,11 +2041,15 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       legR.rotation.set(0, 0, 0);
       shinL.rotation.set(0, 0, 0);
       shinR.rotation.set(0, 0, 0);
+      footL.rotation.set(0, 0, 0);
+      footR.rotation.set(0, 0, 0);
       head.rotation.set(0, 0, 0);
       weaponPivot.position.set(0, 0.36, -0.05);
       weaponPivot.rotation.set(0, 0, 0);
       gun.position.set(...hold.aimPos);
       gun.rotation.set(0, 0, 0);
+      gun.scale.setScalar(hold.scale);
+      gun.visible = true;
       if (tail) tail.rotation.set(0, 0, 0);
       updateHandsIK(false, 0);
     },
