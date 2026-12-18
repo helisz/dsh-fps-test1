@@ -558,6 +558,7 @@ export default function App() {
           onSettingsChange={updateSettings}
           onDeploy={handleDeploy}
           touchMode={isTouchUi}
+          graphicsTouchMode={touchMode}
           gamepadMode={gamepadUiActive}
           initialView={menuLandingView}
         />
@@ -624,6 +625,7 @@ export default function App() {
           snapshot={snapshot}
           settings={preferences.settings}
           onSettingsChange={updateSettings}
+          touchMode={touchMode}
           onResume={handleResume}
           onRestart={handleRestart}
           onQuit={handleQuit}

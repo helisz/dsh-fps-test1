@@ -12,13 +12,18 @@ import {
   SHIPMENT_BARRELS,
   SHIPMENT_CONTAINERS,
   SHIPMENT_CRATES,
+  SHIPMENT_DEBRIS,
   SHIPMENT_DECK_HALF,
   SHIPMENT_HALF_X,
   SHIPMENT_HALF_Z,
   SHIPMENT_NE_ANNEX,
+  SHIPMENT_ROOF_THICKNESS,
+  SHIPMENT_WALL_HEIGHT,
   SHIPMENT_WALL_THICKNESS,
   shipmentCollisionBoxes,
+  shipmentContainerTotalHeight,
   type ShipmentContainerDef,
+  type ShipmentSkin,
 } from './shipmentData';
 
 const DEG = Math.PI / 180;
@@ -152,27 +157,57 @@ export function buildShipment(
   const crateTex = makeCrateTexture();
   crateTex.userData.keep = true;
 
-  const closedMat = track(
-    standardMaterial('#3e9fc7', {
-      map: containerTex,
-      roughness: 0.58,
-      metalness: 0.28,
-    }),
-  );
-  const openMat = track(
-    standardMaterial('#3d6279', {
-      map: containerTex,
-      roughness: 0.7,
-      metalness: 0.22,
-    }),
-  );
-  const darkMat = track(
-    standardMaterial('#27465b', {
-      map: containerTex,
-      roughness: 0.78,
-      metalness: 0.18,
-    }),
-  );
+  const containerMats: Record<
+    ShipmentSkin,
+    { closed: THREE.Material; open: THREE.Material; dark: THREE.Material }
+  > = {
+    blue: {
+      closed: track(
+        standardMaterial('#2f93c4', {
+          map: containerTex,
+          roughness: 0.58,
+          metalness: 0.28,
+        }),
+      ),
+      open: track(
+        standardMaterial('#356c8a', {
+          map: containerTex,
+          roughness: 0.7,
+          metalness: 0.22,
+        }),
+      ),
+      dark: track(
+        standardMaterial('#27465b', {
+          map: containerTex,
+          roughness: 0.78,
+          metalness: 0.18,
+        }),
+      ),
+    },
+    red: {
+      closed: track(
+        standardMaterial('#c0463e', {
+          map: containerTex,
+          roughness: 0.58,
+          metalness: 0.28,
+        }),
+      ),
+      open: track(
+        standardMaterial('#9a4d44', {
+          map: containerTex,
+          roughness: 0.7,
+          metalness: 0.22,
+        }),
+      ),
+      dark: track(
+        standardMaterial('#5c302d', {
+          map: containerTex,
+          roughness: 0.78,
+          metalness: 0.18,
+        }),
+      ),
+    },
+  };
   const trimMat = track(
     standardMaterial('#e2f3ff', {
       roughness: 0.42,
@@ -211,6 +246,18 @@ export function buildShipment(
       metalness: 0.35,
     }),
   );
+  const plankMat = track(
+    standardMaterial('#a98257', {
+      roughness: 0.9,
+      metalness: 0.02,
+    }),
+  );
+  const snowPileMat = track(
+    standardMaterial('#eef8ff', {
+      roughness: 0.92,
+      metalness: 0.0,
+    }),
+  );
   const bluePadMat = track(
     standardMaterial('#4aa6ff', {
       roughness: 0.8,
@@ -243,11 +290,12 @@ export function buildShipment(
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const wallH = 4.8;
+  const wallH = SHIPMENT_WALL_HEIGHT;
   const t = SHIPMENT_WALL_THICKNESS;
   const addHull = (x: number, z: number, sx: number, sz: number) => {
     addBox(scene, hullMat, sx, wallH, sz, x, wallH / 2, z, false);
     addBox(scene, hullTrimMat, sx + 0.12, 0.22, sz + 0.12, x, wallH + 0.08, z, false);
+    addBox(scene, hullTrimMat, sx + 0.06, 0.18, sz + 0.06, x, wallH * 0.52, z, false);
     const box = makeBox(x - sx / 2, x + sx / 2, 0, wallH, z - sz / 2, z + sz / 2);
     boundaryBoxes.push(box);
     raySolids.push({ box, kind: 'wall' });
@@ -292,11 +340,42 @@ export function buildShipment(
     }
   };
 
+  const addTopTrim = (group: THREE.Group, w: number, d: number, topY: number) => {
+    addBox(group, trimMat, w + 0.1, 0.12, 0.14, 0, topY, d / 2 - 0.02);
+    addBox(group, trimMat, w + 0.1, 0.12, 0.14, 0, topY, -d / 2 + 0.02);
+    addBox(group, trimMat, 0.14, 0.12, d + 0.1, w / 2 - 0.02, topY, 0);
+    addBox(group, trimMat, 0.14, 0.12, d + 0.1, -w / 2 + 0.02, topY, 0);
+  };
+
+  /** Stack 3 extra layers on central containers, randomly choosing red/blue skins. */
+  const addStackLayers = (group: THREE.Group, def: ShipmentContainerDef) => {
+    const extra = def.stackLayers ?? 0;
+    if (extra <= 0) return;
+    let lastSkin: ShipmentSkin = def.skin;
+    let runLength = 1;
+    for (let layer = 1; layer <= extra; layer++) {
+      let skin: ShipmentSkin = Math.random() < 0.5 ? 'blue' : 'red';
+      // Random but avoid a monotonous 3-in-a-row streak.
+      if (skin === lastSkin && runLength >= 2) skin = skin === 'blue' ? 'red' : 'blue';
+      if (skin === lastSkin) runLength++;
+      else {
+        lastSkin = skin;
+        runLength = 1;
+      }
+      const y = def.h * layer;
+      addBox(group, containerMats[skin].closed, def.w, def.h, def.d, 0, y + def.h / 2, 0);
+    }
+  };
+
   const buildClosed = (def: ShipmentContainerDef) => {
     const group = new THREE.Group();
     group.position.set(def.x, 0, def.z);
     group.rotation.y = -def.rotDeg * DEG;
-    addClosedBody(group, def.w, def.h, def.d, closedMat);
+    addClosedBody(group, def.w, def.h, def.d, containerMats[def.skin].closed);
+    if ((def.stackLayers ?? 0) > 0) {
+      addStackLayers(group, def);
+      addTopTrim(group, def.w, def.d, shipmentContainerTotalHeight(def) + 0.02);
+    }
     scene.add(group);
   };
 
@@ -304,14 +383,26 @@ export function buildShipment(
     const group = new THREE.Group();
     group.position.set(def.x, 0, def.z);
     group.rotation.y = -def.rotDeg * DEG;
+    const mats = containerMats[def.skin];
     const wallT = 0.16;
     // Floor slab
-    addBox(group, darkMat, def.w - 0.12, 0.12, def.d - 0.16, 0, 0.07, 0, false);
+    addBox(group, mats.dark, def.w - 0.12, 0.12, def.d - 0.16, 0, 0.07, 0, false);
     // Long side walls (open ends remain walkable)
     for (const sz of [-1, 1]) {
-      addBox(group, openMat, def.w, def.h, wallT, 0, def.h / 2, sz * (def.d / 2 - wallT / 2));
-      addBox(group, trimMat, def.w + 0.04, 0.1, wallT + 0.08, 0, def.h + 0.03, sz * (def.d / 2 - wallT / 2));
+      addBox(group, mats.open, def.w, def.h, wallT, 0, def.h / 2, sz * (def.d / 2 - wallT / 2));
     }
+    // Roof cover (walk-through is preserved via the open ends)
+    addBox(
+      group,
+      mats.closed,
+      def.w,
+      SHIPMENT_ROOF_THICKNESS,
+      def.d,
+      0,
+      def.h + SHIPMENT_ROOF_THICKNESS / 2,
+      0,
+    );
+    addTopTrim(group, def.w, def.d, def.h + SHIPMENT_ROOF_THICKNESS + 0.02);
     // Corner posts
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
@@ -319,10 +410,10 @@ export function buildShipment(
           group,
           trimMat,
           0.16,
-          def.h,
+          def.h + SHIPMENT_ROOF_THICKNESS,
           0.16,
           sx * (def.w / 2 - 0.05),
-          def.h / 2,
+          (def.h + SHIPMENT_ROOF_THICKNESS) / 2,
           sz * (def.d / 2 - 0.05),
         );
       }
@@ -334,22 +425,35 @@ export function buildShipment(
     const group = new THREE.Group();
     group.position.set(def.x, 0, def.z);
     group.rotation.y = -def.rotDeg * DEG;
+    const mats = containerMats[def.skin];
     // North half roofed (closed), south half dark/open-looking. Collision stays solid.
     const roofDepth = def.d * 0.44;
     const openDepth = def.d - roofDepth;
-    addBox(group, closedMat, def.w, def.h, roofDepth, 0, def.h / 2, -def.d / 2 + roofDepth / 2);
-    addBox(group, darkMat, def.w, def.h, openDepth, 0, def.h / 2, def.d / 2 - openDepth / 2);
-    // Roof trim around full footprint
-    addBox(group, trimMat, def.w + 0.1, 0.12, 0.14, 0, def.h + 0.02, def.d / 2 - 0.02);
-    addBox(group, trimMat, def.w + 0.1, 0.12, 0.14, 0, def.h + 0.02, -def.d / 2 + 0.02);
-    addBox(group, trimMat, 0.14, 0.12, def.d + 0.1, def.w / 2 - 0.02, def.h + 0.02, 0);
-    addBox(group, trimMat, 0.14, 0.12, def.d + 0.1, -def.w / 2 + 0.02, def.h + 0.02, 0);
+    addBox(group, mats.closed, def.w, def.h, roofDepth, 0, def.h / 2, -def.d / 2 + roofDepth / 2);
+    addBox(group, mats.dark, def.w, def.h, openDepth, 0, def.h / 2, def.d / 2 - openDepth / 2);
     // Divider seam between roofed and open halves
     addBox(group, trimMat, def.w, 0.06, 0.08, 0, def.h + 0.01, -def.d / 2 + roofDepth);
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         addBox(group, trimMat, 0.16, def.h, 0.16, sx * (def.w / 2 - 0.05), def.h / 2, sz * (def.d / 2 - 0.05));
       }
+    }
+    if ((def.stackLayers ?? 0) > 0) {
+      // The first stacked layer sits at y = h and acts as the roof over the open half.
+      addStackLayers(group, def);
+      addTopTrim(group, def.w, def.d, shipmentContainerTotalHeight(def) + 0.02);
+    } else {
+      addBox(
+        group,
+        mats.closed,
+        def.w,
+        SHIPMENT_ROOF_THICKNESS,
+        def.d,
+        0,
+        def.h + SHIPMENT_ROOF_THICKNESS / 2,
+        0,
+      );
+      addTopTrim(group, def.w, def.d, def.h + SHIPMENT_ROOF_THICKNESS + 0.02);
     }
     scene.add(group);
   };
@@ -365,7 +469,7 @@ export function buildShipment(
     const annex = new THREE.Group();
     annex.position.set(SHIPMENT_NE_ANNEX.x, 0, SHIPMENT_NE_ANNEX.z);
     annex.rotation.y = -SHIPMENT_NE_ANNEX.rotDeg * DEG;
-    addBox(annex, darkMat, SHIPMENT_NE_ANNEX.w, SHIPMENT_NE_ANNEX.h, SHIPMENT_NE_ANNEX.d, 0, SHIPMENT_NE_ANNEX.h / 2, 0);
+    addBox(annex, containerMats.red.dark, SHIPMENT_NE_ANNEX.w, SHIPMENT_NE_ANNEX.h, SHIPMENT_NE_ANNEX.d, 0, SHIPMENT_NE_ANNEX.h / 2, 0);
     addBox(annex, trimMat, SHIPMENT_NE_ANNEX.w + 0.08, 0.08, 0.1, 0, SHIPMENT_NE_ANNEX.h + 0.01, SHIPMENT_NE_ANNEX.d / 2 - 0.02);
     addBox(annex, trimMat, SHIPMENT_NE_ANNEX.w + 0.08, 0.08, 0.1, 0, SHIPMENT_NE_ANNEX.h + 0.01, -SHIPMENT_NE_ANNEX.d / 2 + 0.02);
     scene.add(annex);
@@ -383,22 +487,59 @@ export function buildShipment(
     scene.add(group);
   }
 
-  for (const def of SHIPMENT_BARRELS) {
+  const addBarrel = (x: number, z: number, r: number, h: number) => {
     const group = new THREE.Group();
-    group.position.set(def.x, 0, def.z);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(def.r, def.r, def.h, 14), barrelMat);
-    body.position.y = def.h / 2;
+    group.position.set(x, 0, z);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14), barrelMat);
+    body.position.y = h / 2;
     body.castShadow = true;
     body.receiveShadow = true;
     group.add(body);
-    const bandGeo = new THREE.TorusGeometry(def.r + 0.015, 0.035, 6, 16);
-    for (const y of [def.h * 0.28, def.h * 0.72]) {
+    const bandGeo = new THREE.TorusGeometry(r + 0.015, 0.035, 6, 16);
+    for (const y of [h * 0.28, h * 0.72]) {
       const band = new THREE.Mesh(bandGeo, trimMat);
       band.rotation.x = Math.PI / 2;
       band.position.y = y;
       group.add(band);
     }
     scene.add(group);
+  };
+
+  for (const def of SHIPMENT_BARRELS) {
+    addBarrel(def.x, def.z, def.r, def.h);
+  }
+
+  // -------------------------------------------------------------------------
+  // Corner clutter (small crates, barrels, planks and snow piles)
+  // -------------------------------------------------------------------------
+  for (const d of SHIPMENT_DEBRIS) {
+    if (d.kind === 'crate') {
+      const group = new THREE.Group();
+      group.position.set(d.x, 0, d.z);
+      group.rotation.y = -d.rotDeg * DEG;
+      addBox(group, crateMat, d.w, d.h, d.d, 0, d.h / 2, 0);
+      addBox(group, trimMat, d.w + 0.04, 0.04, d.d + 0.04, 0, d.h + 0.012, 0);
+      scene.add(group);
+    } else if (d.kind === 'barrel') {
+      addBarrel(d.x, d.z, d.r ?? d.w / 2, d.h);
+    } else if (d.kind === 'plank') {
+      const group = new THREE.Group();
+      group.position.set(d.x, 0, d.z);
+      group.rotation.y = -d.rotDeg * DEG;
+      addBox(group, plankMat, d.w, d.h, d.d, 0, d.h / 2, 0, false);
+      scene.add(group);
+    } else {
+      const group = new THREE.Group();
+      group.position.set(d.x, 0, d.z);
+      const geo = new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+      const mesh = new THREE.Mesh(geo, snowPileMat);
+      const r = d.r ?? d.w / 2;
+      mesh.scale.set(r, d.h, r * 0.86);
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      scene.add(group);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -406,6 +547,11 @@ export function buildShipment(
   // -------------------------------------------------------------------------
   for (const c of shipmentCollisionBoxes()) {
     const box = makeBox(c.minX, c.maxX, c.minY, c.maxY, c.minZ, c.maxZ);
+    if (c.kind === 'roof') {
+      // Roofs block bullets from above but must never block walking inside open containers.
+      raySolids.push({ box, kind: 'ice' });
+      continue;
+    }
     interiorBoxes.push(box);
     raySolids.push({
       box,

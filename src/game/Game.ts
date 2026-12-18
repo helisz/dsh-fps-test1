@@ -390,6 +390,8 @@ export class Game implements ZombieHost, DestinyHost {
   private playerLastKillAt = -10;
   private debugColliders = false;
   private readonly rendererAntialias: boolean;
+  /** True only if WebGL actually granted a multisampled default framebuffer. */
+  private readonly nativeMsaaActive: boolean;
   private gfx: ResolvedGraphicsOptions;
   private usePostFX = false;
   private fpsAccum = 0;
@@ -409,6 +411,10 @@ export class Game implements ZombieHost, DestinyHost {
       antialias: this.rendererAntialias,
       powerPreference: 'high-performance',
     });
+    const gl = this.renderer.getContext();
+    const samples = gl.getParameter(gl.SAMPLES) as number;
+    this.nativeMsaaActive =
+      this.rendererAntialias && typeof samples === 'number' && samples > 1;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -1553,7 +1559,15 @@ export class Game implements ZombieHost, DestinyHost {
     this.canvas.style.width = `${width}px`;
     this.canvas.style.height = `${height}px`;
     const scale = this.gfx.resolutionScale;
-    const pixelRatio = scale > 1 ? Math.min(2, scale) : Math.min(window.devicePixelRatio || 1, scale);
+    const dpr = window.devicePixelRatio || 1;
+    // Desktop 100% should match the display's native DPR; capping HiDPI PC displays to
+    // 1x and letting the browser upscale blurs the whole image and masks anti-aliasing.
+    // Touch devices keep the old absolute cap so mobile stays cheap to render.
+    const pixelRatio = this.touchMode
+      ? scale > 1
+        ? Math.min(2, scale)
+        : Math.min(dpr, scale)
+      : Math.min(2, Math.max(0.5, dpr * scale));
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
@@ -1578,7 +1592,12 @@ export class Game implements ZombieHost, DestinyHost {
 
     this.gfx = next;
     this.graphics = next.tier;
-    this.usePostFX = next.postProcessing || next.antiAlias !== this.rendererAntialias;
+    // Native MSAA is fixed when the WebGL context is created. If the browser/GPU did
+    // not actually grant it, fall back to SMAA through the post pipeline so enabling
+    // anti-aliasing still has a visible effect on PC web.
+    const needsPostAALayer = next.antiAlias && !this.nativeMsaaActive;
+    const needsPostNoAALayer = !next.antiAlias && this.nativeMsaaActive;
+    this.usePostFX = next.postProcessing || needsPostAALayer || needsPostNoAALayer;
 
     if (this.usePostFX && !this.postFX) {
       this.postFX = new PostFX(

@@ -23,6 +23,8 @@ interface MainMenuProps {
   onSettingsChange: (settings: GameSettings) => void;
   onDeploy: () => void;
   touchMode: boolean;
+  /** Raw touch mode used for graphics resolution presets (differs from touch UI when a gamepad is active). */
+  graphicsTouchMode?: boolean;
   gamepadMode?: boolean;
   /** Opening screen; 'deploy' is used when returning from the TDM results screen. */
   initialView?: 'home' | 'deploy';
@@ -45,6 +47,7 @@ export function MainMenu({
   onSettingsChange,
   onDeploy,
   touchMode,
+  graphicsTouchMode,
   gamepadMode = false,
   initialView = 'home',
 }: MainMenuProps) {
@@ -156,7 +159,11 @@ export function MainMenu({
         </header>
         <div className="ui-modal-body">
           {modal === 'settings' ? (
-            <SettingsFields settings={settings} onChange={onSettingsChange} />
+            <SettingsFields
+              settings={settings}
+              onChange={onSettingsChange}
+              touchMode={graphicsTouchMode ?? touchMode}
+            />
           ) : (
             <HowToPlay touchMode={touchMode} gamepadMode={gamepadMode} />
           )}

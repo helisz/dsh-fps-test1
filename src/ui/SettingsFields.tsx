@@ -10,6 +10,8 @@ import { ControllerSettingsFields } from './ControllerSettingsFields';
 interface SettingsFieldsProps {
   settings: GameSettings;
   onChange: (settings: GameSettings) => void;
+  /** Actual gameplay touch mode; avoids mismatched auto graphics defaults on touch-capable PCs. */
+  touchMode?: boolean;
 }
 
 function detectTouchDevice(): boolean {
@@ -17,7 +19,7 @@ function detectTouchDevice(): boolean {
   return Boolean(window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
 }
 
-export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
+export function SettingsFields({ settings, onChange, touchMode }: SettingsFieldsProps) {
   const prefix = useId();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [tab, setTab] = useState<'general' | 'controller' | 'audio'>('general');
@@ -37,7 +39,7 @@ export function SettingsFields({ settings, onChange }: SettingsFieldsProps) {
     });
   };
 
-  const touchDevice = detectTouchDevice();
+  const touchDevice = touchMode ?? detectTouchDevice();
   const resolved = resolveGraphicsOptions(settings, touchDevice);
   const hasCustomOverride =
     settings.shadows !== 'auto' ||

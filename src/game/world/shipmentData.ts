@@ -5,11 +5,15 @@ import type { SpawnDef } from './mapData';
 export const SHIPMENT_HALF_X = 20;
 export const SHIPMENT_HALF_Z = 20;
 export const SHIPMENT_WALL_THICKNESS = 2.4;
+export const SHIPMENT_WALL_HEIGHT = 9.6;
 export const SHIPMENT_DECK_HALF = 23.2;
 export const SHIPMENT_NAV_HALF = 19.2;
 export const SHIPMENT_NAV_CELL = 0.8;
+export const SHIPMENT_ROOF_THICKNESS = 0.14;
+export const SHIPMENT_CENTRAL_STACK_EXTRA = 3;
 
 export type ShipmentContainerKind = 'closed' | 'open' | 'halfOpen';
+export type ShipmentSkin = 'blue' | 'red';
 
 export interface ShipmentContainerDef {
   id: string;
@@ -22,6 +26,10 @@ export interface ShipmentContainerDef {
   /** Clockwise rotation in the top-down XZ plane (degrees). */
   rotDeg: number;
   kind: ShipmentContainerKind;
+  /** Base skin; stacked upper layers pick red/blue randomly at build time. */
+  skin: ShipmentSkin;
+  /** Extra container layers stacked on top (central 2x2 towers use 3). */
+  stackLayers?: number;
 }
 
 export interface ShipmentPropDef {
@@ -42,27 +50,31 @@ export interface ShipmentBarrelDef {
 
 export const SHIPMENT_CONTAINERS: readonly ShipmentContainerDef[] = [
   // Central 2x2 block: three closed stacks + half-open NE stack.
-  { id: 'center-nw', x: -5.0, z: -5.0, w: 7.3, d: 5.2, h: 3.0, rotDeg: 0, kind: 'closed' },
-  { id: 'center-ne', x: 5.9, z: -4.9, w: 7.0, d: 5.2, h: 3.0, rotDeg: 0, kind: 'halfOpen' },
-  { id: 'center-sw', x: -5.2, z: 4.5, w: 7.4, d: 5.3, h: 3.0, rotDeg: 0, kind: 'closed' },
-  { id: 'center-se', x: 5.9, z: 4.8, w: 7.3, d: 5.4, h: 3.0, rotDeg: 0, kind: 'closed' },
+  { id: 'center-nw', x: -5.0, z: -5.0, w: 7.3, d: 5.2, h: 3.0, rotDeg: 0, kind: 'closed', skin: 'blue', stackLayers: SHIPMENT_CENTRAL_STACK_EXTRA },
+  { id: 'center-ne', x: 5.9, z: -4.9, w: 7.0, d: 5.2, h: 3.0, rotDeg: 0, kind: 'halfOpen', skin: 'red', stackLayers: SHIPMENT_CENTRAL_STACK_EXTRA },
+  { id: 'center-sw', x: -5.2, z: 4.5, w: 7.4, d: 5.3, h: 3.0, rotDeg: 0, kind: 'closed', skin: 'red', stackLayers: SHIPMENT_CENTRAL_STACK_EXTRA },
+  { id: 'center-se', x: 5.9, z: 4.8, w: 7.3, d: 5.4, h: 3.0, rotDeg: 0, kind: 'closed', skin: 'blue', stackLayers: SHIPMENT_CENTRAL_STACK_EXTRA },
 
   // North (Bridge Side) boundary pair.
-  { id: 'north-straight', x: 0.0, z: -13.4, w: 7.4, d: 3.1, h: 3.0, rotDeg: 0, kind: 'closed' },
-  { id: 'north-angled', x: 0.9, z: -17.0, w: 7.2, d: 3.0, h: 3.0, rotDeg: 12, kind: 'open' },
+  { id: 'north-straight', x: 0.0, z: -13.4, w: 7.4, d: 3.1, h: 3.0, rotDeg: 0, kind: 'closed', skin: 'red' },
+  { id: 'north-angled', x: 0.9, z: -17.0, w: 7.2, d: 3.0, h: 3.0, rotDeg: 12, kind: 'open', skin: 'blue' },
 
   // South boundary pair.
-  { id: 'south-straight', x: 0.6, z: 13.1, w: 7.4, d: 3.1, h: 3.0, rotDeg: 0, kind: 'closed' },
-  { id: 'south-angled', x: 0.9, z: 16.8, w: 7.2, d: 3.0, h: 3.0, rotDeg: -13, kind: 'open' },
+  { id: 'south-straight', x: 0.6, z: 13.1, w: 7.4, d: 3.1, h: 3.0, rotDeg: 0, kind: 'closed', skin: 'blue' },
+  { id: 'south-angled', x: 0.9, z: 16.8, w: 7.2, d: 3.0, h: 3.0, rotDeg: -13, kind: 'open', skin: 'red' },
 
   // West side pair: closed outer + open/walk-through inner.
-  { id: 'west-closed', x: -18.4, z: -0.2, w: 7.6, d: 2.7, h: 3.0, rotDeg: 90, kind: 'closed' },
-  { id: 'west-open', x: -15.6, z: -0.2, w: 7.6, d: 2.6, h: 3.0, rotDeg: 90, kind: 'open' },
+  { id: 'west-closed', x: -18.4, z: -0.2, w: 7.6, d: 2.7, h: 3.0, rotDeg: 90, kind: 'closed', skin: 'blue' },
+  { id: 'west-open', x: -15.6, z: -0.2, w: 7.6, d: 2.6, h: 3.0, rotDeg: 90, kind: 'open', skin: 'red' },
 
   // East side pair: closed inner + open/walk-through outer.
-  { id: 'east-closed', x: 15.6, z: -0.2, w: 7.6, d: 2.6, h: 3.0, rotDeg: 90, kind: 'closed' },
-  { id: 'east-open', x: 18.4, z: -0.2, w: 7.6, d: 2.8, h: 3.0, rotDeg: 90, kind: 'open' },
+  { id: 'east-closed', x: 15.6, z: -0.2, w: 7.6, d: 2.6, h: 3.0, rotDeg: 90, kind: 'closed', skin: 'red' },
+  { id: 'east-open', x: 18.4, z: -0.2, w: 7.6, d: 2.8, h: 3.0, rotDeg: 90, kind: 'open', skin: 'blue' },
 ];
+
+export function shipmentContainerTotalHeight(def: ShipmentContainerDef): number {
+  return def.h * (1 + (def.stackLayers ?? 0));
+}
 
 /** Small attached dark annex on the east side of the NE half-open container. */
 export const SHIPMENT_NE_ANNEX: ShipmentPropDef = {
@@ -87,6 +99,51 @@ export const SHIPMENT_BARRELS: readonly ShipmentBarrelDef[] = [
   { x: -9.6, z: -6.8, r: 0.45, h: 1.0 },
   { x: -9.4, z: 3.3, r: 0.45, h: 1.0 },
   { x: 10.0, z: 7.5, r: 0.45, h: 1.0 },
+];
+
+export type ShipmentDebrisKind = 'crate' | 'barrel' | 'plank' | 'snow';
+
+export interface ShipmentDebrisDef {
+  kind: ShipmentDebrisKind;
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  h: number;
+  r?: number;
+  rotDeg: number;
+  collides: boolean;
+}
+
+/** Low corner clutter: NW/NE/SE get small collidable piles; SW only tucked along the wall behind spawn. */
+export const SHIPMENT_DEBRIS: readonly ShipmentDebrisDef[] = [
+  // NW corner
+  { kind: 'crate', x: -18.3, z: -17.5, w: 1.1, d: 1.0, h: 0.9, rotDeg: 12, collides: true },
+  { kind: 'crate', x: -17.15, z: -18.55, w: 0.75, d: 0.75, h: 0.62, rotDeg: -18, collides: true },
+  { kind: 'barrel', x: -16.35, z: -17.75, w: 0.64, d: 0.64, h: 0.86, r: 0.32, rotDeg: 0, collides: true },
+  { kind: 'plank', x: -18.65, z: -18.9, w: 1.7, d: 0.22, h: 0.1, rotDeg: 65, collides: false },
+  { kind: 'plank', x: -16.85, z: -18.85, w: 1.3, d: 0.2, h: 0.09, rotDeg: 8, collides: false },
+  { kind: 'snow', x: -17.45, z: -17.0, w: 0.9, d: 0.8, h: 0.28, r: 0.45, rotDeg: 0, collides: false },
+
+  // NE corner (outside the red spawn zone)
+  { kind: 'crate', x: 18.2, z: -17.8, w: 1.0, d: 0.9, h: 0.85, rotDeg: -10, collides: true },
+  { kind: 'crate', x: 17.1, z: -18.6, w: 0.7, d: 0.7, h: 0.55, rotDeg: 22, collides: true },
+  { kind: 'barrel', x: 16.3, z: -17.45, w: 0.64, d: 0.64, h: 0.86, r: 0.32, rotDeg: 0, collides: true },
+  { kind: 'plank', x: 18.55, z: -18.85, w: 1.6, d: 0.22, h: 0.1, rotDeg: 75, collides: false },
+  { kind: 'snow', x: 17.7, z: -16.9, w: 0.8, d: 0.8, h: 0.25, r: 0.4, rotDeg: 0, collides: false },
+
+  // SE corner
+  { kind: 'crate', x: 18.1, z: 17.8, w: 1.0, d: 0.9, h: 0.85, rotDeg: -12, collides: true },
+  { kind: 'crate', x: 17.0, z: 18.55, w: 0.7, d: 0.7, h: 0.55, rotDeg: 20, collides: true },
+  { kind: 'barrel', x: 16.3, z: 17.5, w: 0.64, d: 0.64, h: 0.86, r: 0.32, rotDeg: 0, collides: true },
+  { kind: 'plank', x: 18.5, z: 18.85, w: 1.5, d: 0.2, h: 0.1, rotDeg: 70, collides: false },
+  { kind: 'snow', x: 17.6, z: 16.9, w: 0.84, d: 0.8, h: 0.26, r: 0.42, rotDeg: 0, collides: false },
+
+  // SW corner: spawn area is here, so only tucked decor behind the spawn line.
+  { kind: 'snow', x: -18.8, z: 19.3, w: 0.9, d: 0.8, h: 0.26, r: 0.45, rotDeg: 0, collides: false },
+  { kind: 'plank', x: -16.4, z: 19.3, w: 1.6, d: 0.2, h: 0.1, rotDeg: 4, collides: false },
+  { kind: 'plank', x: -17.8, z: 19.45, w: 1.2, d: 0.18, h: 0.08, rotDeg: -7, collides: false },
+  { kind: 'snow', x: -15.1, z: 19.35, w: 0.7, d: 0.7, h: 0.22, r: 0.35, rotDeg: 0, collides: false },
 ];
 
 const BLUE_SPAWN_XS = [-19.0, -17.85, -16.7, -15.55, -14.4] as const;
@@ -118,7 +175,7 @@ export function shipmentSpawnYaw(team: Team): number {
   return team === 'blue' ? -0.68 : Math.PI - 0.68;
 }
 
-export type ShipmentCollisionKind = 'container' | 'crate' | 'barrel' | 'annex';
+export type ShipmentCollisionKind = 'container' | 'crate' | 'barrel' | 'annex' | 'roof';
 
 export interface ShipmentCollisionBox {
   minX: number;
@@ -214,10 +271,33 @@ export function shipmentCollisionBoxes(): ShipmentCollisionBox[] {
       const wallZ = def.d / 2 - OPEN_WALL_THICKNESS / 2;
       pushRotatedWall(out, def.x, def.z, def.rotDeg, 0, -wallZ, def.w, OPEN_WALL_THICKNESS, def.h);
       pushRotatedWall(out, def.x, def.z, def.rotDeg, 0, wallZ, def.w, OPEN_WALL_THICKNESS, def.h);
+      // Roof is ray-only collision (blocking bullets from above) and never blocks walking.
+      pushRotatedRect(
+        out,
+        def.x,
+        def.z,
+        def.w,
+        def.d,
+        def.rotDeg,
+        SHIPMENT_ROOF_THICKNESS,
+        'roof',
+        axisAligned ? 1 : 5,
+        def.h,
+      );
       continue;
     }
     const slices = axisAligned ? 1 : 5;
-    pushRotatedRect(out, def.x, def.z, def.w, def.d, def.rotDeg, def.h, 'container', slices);
+    pushRotatedRect(
+      out,
+      def.x,
+      def.z,
+      def.w,
+      def.d,
+      def.rotDeg,
+      shipmentContainerTotalHeight(def),
+      'container',
+      slices,
+    );
   }
 
   pushRotatedRect(
@@ -248,6 +328,25 @@ export function shipmentCollisionBoxes(): ShipmentCollisionBox[] {
       maxZ: b.z + half,
       kind: 'barrel',
     });
+  }
+
+  for (const d of SHIPMENT_DEBRIS) {
+    if (!d.collides) continue;
+    if (d.kind === 'barrel') {
+      const half = (d.r ?? d.w / 2) * 0.78;
+      out.push({
+        minX: d.x - half,
+        maxX: d.x + half,
+        minY: 0,
+        maxY: d.h,
+        minZ: d.z - half,
+        maxZ: d.z + half,
+        kind: 'barrel',
+      });
+    } else if (d.kind === 'crate') {
+      const axisAligned = Math.abs(d.rotDeg % 90) < 0.001;
+      pushRotatedRect(out, d.x, d.z, d.w, d.d, d.rotDeg, d.h, 'crate', axisAligned ? 1 : 3);
+    }
   }
 
   return out;

@@ -8,6 +8,7 @@ interface PauseMenuProps {
   snapshot: GameSnapshot;
   settings: GameSettings;
   onSettingsChange: (settings: GameSettings) => void;
+  touchMode?: boolean;
   onResume: () => void;
   onRestart: () => void;
   onQuit: () => void;
@@ -18,6 +19,7 @@ export function PauseMenu({
   snapshot,
   settings,
   onSettingsChange,
+  touchMode,
   onResume,
   onRestart,
   onQuit,
@@ -97,7 +99,7 @@ export function PauseMenu({
         <div className="ui-pause-options">
           <span className="ui-column-title">OPTIONS</span>
           <div className="ui-pause-settings" role="group" aria-label="Settings">
-            <SettingsFields settings={settings} onChange={onSettingsChange} />
+            <SettingsFields settings={settings} onChange={onSettingsChange} touchMode={touchMode} />
           </div>
         </div>
       </div>
