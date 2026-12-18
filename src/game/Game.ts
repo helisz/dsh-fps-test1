@@ -314,6 +314,9 @@ export class Game implements ZombieHost, DestinyHost {
   private postFX: PostFX | null = null;
   private roomEnvironmentTarget: THREE.WebGLRenderTarget | null = null;
   private roomEnvironmentTexture: THREE.Texture | null = null;
+  /** Recently built worlds are reused so switching back to a map is instant. */
+  private readonly worldCache = new Map<string, World>();
+  private currentWorldKey: string | null = null;
 
   // Pointer lock / pause state.
   private touchMode = false;
@@ -446,7 +449,9 @@ export class Game implements ZombieHost, DestinyHost {
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, 1, 0.05, 500);
     this.camera.rotation.order = 'YXZ';
 
-    this.world = new World();
+    // Menu rendering is covered by the Marathon backdrop, so defer building a real
+    // 3D map until the player actually starts a match.
+    this.world = new World('ice-arena', true);
     this.aimAssist.setDebugScene(this.world.scene);
     this.aimAssist.setConfig(aimAssistConfigForPreset(this.settings.aimAssistPreset));
     this.touchAimAssist.setDebugScene(this.world.scene);
@@ -547,6 +552,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.roomEnvironmentTarget?.dispose();
     this.roomEnvironmentTarget = null;
     this.roomEnvironmentTexture = null;
+    this.clearWorldCache();
     this.world.dispose();
     this.viewModel.dispose();
     this.renderer.dispose();
@@ -573,7 +579,7 @@ export class Game implements ZombieHost, DestinyHost {
   }
 
   setMap(mapId: MapId): void {
-    if (this.world.mapId === mapId) return;
+    if (!this.world.isPlaceholder && this.world.mapId === mapId) return;
     this.zombie?.dispose();
     this.zombie = null;
     this.zombieResult = null;
@@ -582,10 +588,28 @@ export class Game implements ZombieHost, DestinyHost {
     this.destinyResult = null;
     this.clearBots();
     this.effects.clear();
-    this.world.dispose();
-    setGeometryDetail(this.gfx.tier);
-    this.world = new World(mapId);
-    smoothSceneTextures(this.world.scene, this.renderer.capabilities.getMaxAnisotropy());
+
+    // Keep the outgoing world around for fast map switching (LRU capped).
+    if (!this.world.isPlaceholder) {
+      const outgoingKey = this.currentWorldKey ?? this.worldCacheKey(this.world.mapId);
+      this.storeCachedWorld(outgoingKey, this.world);
+    } else {
+      this.world.dispose();
+    }
+
+    const key = this.worldCacheKey(mapId);
+    let next = this.worldCache.get(key);
+    if (next) {
+      this.worldCache.delete(key);
+      this.worldCache.set(key, next);
+    } else {
+      setGeometryDetail(this.gfx.tier);
+      next = new World(mapId);
+      smoothSceneTextures(next.scene, this.renderer.capabilities.getMaxAnisotropy());
+    }
+    this.world = next;
+    this.currentWorldKey = key;
+    this.world.resetForMatch();
     this.audio.attachScene(this.world.scene);
     this.aimAssist.setDebugScene(this.world.scene);
     this.aimAssist.reset();
@@ -598,6 +622,67 @@ export class Game implements ZombieHost, DestinyHost {
     this.postFX?.setWorld(this.world.scene);
     this.applyShadowQuality();
     this.syncEnvironment();
+    if (!this.worldCache.has(key)) this.warmSceneForRender(this.world.scene);
+  }
+
+  /** Builds/caches the world behind the loading curtain without starting a match. */
+  prepareMap(mapId: MapId): void {
+    this.setMap(mapId);
+  }
+
+  /** True when starting a match for `mapId` requires a synchronous full map build. */
+  needsMapLoad(mapId: MapId): boolean {
+    if (this.world.isPlaceholder) return !this.worldCache.has(this.worldCacheKey(mapId));
+    return (
+      this.world.mapId !== mapId &&
+      !this.worldCache.has(this.worldCacheKey(mapId))
+    );
+  }
+
+  private worldCacheKey(mapId: MapId): string {
+    return `${this.gfx.tier}:${mapId}`;
+  }
+
+  private storeCachedWorld(key: string, world: World): void {
+    this.worldCache.delete(key);
+    this.worldCache.set(key, world);
+    while (this.worldCache.size > 3) {
+      const oldest = this.worldCache.keys().next().value as string | undefined;
+      if (!oldest) break;
+      const evicted = this.worldCache.get(oldest);
+      this.worldCache.delete(oldest);
+      evicted?.dispose();
+    }
+  }
+
+  private clearWorldCache(): void {
+    for (const world of this.worldCache.values()) {
+      if (world !== this.world) world.dispose();
+    }
+    this.worldCache.clear();
+  }
+
+  /** Precompiles materials and uploads textures while the loading overlay is visible. */
+  private warmSceneForRender(scene: THREE.Scene): void {
+    try {
+      this.renderer.compile(scene, this.camera);
+      const seen = new Set<THREE.Texture>();
+      scene.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.material) return;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) {
+          for (const value of Object.values(mat)) {
+            const tex = value as THREE.Texture | null;
+            if (!tex || !tex.isTexture || seen.has(tex) || !tex.image) continue;
+            seen.add(tex);
+            this.renderer.initTexture(tex);
+          }
+        }
+      });
+    } catch {
+      // Warm-up is best-effort; normal rendering will compile lazily on first use.
+    }
   }
 
   startMatch(config: MatchConfig, reason: 'new' | 'again' | 'restart' = 'new'): void {
@@ -1618,6 +1703,7 @@ export class Game implements ZombieHost, DestinyHost {
 
     this.gfx = next;
     this.graphics = next.tier;
+    if (next.tier !== prev.tier) this.clearWorldCache();
     setGeometryDetail(next.tier);
     // Native MSAA is fixed when the WebGL context is created. If the browser/GPU did
     // not actually grant it, fall back to SMAA through the post pipeline so enabling
@@ -1939,8 +2025,6 @@ export class Game implements ZombieHost, DestinyHost {
     } else if (this.phase === 'menu') {
       this.menuTime += dt;
       this.updateMenuCamera(dt);
-      this.world.update(dt, this.camera.position.x, this.camera.position.z, 0);
-      this.effects.update(dt);
     } else if (this.phase === 'paused') {
       this.world.update(dt, this.camera.position.x, this.camera.position.z, this.time);
     } else {
@@ -2206,6 +2290,8 @@ export class Game implements ZombieHost, DestinyHost {
   }
 
   private render(): void {
+    // The opaque Marathon backdrop covers the canvas in menus; skip the hidden world.
+    if (this.phase === 'menu') return;
     const sniperScoped = this.scoped && this.activeWeapon === 'sniper';
     const inZombieShop = !!this.zombie && this.zombie.stage === 'intermission';
     const showViewModel =

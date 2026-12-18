@@ -156,6 +156,11 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [fatal, setFatal] = useState<string | null>(null);
   const [classMenu, setClassMenu] = useState<ClassMenuState | null>(null);
+  const [mapLoading, setMapLoading] = useState<{ name: string; ready: boolean } | null>(null);
+  const pendingMatchRef = useRef<{
+    config: MatchConfig;
+    reason: 'new' | 'again' | 'restart';
+  } | null>(null);
   // Landing screen when the next MainMenu mounts; MAP SELECT on results opens 'deploy'.
   const [menuLandingView, setMenuLandingView] = useState<'home' | 'deploy'>('home');
   // 1.5s wave curtain: complete fades to dark before the shop, start fades back in.
@@ -284,12 +289,6 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
-    if (snapshot.phase === 'menu') {
-      gameRef.current?.setMap(preferences.config.mapId);
-    }
-  }, [preferences.config.mapId, snapshot.phase]);
-
   // Wave curtains: 1.5s fade to dark + WAVE X COMPLETE before the shop opens;
   // 1.5s fade from dark + WAVE X START when the next wave begins.
   useEffect(() => {
@@ -351,6 +350,54 @@ export default function App() {
     });
   }, []);
 
+  // Build a new map only when a match actually starts. Defer the synchronous build
+  // by two frames so the loading overlay can paint first instead of freezing the menu.
+  const launchMatch = useCallback(
+    (config: MatchConfig, reason: 'new' | 'again' | 'restart' = 'new') => {
+      const game = gameRef.current;
+      if (!game) return;
+      if (!game.needsMapLoad(config.mapId)) {
+        game.startMatch(config, reason);
+        return;
+      }
+      const meta = MAPS.find((map) => map.id === config.mapId);
+      const name = meta?.name ?? config.mapId;
+      setClassMenu(null);
+      // Desktop TDM / Zombie starts need pointer lock inside a real click gesture,
+      // so build the map behind the curtain and let the player click ENTER.
+      const needsGesture = !touchMode && config.mapId !== 'destiny-arena';
+      setMapLoading({ name, ready: false });
+      if (needsGesture) pendingMatchRef.current = { config, reason };
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          window.setTimeout(() => {
+            try {
+              if (needsGesture) {
+                gameRef.current?.prepareMap(config.mapId);
+                setMapLoading({ name, ready: true });
+              } else {
+                gameRef.current?.startMatch(config, reason);
+                setMapLoading(null);
+              }
+            } catch {
+              pendingMatchRef.current = null;
+              setMapLoading(null);
+            }
+          }, 0);
+        });
+      });
+    },
+    [touchMode],
+  );
+
+  const handleEnterPendingMatch = useCallback(() => {
+    const pending = pendingMatchRef.current;
+    if (!pending) return;
+    pendingMatchRef.current = null;
+    setMapLoading(null);
+    gameRef.current?.startMatch(pending.config, pending.reason);
+  }, []);
+
   // --- Class selection flow -------------------------------------------------
   const openPreClassMenu = useCallback(
     (source: PreClassSource) => {
@@ -366,8 +413,8 @@ export default function App() {
       openPreClassMenu('deploy');
       return;
     }
-    gameRef.current?.startMatch(preferences.config);
-  }, [openPreClassMenu, preferences.config]);
+    launchMatch(preferences.config, 'new');
+  }, [launchMatch, openPreClassMenu, preferences.config]);
 
   const handleResume = useCallback(() => {
     gameRef.current?.requestResume();
@@ -378,8 +425,8 @@ export default function App() {
       openPreClassMenu('restart');
       return;
     }
-    gameRef.current?.startMatch(preferences.config, 'restart');
-  }, [openPreClassMenu, preferences.config]);
+    launchMatch(preferences.config, 'restart');
+  }, [launchMatch, openPreClassMenu, preferences.config]);
 
   const handleQuit = useCallback(() => {
     setMenuLandingView('home');
@@ -398,8 +445,8 @@ export default function App() {
       openPreClassMenu('again');
       return;
     }
-    gameRef.current?.startMatch(preferences.config, 'again');
-  }, [openPreClassMenu, preferences.config]);
+    launchMatch(preferences.config, 'again');
+  }, [launchMatch, openPreClassMenu, preferences.config]);
 
   // Live class switcher: pauses while playing, then resumes after confirm/cancel.
   const openLiveClass = useCallback((): boolean => {
@@ -442,9 +489,8 @@ export default function App() {
     const reason = classMenu.source === 'restart' ? 'restart' : classMenu.source === 'again' ? 'again' : 'new';
     const nextConfig = sanitizeConfig({ ...preferences.config, playerClass: selected });
     updateConfig(nextConfig);
-    setClassMenu(null);
-    gameRef.current?.startMatch(nextConfig, reason);
-  }, [classMenu, preferences.config, updateConfig]);
+    launchMatch(nextConfig, reason);
+  }, [classMenu, launchMatch, preferences.config, updateConfig]);
 
   const handleClassCancel = useCallback(() => {
     if (!classMenu) return;
@@ -544,6 +590,36 @@ export default function App() {
           <SnowflakeIcon size={46} className="boot-flake" />
           <div className="boot-wordmark">{GAME_TITLE}</div>
           <div className="boot-line">Lacing up the ice...</div>
+        </div>
+      )}
+
+      {mapLoading && (
+        <div className="map-loading-curtain" role="status" aria-live="polite">
+          <div className="map-loading-card">
+            <SnowflakeIcon size={36} className="map-loading-icon" />
+            <span className="map-loading-kicker">// LOADING SECTOR</span>
+            <strong className="map-loading-name">{mapLoading.name}</strong>
+            {mapLoading.ready ? (
+              <>
+                <button
+                  type="button"
+                  className="ui-btn ui-btn--primary map-loading-enter"
+                  onClick={handleEnterPendingMatch}
+                  autoFocus
+                >
+                  ENTER MATCH
+                </button>
+                <span className="map-loading-sub">SECTOR READY // CLICK TO DEPLOY</span>
+              </>
+            ) : (
+              <>
+                <span className="map-loading-bar">
+                  <i />
+                </span>
+                <span className="map-loading-sub">BUILDING GEOMETRY // STANDBY</span>
+              </>
+            )}
+          </div>
         </div>
       )}
 

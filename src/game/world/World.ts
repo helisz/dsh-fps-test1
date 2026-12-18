@@ -169,6 +169,8 @@ const SKY_FRAG = /* glsl */ `
 
 export class World {
   readonly mapId: MapId;
+  /** True for the lightweight placeholder used while the menu is visible. */
+  readonly isPlaceholder: boolean;
   /** Ice Arena and Spooky House expose low cover tops as jumpable/standable surfaces. */
   private readonly jumpableCover: boolean;
   readonly scene = new THREE.Scene();
@@ -193,9 +195,15 @@ export class World {
   private debugGroup: THREE.Group | null = null;
   private elapsed = 0;
 
-  constructor(mapId: MapId = 'ice-arena') {
+  constructor(mapId: MapId = 'ice-arena', placeholder = false) {
     this.mapId = mapId;
+    this.isPlaceholder = placeholder;
     this.jumpableCover = mapId !== 'italian-town' && mapId !== 'shipment';
+    if (placeholder) {
+      this.spawns = { blue: [], red: [] };
+      this.nav = new NavGrid({ blockers: [] });
+      return;
+    }
     if (mapId === 'italian-town') {
       this.spawns = ITALIAN_TEAM_SPAWNS;
       const built = buildItalianTown(
@@ -1243,6 +1251,15 @@ export class World {
       pad.floatingGroup.visible = true;
       pad.ringMesh.visible = true;
     }
+  }
+
+  /** Clears map-specific transient state when a cached world is reused for a new match. */
+  resetForMatch(): void {
+    this.resetPickups();
+    this.setDestinyGateLocked(false);
+    this.setDestinyConduitCleared(false);
+    if (this.spookyDoorIntact) this.spookyDoorIntact.visible = true;
+    if (this.spookyDoorBroken) this.spookyDoorBroken.visible = false;
   }
 
   /** Toggles the golden energy barrier across the Destiny entrance gate. */
