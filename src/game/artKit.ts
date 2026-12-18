@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getGeometryDetail } from './geometryKit';
 
 export const PALETTE = {
   ink: '#0b1b31',
@@ -39,6 +40,24 @@ export const UI_ACCENTS = {
   titanium: '#D7DDE2',
   carbon: '#0A0C0F',
 } as const;
+
+export type BumpPriority = 'primary' | 'secondary';
+
+/** Low disables bump maps entirely; Balanced keeps only primary hero surfaces. */
+export function bumpEnabled(priority: BumpPriority = 'primary'): boolean {
+  const tier = getGeometryDetail();
+  if (tier === 'low') return false;
+  if (tier === 'balanced') return priority === 'primary';
+  return true;
+}
+
+export function bumpParams(
+  priority: BumpPriority,
+  bumpMap: THREE.Texture,
+  bumpScale: number,
+): { bumpMap?: THREE.Texture; bumpScale?: number } {
+  return bumpEnabled(priority) ? { bumpMap, bumpScale } : {};
+}
 
 type ToonOptions = THREE.MeshStandardMaterialParameters & {
   flatShading?: boolean;
@@ -366,17 +385,19 @@ export function makeBumpMapFromTexture(
   source: THREE.Texture,
   contrast = 1.35,
   strength = 1,
+  priority: BumpPriority = 'secondary',
 ): THREE.CanvasTexture | null {
+  if (!bumpEnabled(priority)) return null;
   const image = source.image as HTMLCanvasElement | undefined;
   if (!image || typeof image.getContext !== 'function') return null;
-  const w = image.width;
-  const h = image.height;
+  const w = Math.min(256, image.width);
+  const h = Math.min(256, image.height);
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
-  ctx.drawImage(image, 0, 0);
+  ctx.drawImage(image, 0, 0, w, h);
   const pixels = ctx.getImageData(0, 0, w, h);
   const data = pixels.data;
   for (let i = 0; i < data.length; i += 4) {

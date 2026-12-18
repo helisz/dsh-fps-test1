@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { canvasTexture, mulberry32, standardMaterial } from '../artKit';
 import { mergeGroupByMaterial } from '../meshBatch';
-import { autoRoundedBox } from '../geometryKit';
+import { autoRoundedBox, castsShadowAtTier } from '../geometryKit';
 import { makeBumpMapFromTexture } from '../artKit';
 import { makeBox } from '../physics';
 import type { RaySolid } from './buildItalianTown';
@@ -129,8 +129,8 @@ export function buildDestinyArena(
   );
 
   const rockMat = track(standardMaterial('#38434e', { roughness: 0.95 }));
-  const stoneBump = makeBumpMapFromTexture(stoneTex, 1.5);
-  const wallBump = makeBumpMapFromTexture(wallTex, 1.55);
+  const stoneBump = makeBumpMapFromTexture(stoneTex, 1.5, 1, 'primary');
+  const wallBump = makeBumpMapFromTexture(wallTex, 1.55, 1, 'secondary');
   const stoneMat = track(standardMaterial('#92a0ad', { map: stoneTex, bumpMap: stoneBump ?? undefined, bumpScale: 0.03, roughness: 0.8, metalness: 0.22 }));
   const wallMat = track(standardMaterial('#7f8d9a', { map: wallTex, bumpMap: wallBump ?? undefined, bumpScale: 0.03, roughness: 0.82, metalness: 0.2 }));
   const darkStoneMat = track(standardMaterial('#4d5a67', { map: wallTex, bumpMap: wallBump ?? undefined, bumpScale: 0.03, roughness: 0.86, metalness: 0.22 }));
@@ -387,7 +387,7 @@ export function buildDestinyArena(
   ) => {
     const mesh = new THREE.Mesh(autoRoundedBox(sx, sy, sz, 2, 0.12), mat);
     mesh.position.set(cx, cy, cz);
-    mesh.castShadow = true;
+    mesh.castShadow = castsShadowAtTier(Math.min(sx, sy, sz), true);
     mesh.receiveShadow = true;
     scene.add(mesh);
     if (collider) addBoxCollider(cx, cy, cz, sx, sy, sz, kind);

@@ -377,7 +377,7 @@ function addPart(
 }
 
 const box = (parent: THREE.Object3D, mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, o: PartOpts = {}) =>
-  addPart(parent, autoRoundedBox(w, h, d, 2, 0.24), mat, x, y, z, o);
+  addPart(parent, autoRoundedBox(w, h, d, 2, 0.24, 'character'), mat, x, y, z, o);
 
 const sphere = (parent: THREE.Object3D, mat: THREE.Material, r: number, x: number, y: number, z: number, o: PartOpts = {}, ws = 10, hs = 8) =>
   addPart(parent, new THREE.SphereGeometry(r, detailRadial(Math.max(ws, 16), 10), detailRadial(Math.max(hs, 12), 8)), mat, x, y, z, o);

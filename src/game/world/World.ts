@@ -7,8 +7,10 @@ import {
   rayPlaneY,
   resolveCircleXZ,
 } from '../physics';
-import { autoRoundedBox } from '../geometryKit';
+import { autoRoundedBox, castsShadowAtTier, getGeometryDetail } from '../geometryKit';
+import { mergeGroupByMaterial } from '../meshBatch';
 import {
+  bumpParams,
   makeBannerTexture,
   makeDotTexture,
   makeIceNormalMap,
@@ -289,6 +291,8 @@ export class World {
       this.buildScenery();
       this.buildSnow();
       this.tagRemainingIceMeshes();
+      this.optimizeIceShadows();
+      mergeGroupByMaterial(this.scene);
       const blockers = this.interiorBoxes;
       this.nav = new NavGrid({ blockers });
     }
@@ -337,6 +341,23 @@ export class World {
     this.scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
       if (mesh.isMesh && !mesh.userData.collisionType) mesh.userData.collisionType = 'VisualOnly';
+    });
+  }
+
+  /** Ice Arena is unmerged at build time: drop shadow casting for small trims before batching. */
+  private optimizeIceShadows(): void {
+    if (getGeometryDetail() === 'high') return;
+    const size = new THREE.Vector3();
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.castShadow || !mesh.geometry) return;
+      mesh.geometry.computeBoundingBox();
+      const box = mesh.geometry.boundingBox;
+      if (!box) return;
+      box.getSize(size);
+      size.multiply(mesh.scale);
+      const minDim = Math.min(Math.abs(size.x), Math.abs(size.y), Math.abs(size.z));
+      if (!castsShadowAtTier(minDim, true)) mesh.castShadow = false;
     });
   }
 
@@ -435,8 +456,7 @@ export class World {
       standardMaterial('#b7c6d3', {
         map: deckSet.map,
         roughnessMap: deckSet.roughnessMap,
-        bumpMap: deckSet.bumpMap,
-        bumpScale: 0.035,
+        ...bumpParams('primary', deckSet.bumpMap, 0.035),
         roughness: 0.7,
         metalness: 0.6,
         envMapIntensity: 1.05,
@@ -785,8 +805,7 @@ export class World {
       standardMaterial('#ffffff', {
         map: crateSet.map,
         roughnessMap: crateSet.roughnessMap,
-        bumpMap: crateSet.bumpMap,
-        bumpScale: 0.032,
+        ...bumpParams('primary', crateSet.bumpMap, 0.032),
         roughness: 0.85,
         metalness: 0.25,
         envMapIntensity: 0.85,

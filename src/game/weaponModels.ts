@@ -270,7 +270,7 @@ function part(
   return mesh;
 }
 
-const box = (w: number, h: number, d: number) => autoRoundedBox(w, h, d, 2, 0.28);
+const box = (w: number, h: number, d: number) => autoRoundedBox(w, h, d, 2, 0.28, 'hero');
 const capsuleZ = (radius: number, length: number, segments = 12) =>
   capsuleGeometry(radius, length, segments, 'z');
 /**

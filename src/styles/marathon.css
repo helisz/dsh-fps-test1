@@ -2875,3 +2875,56 @@ kbd,
 .app.is-touch .weapon-readout::after {
   display: none !important;
 }
+
+/* --------------------------------------------------------------------------
+   Pause panel fills the viewport; options column scrolls inside
+   -------------------------------------------------------------------------- */
+
+.ui-overlay--pause {
+  justify-content: center !important;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px))
+    calc(12px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px)) !important;
+}
+
+.ui-pause-panel {
+  height: calc(100vh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: none !important;
+  align-items: stretch !important;
+  overflow: hidden !important;
+}
+
+.ui-pause-main {
+  align-self: stretch;
+  min-height: 0;
+}
+
+.ui-pause-actions {
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.ui-pause-options {
+  align-self: stretch;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ui-pause-options .ui-pause-settings {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  padding-right: 4px;
+}
+
+@media (max-width: 560px) {
+  .ui-pause-panel {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+
+.marathon-backdrop:not(.is-active) * {
+  animation-play-state: paused !important;
+}

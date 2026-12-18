@@ -624,7 +624,7 @@ export class RigBuilder {
     rz = 0,
     opts: MeshOpts = {},
   ): THREE.Mesh {
-    const geo = this.geo('box:' + w + ':' + h + ':' + d, () => autoRoundedBox(w, h, d, 2, 0.24));
+    const geo = this.geo('box:' + w + ':' + h + ':' + d, () => autoRoundedBox(w, h, d, 2, 0.24, 'character'));
     return this.mesh(parent, geo, mat, x, y, z, rx, ry, rz, opts);
   }
 

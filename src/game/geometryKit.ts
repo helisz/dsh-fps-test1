@@ -50,15 +50,38 @@ export function roundedBoxGeometry(
 }
 
 /** Rounded box with a sensible radius derived from its smallest dimension. */
+export type BoxScope = 'scene' | 'character' | 'hero';
+
 export function autoRoundedBox(
   w: number,
   h: number,
   d: number,
   segments = 2,
   radiusScale = 0.22,
+  scope: BoxScope = 'scene',
 ): THREE.BufferGeometry {
   const minDim = Math.min(w, h, d);
-  return roundedBoxGeometry(w, h, d, Math.min(0.055, minDim * radiusScale), detailSegments(segments));
+  const radius = Math.min(0.055, minDim * radiusScale);
+  if (geometryDetail === 'low') {
+    if (scope === 'hero') return roundedBoxGeometry(w, h, d, radius, 1);
+    return new THREE.BoxGeometry(w, h, d);
+  }
+  if (geometryDetail === 'balanced') {
+    const threshold = scope === 'scene' ? 0.18 : scope === 'character' ? 0.09 : 0;
+    if (minDim < threshold) return new THREE.BoxGeometry(w, h, d);
+    return roundedBoxGeometry(w, h, d, radius, scope === 'hero' ? 2 : 1);
+  }
+  const threshold = scope === 'scene' ? 0.08 : 0;
+  if (minDim < threshold) return new THREE.BoxGeometry(w, h, d);
+  return roundedBoxGeometry(w, h, d, radius, segments);
+}
+
+/** Balanced/Low tiers drop shadow casting for small decorative pieces. */
+export function castsShadowAtTier(minDim: number, requested = true): boolean {
+  if (!requested) return false;
+  if (geometryDetail === 'low') return false;
+  if (geometryDetail === 'balanced') return minDim >= 0.22;
+  return true;
 }
 
 /** Cylinder with a mobile-safe minimum radial segment count. */

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  bumpParams,
   metalMaterial,
   standardMaterial,
 } from '../artKit';
@@ -9,7 +10,7 @@ import {
   createShipmentPanelTextures,
 } from '../proceduralTextures';
 import { makeBox } from '../physics';
-import { autoRoundedBox } from '../geometryKit';
+import { autoRoundedBox, castsShadowAtTier } from '../geometryKit';
 import { mergeGroupByMaterial } from '../meshBatch';
 import type { RaySolid } from './buildItalianTown';
 import {
@@ -47,7 +48,7 @@ function addBox(
   const geo = minDim >= 0.12 ? autoRoundedBox(w, h, d, 2, 0.22) : new THREE.BoxGeometry(w, h, d);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(x, y, z);
-  mesh.castShadow = castShadow;
+  mesh.castShadow = castsShadowAtTier(minDim, castShadow);
   mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
@@ -84,8 +85,7 @@ export function buildShipment(
       standardMaterial('#ffffff', {
         map: set.map,
         roughnessMap: set.roughnessMap,
-        bumpMap: set.bumpMap,
-        bumpScale: 0.03,
+        ...bumpParams('primary', set.bumpMap, 0.03),
         roughness: 0.85,
         metalness: 0.25,
         envMapIntensity: 0.85,
@@ -118,8 +118,7 @@ export function buildShipment(
     standardMaterial('#ffffff', {
       map: deckSet.map,
       roughnessMap: deckSet.roughnessMap,
-      bumpMap: deckSet.bumpMap,
-      bumpScale: 0.035,
+      ...bumpParams('primary', deckSet.bumpMap, 0.035),
       roughness: 0.7,
       metalness: 0.65,
       envMapIntensity: 1.15,
@@ -129,8 +128,7 @@ export function buildShipment(
     standardMaterial('#ffffff', {
       map: wallSet.map,
       roughnessMap: wallSet.roughnessMap,
-      bumpMap: wallSet.bumpMap,
-      bumpScale: 0.03,
+      ...bumpParams('secondary', wallSet.bumpMap, 0.03),
       roughness: 0.8,
       metalness: 0.35,
       envMapIntensity: 0.9,
@@ -146,8 +144,7 @@ export function buildShipment(
     standardMaterial('#ffffff', {
       map: cratePanelSet.map,
       roughnessMap: cratePanelSet.roughnessMap,
-      bumpMap: cratePanelSet.bumpMap,
-      bumpScale: 0.03,
+      ...bumpParams('primary', cratePanelSet.bumpMap, 0.03),
       roughness: 0.85,
       metalness: 0.25,
       envMapIntensity: 0.85,

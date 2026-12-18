@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { canvasTexture, makeBumpMapFromTexture, mulberry32, standardMaterial } from '../artKit';
 import { mergeGroupByMaterial } from '../meshBatch';
-import { autoRoundedBox } from '../geometryKit';
+import { autoRoundedBox, castsShadowAtTier } from '../geometryKit';
 import { makeBox } from '../physics';
 import type { RaySolid } from './buildItalianTown';
 import type { SurfaceKind } from './World';
@@ -162,10 +162,10 @@ export function buildSpookyHouse(
     }
   });
 
-  const wallMat = track(standardMaterial('#ffffff', { map: wallpaperTex, bumpMap: makeBumpMapFromTexture(wallpaperTex, 1.45) ?? undefined, bumpScale: 0.022, roughness: 0.95 }));
-  const outerMat = track(standardMaterial('#ffffff', { map: stoneTex, bumpMap: makeBumpMapFromTexture(stoneTex, 1.5) ?? undefined, bumpScale: 0.03, roughness: 0.98 }));
-  const floorMat = track(standardMaterial('#ffffff', { map: floorTex, bumpMap: makeBumpMapFromTexture(floorTex, 1.5) ?? undefined, bumpScale: 0.028, roughness: 0.86 }));
-  const dirtMat = track(standardMaterial('#ffffff', { map: dirtTex, bumpMap: makeBumpMapFromTexture(dirtTex, 1.3) ?? undefined, bumpScale: 0.024, roughness: 1 }));
+  const wallMat = track(standardMaterial('#ffffff', { map: wallpaperTex, bumpMap: makeBumpMapFromTexture(wallpaperTex, 1.45, 1, 'secondary') ?? undefined, bumpScale: 0.022, roughness: 0.95 }));
+  const outerMat = track(standardMaterial('#ffffff', { map: stoneTex, bumpMap: makeBumpMapFromTexture(stoneTex, 1.5, 1, 'secondary') ?? undefined, bumpScale: 0.03, roughness: 0.98 }));
+  const floorMat = track(standardMaterial('#ffffff', { map: floorTex, bumpMap: makeBumpMapFromTexture(floorTex, 1.5, 1, 'primary') ?? undefined, bumpScale: 0.028, roughness: 0.86 }));
+  const dirtMat = track(standardMaterial('#ffffff', { map: dirtTex, bumpMap: makeBumpMapFromTexture(dirtTex, 1.3, 1, 'secondary') ?? undefined, bumpScale: 0.024, roughness: 1 }));
   const edgeMat = track(standardMaterial('#1a222b', { roughness: 0.8, metalness: 0.25 }));
   const trimMat = track(standardMaterial('#202a34', { roughness: 0.72, metalness: 0.3 }));
   const woodMat = track(standardMaterial('#3d4a57', { roughness: 0.8, metalness: 0.12 }));
@@ -175,7 +175,7 @@ export function buildSpookyHouse(
   const rugMat = track(standardMaterial('#ffffff', { map: rugTex, roughness: 0.98 }));
   const clothMat = track(standardMaterial('#33404c', { roughness: 0.95 }));
   const darkClothMat = track(standardMaterial('#1c252e', { roughness: 0.96 }));
-  const stoneMat = track(standardMaterial('#ffffff', { map: stoneTex, bumpMap: makeBumpMapFromTexture(stoneTex, 1.5) ?? undefined, bumpScale: 0.03, roughness: 0.96 }));
+  const stoneMat = track(standardMaterial('#ffffff', { map: stoneTex, bumpMap: makeBumpMapFromTexture(stoneTex, 1.5, 1, 'secondary') ?? undefined, bumpScale: 0.03, roughness: 0.96 }));
   const ironMat = track(standardMaterial('#23262b', { roughness: 0.55, metalness: 0.55 }));
   const graveMat = track(standardMaterial('#6b7783', { roughness: 0.95 }));
   const boneMat = track(standardMaterial('#aeb8bf', { roughness: 0.85 }));
@@ -248,7 +248,11 @@ export function buildSpookyHouse(
     d: number,
     mat: Mat | Mat[],
     opts: { cast?: boolean; receive?: boolean; rx?: number; ry?: number; rz?: number } = {},
-  ): THREE.Mesh => addMesh(autoRoundedBox(w, h, d, 2, 0.2), mat, cx, bottomY + h / 2, cz, opts);
+  ): THREE.Mesh =>
+    addMesh(autoRoundedBox(w, h, d, 2, 0.2), mat, cx, bottomY + h / 2, cz, {
+      ...opts,
+      cast: castsShadowAtTier(Math.min(w, h, d), opts.cast ?? true),
+    });
 
   const addCollider = (
     cx: number,
@@ -612,7 +616,7 @@ export function buildSpookyHouse(
     const m = new THREE.Mesh(autoRoundedBox(w, h, d, 2, 0.16), mat);
     m.position.set(x, y, z);
     m.rotation.set(rx, ry, rz);
-    m.castShadow = true;
+    m.castShadow = castsShadowAtTier(Math.min(w, h, d), true);
     m.receiveShadow = true;
     group.add(m);
   };

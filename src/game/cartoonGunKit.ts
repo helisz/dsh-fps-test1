@@ -374,7 +374,7 @@ export function createGunKit(outlineScale = 1.045): GunKit {
   const { mats, tex } = getAssets();
   const group = new THREE.Group();
   const PI = Math.PI;
-  const box = (w: number, h: number, d: number) => autoRoundedBox(w, h, d, 2, 0.26);
+  const box = (w: number, h: number, d: number) => autoRoundedBox(w, h, d, 2, 0.26, 'hero');
   const cylZ = (r: number, len: number, seg = 12, rTop = r) => {
     const g = new THREE.CylinderGeometry(rTop, r, len, detailRadial(Math.max(seg, 16), 10));
     g.rotateX(PI / 2);

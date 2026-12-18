@@ -1624,7 +1624,8 @@ export class Game implements ZombieHost, DestinyHost {
     // anti-aliasing still has a visible effect on PC web.
     const needsPostAALayer = next.antiAlias && !this.nativeMsaaActive;
     const needsPostNoAALayer = !next.antiAlias && this.nativeMsaaActive;
-    this.usePostFX = next.postProcessing || needsPostAALayer || needsPostNoAALayer;
+    const postEnabled = next.postProcessing && next.tier !== 'low';
+    this.usePostFX = postEnabled || needsPostAALayer || needsPostNoAALayer;
 
     if (this.usePostFX && !this.postFX) {
       this.postFX = new PostFX(
@@ -1637,7 +1638,7 @@ export class Game implements ZombieHost, DestinyHost {
     }
     this.postFX?.setWorld(this.world.scene);
     this.postFX?.setOptions({
-      postProcessing: next.postProcessing,
+      postProcessing: postEnabled,
       antiAlias: next.antiAlias,
     });
     this.applyShadowQuality();

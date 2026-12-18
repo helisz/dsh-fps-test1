@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { makeWaterNormalMap, metalMaterial, mulberry32, standardMaterial, toonMaterial } from '../artKit';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeGroupByMaterial } from '../meshBatch';
-import { autoRoundedBox } from '../geometryKit';
+import { autoRoundedBox, castsShadowAtTier, getGeometryDetail } from '../geometryKit';
 import { makeBumpMapFromTexture } from '../artKit';
 import { makeBox } from '../physics';
 import {
@@ -125,7 +125,16 @@ function makeRoofTileTexture(baseHex: string, darkHex: string): THREE.CanvasText
   return tex;
 }
 
-const UNIT_BOX = autoRoundedBox(1, 1, 1, 2, 0.12);
+let unitBoxTier: string | null = null;
+let unitBoxGeo: THREE.BufferGeometry | null = null;
+function getUnitBox(): THREE.BufferGeometry {
+  const tier = getGeometryDetail();
+  if (!unitBoxGeo || unitBoxTier !== tier) {
+    unitBoxTier = tier;
+    unitBoxGeo = tier === 'low' ? new THREE.BoxGeometry(1, 1, 1) : autoRoundedBox(1, 1, 1, 2, 0.12);
+  }
+  return unitBoxGeo;
+}
 const UNIT_CYLINDER = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
 
 /** Collects static VisualOnly pieces and merges them per material to keep draw calls low. */
@@ -164,7 +173,7 @@ class GeometryBatch {
       new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
       new THREE.Vector3(sx, sy, sz),
     );
-    this.add(UNIT_BOX, material, matrix, castShadow);
+    this.add(getUnitBox(), material, matrix, castsShadowAtTier(Math.min(sx, sy, sz), castShadow));
   }
 
   addCylinder(
@@ -181,7 +190,7 @@ class GeometryBatch {
       new THREE.Quaternion(),
       new THREE.Vector3(diameter, height, diameter),
     );
-    this.add(UNIT_CYLINDER, material, matrix, castShadow);
+    this.add(UNIT_CYLINDER, material, matrix, castsShadowAtTier(Math.min(diameter, height), castShadow));
   }
 
   flush(scene: THREE.Scene): void {
@@ -333,8 +342,8 @@ export function buildItalianTown(
   // 2. Shared cartoon low-poly materials
   // ---------------------------------------------------------------------------
   const stoneTex = makeStoneTileTexture();
-  const stoneBump = makeBumpMapFromTexture(stoneTex, 1.55);
-  const stoneBumpTiled = makeBumpMapFromTexture(stoneTex, 1.4);
+  const stoneBump = makeBumpMapFromTexture(stoneTex, 1.55, 1, 'primary');
+  const stoneBumpTiled = makeBumpMapFromTexture(stoneTex, 1.4, 1, 'secondary');
   stoneBumpTiled?.repeat.set(2, 2);
   const floorMat = track(standardMaterial('#aebac5', {
     map: stoneTex,
@@ -398,7 +407,7 @@ export function buildItalianTown(
     return track(
       standardMaterial(base, {
         map,
-        bumpMap: makeBumpMapFromTexture(map, 1.6) ?? undefined,
+        bumpMap: makeBumpMapFromTexture(map, 1.6, 1, 'secondary') ?? undefined,
         bumpScale: 0.028,
         roughness: Number(rough),
         metalness: 0.3,
@@ -739,7 +748,7 @@ export function buildItalianTown(
           new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, 0)),
           new THREE.Vector3(sx, sy, sz),
         );
-        addRoofGeometry(UNIT_BOX, material, local, castShadow);
+        addRoofGeometry(getUnitBox(), material, local, castShadow);
       };
 
       const slopeGeometry = makeRoofSlabGeometry(roofLen, slopeLen, 0.16, roofLen / 2.8, slopeLen / 2.4);

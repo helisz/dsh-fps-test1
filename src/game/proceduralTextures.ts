@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mulberry32 } from './artKit';
+import { bumpEnabled, mulberry32 } from './artKit';
 
 export interface PbrTextureSet {
   map: THREE.CanvasTexture;
@@ -66,12 +66,24 @@ function makeTexture(
   return tex;
 }
 
-function newCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+function newCanvas(size = 512): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   return { canvas, ctx };
+}
+
+function makeEmptyBump(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1;
+  canvas.height = 1;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.userData.disposeWithWorld = true;
+  return tex;
 }
 
 function addNoise(ctx: CanvasRenderingContext2D, seed: number, alpha: number, count: number): void {
@@ -600,12 +612,18 @@ export function createShipmentDeckTextures(): PbrTextureSet {
   drawDeckMap(mapCanvas.ctx);
   const roughCanvas = newCanvas();
   drawDeckRoughness(roughCanvas.ctx);
-  const bumpCanvas = newCanvas();
-  drawDeckBump(bumpCanvas.ctx);
+  const bumpOn = bumpEnabled('primary');
+  const bumpCanvas = newCanvas(256);
+  if (bumpOn) {
+    bumpCanvas.ctx.save();
+    bumpCanvas.ctx.scale(0.5, 0.5);
+    drawDeckBump(bumpCanvas.ctx);
+    bumpCanvas.ctx.restore();
+  }
   return {
     map: makeTexture(mapCanvas.canvas, true),
     roughnessMap: makeTexture(roughCanvas.canvas, false),
-    bumpMap: makeTexture(bumpCanvas.canvas, false),
+    bumpMap: bumpOn ? makeTexture(bumpCanvas.canvas, false) : makeEmptyBump(),
   };
 }
 
@@ -614,12 +632,18 @@ export function createShipmentPanelTextures(variant: PanelVariant): PbrTextureSe
   drawPanelMap(mapCanvas.ctx, variant);
   const roughCanvas = newCanvas();
   drawPanelRoughness(roughCanvas.ctx, variant);
-  const bumpCanvas = newCanvas();
-  drawPanelBump(bumpCanvas.ctx, variant);
+  const bumpOn = bumpEnabled('primary');
+  const bumpCanvas = newCanvas(256);
+  if (bumpOn) {
+    bumpCanvas.ctx.save();
+    bumpCanvas.ctx.scale(0.5, 0.5);
+    drawPanelBump(bumpCanvas.ctx, variant);
+    bumpCanvas.ctx.restore();
+  }
   return {
     map: makeTexture(mapCanvas.canvas, true),
     roughnessMap: makeTexture(roughCanvas.canvas, false),
-    bumpMap: makeTexture(bumpCanvas.canvas, false),
+    bumpMap: bumpOn ? makeTexture(bumpCanvas.canvas, false) : makeEmptyBump(),
   };
 }
 
@@ -628,11 +652,17 @@ export function createIndustrialWallTextures(): PbrTextureSet {
   drawWallMap(mapCanvas.ctx);
   const roughCanvas = newCanvas();
   drawWallRoughness(roughCanvas.ctx);
-  const bumpCanvas = newCanvas();
-  drawWallBump(bumpCanvas.ctx);
+  const bumpOn = bumpEnabled('secondary');
+  const bumpCanvas = newCanvas(256);
+  if (bumpOn) {
+    bumpCanvas.ctx.save();
+    bumpCanvas.ctx.scale(0.5, 0.5);
+    drawWallBump(bumpCanvas.ctx);
+    bumpCanvas.ctx.restore();
+  }
   return {
     map: makeTexture(mapCanvas.canvas, true),
     roughnessMap: makeTexture(roughCanvas.canvas, false),
-    bumpMap: makeTexture(bumpCanvas.canvas, false),
+    bumpMap: bumpOn ? makeTexture(bumpCanvas.canvas, false) : makeEmptyBump(),
   };
 }
