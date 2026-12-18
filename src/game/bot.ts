@@ -295,10 +295,24 @@ export class Bot implements Combatant {
     this.scheduleClassAction(this.game.time);
   }
 
-  /** Plays a short upper-body hit flinch when struck by non-lethal damage. */
-  flinch(headshot = false): void {
+  /** Plays a direction-aware hit flinch when struck by non-lethal damage. */
+  flinch(headshot = false, fromDirection?: { x: number; z: number }): void {
     if (!this.alive) return;
-    this.rig.triggerFlinch(headshot);
+    let side = 0;
+    let front = 1;
+    if (fromDirection) {
+      const len = Math.hypot(fromDirection.x, fromDirection.z) || 1;
+      // Source direction points from the victim back toward the shooter.
+      const sx = -fromDirection.x / len;
+      const sz = -fromDirection.z / len;
+      const rightX = Math.cos(this.yaw);
+      const rightZ = -Math.sin(this.yaw);
+      const forwardX = -Math.sin(this.yaw);
+      const forwardZ = -Math.cos(this.yaw);
+      side = Math.max(-1, Math.min(1, sx * rightX + sz * rightZ));
+      front = Math.max(-1, Math.min(1, sx * forwardX + sz * forwardZ));
+    }
+    this.rig.triggerFlinch(headshot, side, front);
   }
 
   /** Brief full-body white flash when a protected spawn absorbs a hit. */
@@ -317,16 +331,26 @@ export class Bot implements Combatant {
     this.classActionKind = null;
     this.classActionAt = 0;
     let sign = Math.random() > 0.5 ? 1 : -1;
+    let side = (Math.random() * 2 - 1) * 0.5;
+    let front = 0;
     if (fromDirection) {
-      // Fall away from the shot using the local forward vector.
+      const len = Math.hypot(fromDirection.x, fromDirection.z) || 1;
+      const dx = fromDirection.x / len;
+      const dz = fromDirection.z / len;
       const fx = -Math.sin(this.yaw);
       const fz = -Math.cos(this.yaw);
-      const dot = fx * fromDirection.x + fz * fromDirection.z;
+      const rx = Math.cos(this.yaw);
+      const rz = -Math.sin(this.yaw);
+      // Fall away from the shot using the local forward vector.
+      const dot = fx * dx + fz * dz;
       sign = dot >= 0 ? -1 : 1;
+      // Source side/front in local space for a directional collapse.
+      side = Math.max(-1, Math.min(1, -(dx * rx + dz * rz)));
+      front = Math.max(-1, Math.min(1, -(dx * fx + dz * fz)));
     }
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;
-    this.rig.startDeath(sign);
+    this.rig.startDeath(sign, side, front);
   }
 
   get eyePosition(): THREE.Vector3 {
@@ -810,6 +834,7 @@ export class Bot implements Combatant {
       return;
     }
     this.vitals.update(dt);
+    const prevYaw = this.yaw;
 
     if (!this.destinyEnemy && this.classActionKind && now >= this.classActionAt) {
       if (now < this.blindUntil) {
@@ -978,7 +1003,7 @@ export class Bot implements Combatant {
         this.y = groundY;
         this.velY = 0;
         this.airborne = false;
-        this.rig.triggerLand();
+        this.rig.triggerLand(Math.min(1, Math.max(0.15, Math.abs(impact) / 8)));
         this.game.audio.land(Math.min(1, Math.abs(impact) / 8), {
           x: this.x,
           y: this.y + 0.05,
@@ -1002,13 +1027,26 @@ export class Bot implements Combatant {
 
     this.speedRatio = moved > 0 ? Math.min(1, moved / Math.max(dt, 1e-4) / BOT_WALK_SPEED) : 0;
 
-    // Lateral movement relative to facing direction for strafe lean
+    // Local movement decomposition drives speed-matched gait, strafe gait and turns.
     const dispX = this.x - prevX;
     const dispZ = this.z - prevZ;
+    const dtSafe = Math.max(dt, 1e-4);
     const rightX = Math.cos(this.yaw);
     const rightZ = -Math.sin(this.yaw);
-    const latSpeed = (dispX * rightX + dispZ * rightZ) / Math.max(dt, 1e-4);
+    const forwardX = -Math.sin(this.yaw);
+    const forwardZ = -Math.cos(this.yaw);
+    const latSpeed = (dispX * rightX + dispZ * rightZ) / dtSafe;
+    const fwdSpeed = (dispX * forwardX + dispZ * forwardZ) / dtSafe;
+    const groundSpeed = Math.hypot(latSpeed, fwdSpeed);
     const strafeRatio = Math.max(-1, Math.min(1, latSpeed / BOT_WALK_SPEED));
+    const forwardRatio = Math.max(-1.15, Math.min(1.15, fwdSpeed / BOT_WALK_SPEED));
+    const yawDelta = Math.atan2(Math.sin(this.yaw - prevYaw), Math.cos(this.yaw - prevYaw));
+    const turnRate = dt > 1e-4 ? yawDelta / dt : 0;
+    let aimYaw = 0;
+    if (this.targetVisible && target && target.alive) {
+      const targetYaw = this.yawToFace(target.x, target.z);
+      aimYaw = Math.atan2(Math.sin(targetYaw - this.yaw), Math.cos(targetYaw - this.yaw));
+    }
 
     // Elevation pitch toward visible target
     let aimPitch = 0;
@@ -1025,11 +1063,15 @@ export class Bot implements Combatant {
     this.rig.root.rotation.y = this.yaw;
     this.rig.update(dt, {
       speedRatio: this.speedRatio,
+      speed: groundSpeed,
+      forwardRatio,
       strafeRatio,
       airborne: this.airborne,
       velY: this.velY,
       aiming: this.targetVisible && !!target,
       aimPitch,
+      aimYaw,
+      turnRate,
       reloading: this.reloading,
       reloadProgress,
       blinded: now < this.blindUntil,

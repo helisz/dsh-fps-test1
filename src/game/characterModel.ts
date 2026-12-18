@@ -12,6 +12,10 @@ import { buildGunModel } from './weaponModels';
 
 export interface BotAnimInput {
   speedRatio: number;
+  /** Actual planar speed in m/s; drives stride phase so feet match movement. */
+  speed?: number;
+  /** Local forward/backward movement ratio (-1 backward .. +1 forward). */
+  forwardRatio?: number;
   /** -1 (strafing left) .. +1 (strafing right). */
   strafeRatio?: number;
   /** True while jumping or falling above ground. */
@@ -22,6 +26,10 @@ export interface BotAnimInput {
   aiming?: boolean;
   /** Desired weapon pitch in radians (positive = aiming up, negative = down). */
   aimPitch?: number;
+  /** Target bearing relative to body yaw in radians (used to spread aim across torso/head/weapon). */
+  aimYaw?: number;
+  /** Body turn rate in rad/s for planted-foot turning steps. */
+  turnRate?: number;
   /** True while reloading. */
   reloading?: boolean;
   /** 0..1 reload progress. */
@@ -49,11 +57,11 @@ export interface BotRig {
   update(dt: number, input: number | BotAnimInput): void;
   triggerFire(): void;
   triggerThrow(): void;
-  triggerFlinch(headshot?: boolean): void;
-  triggerLand(): void;
+  triggerFlinch(headshot?: boolean, side?: number, front?: number): void;
+  triggerLand(strength?: number): void;
   /** Brief full-body white flash for spawn-protected hits. */
   triggerShieldFlash(): void;
-  startDeath(sign?: number): void;
+  startDeath(sign?: number, side?: number, front?: number): void;
   updateDeath(dt: number): void;
   reset(): void;
 }
@@ -1102,12 +1110,35 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
   let elapsed = 0;
   let aimBlend = 0.5;
   let airBlend = 0;
-  let recoil = 0;
+  let blindBlend = 0;
+  let aimPitchSmooth = 0;
+  let aimYawSmooth = 0;
+  let moveForward = 0;
+  let moveStrafe = 0;
+  let prevAirborne = false;
+  let takeoffT = 0;
+  let recoilPos = 0;
+  let recoilVel = 0;
+  let recoilYawPos = 0;
+  let recoilYawVel = 0;
   let flashTime = 0;
   let flinchT = 0;
   let flinchHead = false;
+  let flinchDuration = 0.2;
+  let flinchSide = 0;
+  let flinchFront = 1;
   let throwT = 0;
   let landT = 0;
+  let landStrength = 0.5;
+  let turnBlend = 0;
+  let turnDir = 0;
+  let turnStepPhase = 0;
+  let deathSide = 0;
+  let deathFront = 0;
+  const smooth01 = (v: number) => {
+    const t = Math.max(0, Math.min(1, v));
+    return t * t * (3 - 2 * t);
+  };
 
   const updateHandsIK = (reloading: boolean, reloadProgress: number) => {
     // Transform right & left grip points from gun-local into torso-local
@@ -1203,7 +1234,18 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
     gun,
 
     triggerFire() {
-      recoil = Math.min(1.2, recoil + (weaponId === 'sniper' ? 1.0 : weaponId === 'pistol' ? 0.72 : 0.46));
+      const kick =
+        weaponId === 'sniper'
+          ? 9.6
+          : weaponId === 'shotgun'
+            ? 10
+            : weaponId === 'pistol'
+              ? 7.2
+              : weaponId === 'lmg'
+                ? 5.8
+                : 4.8;
+      recoilVel += kick;
+      recoilYawVel += (Math.random() - 0.5) * kick * 1.4;
       flashTime = weaponId === 'sniper' ? 0.08 : 0.05;
       muzzleFlash.visible = true;
       muzzleFlash.material.rotation = Math.random() * Math.PI * 2;
@@ -1213,13 +1255,17 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       throwT = 0.44;
     },
 
-    triggerFlinch(headshot = false) {
-      flinchT = headshot ? 0.28 : 0.2;
+    triggerFlinch(headshot = false, side = 0, front = 1) {
       flinchHead = headshot;
+      flinchDuration = headshot ? 0.3 : 0.22;
+      flinchT = flinchDuration;
+      flinchSide = Math.max(-1, Math.min(1, side));
+      flinchFront = Math.max(-1, Math.min(1, front));
     },
 
-    triggerLand() {
-      landT = 0.2;
+    triggerLand(strength = 0.5) {
+      landT = 0.26;
+      landStrength = Math.max(0.15, Math.min(1, strength));
     },
 
     triggerShieldFlash() {
@@ -1233,16 +1279,24 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
 
       const inp: BotAnimInput = typeof inputOrSpeed === 'number' ? { speedRatio: inputOrSpeed } : inputOrSpeed;
       const speedRatio = Math.max(0, Math.min(1.2, inp.speedRatio));
-      const strafeRatio = Math.max(-1, Math.min(1, inp.strafeRatio ?? 0));
+      const minMoveSpeed = 4.25;
+      const speedMs = inp.speed ?? speedRatio * minMoveSpeed;
+      const strafeTarget = Math.max(-1, Math.min(1, inp.strafeRatio ?? 0));
+      const forwardTarget = Math.max(
+        -1.15,
+        Math.min(1.15, inp.forwardRatio ?? (Math.abs(strafeTarget) > 0.02 ? 0 : speedRatio)),
+      );
       const airborne = !!inp.airborne;
       const velY = inp.velY ?? 0;
       const aiming = inp.aiming ?? false;
-      const aimPitch = Math.max(-0.55, Math.min(0.55, inp.aimPitch ?? 0));
+      const aimPitchTarget = Math.max(-0.55, Math.min(0.55, inp.aimPitch ?? 0));
+      const aimYawTarget = Math.max(-0.7, Math.min(0.7, inp.aimYaw ?? 0));
       const reloading = !!inp.reloading;
       const reloadProgress = inp.reloadProgress ?? 0;
+      const blinded = !!inp.blinded;
+      const turnRateTarget = Math.max(-8, Math.min(8, inp.turnRate ?? 0));
 
       // Decay one-shot overlays
-      recoil = Math.max(0, recoil - dt * (weaponId === 'sniper' ? 3.8 : 6.2));
       if (flashTime > 0) {
         flashTime -= dt;
         if (flashTime <= 0) muzzleFlash.visible = false;
@@ -1250,6 +1304,7 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       if (flinchT > 0) flinchT = Math.max(0, flinchT - dt);
       if (throwT > 0) throwT = Math.max(0, throwT - dt);
       if (landT > 0) landT = Math.max(0, landT - dt);
+      if (takeoffT > 0) takeoffT = Math.max(0, takeoffT - dt);
       if (shieldFlashT > 0) {
         shieldFlashT -= dt;
         if (shieldFlashT <= 0) {
@@ -1258,93 +1313,256 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
         }
       }
 
-      const dampK = 1 - Math.exp(-11 * dt);
-      rig.walkBlend += (Math.min(1, speedRatio) - rig.walkBlend) * dampK;
+      // Detect airborne transitions for take-off push and landing cushion.
+      if (airborne && !prevAirborne) {
+        takeoffT = 0.22;
+      } else if (!airborne && prevAirborne && landT <= 0) {
+        landT = 0.2;
+        landStrength = Math.max(landStrength, 0.4);
+      }
+      prevAirborne = airborne;
+
+      // Smooth movement vector and layered aim.
+      const moveDamp = 1 - Math.exp(-13 * dt);
+      const prevMoveForward = moveForward;
+      const prevMoveStrafe = moveStrafe;
+      moveForward += (forwardTarget - moveForward) * moveDamp;
+      moveStrafe += (strafeTarget - moveStrafe) * moveDamp;
+      const accelForward = dt > 1e-4 ? (moveForward - prevMoveForward) / dt : 0;
+      const accelStrafe = dt > 1e-4 ? (moveStrafe - prevMoveStrafe) / dt : 0;
+
+      rig.walkBlend +=
+        (Math.min(1.2, speedMs / minMoveSpeed) - rig.walkBlend) * (1 - Math.exp(-10 * dt));
       aimBlend += ((aiming && !reloading ? 1 : 0) - aimBlend) * (1 - Math.exp(-9 * dt));
       airBlend += ((airborne ? 1 : 0) - airBlend) * (1 - Math.exp(-14 * dt));
+      aimPitchSmooth += (aimPitchTarget - aimPitchSmooth) * (1 - Math.exp(-14 * dt));
+      aimYawSmooth += (aimYawTarget - aimYawSmooth) * (1 - Math.exp(-12 * dt));
+      blindBlend += ((blinded ? 1 : 0) - blindBlend) * (1 - Math.exp(-7 * dt));
 
-      // ---- 1. Lower-body locomotion: Walk / Strafe / Jump / Land ----
-      const strideRate = 9.4 * (0.72 + 0.34 * rig.walkBlend);
-      rig.walkPhase = (rig.walkPhase + dt * strideRate * (0.15 + 0.85 * rig.walkBlend)) % (Math.PI * 2);
+      // Weapon recoil springs (kick + yaw jitter).
+      const recoilK = weaponId === 'sniper' ? 95 : 135;
+      const recoilC = weaponId === 'sniper' ? 15 : 19;
+      recoilVel += (-recoilK * recoilPos - recoilC * recoilVel) * dt;
+      recoilPos += recoilVel * dt;
+      const recoilYawK = recoilK * 0.8;
+      recoilYawVel += (-recoilYawK * recoilYawPos - recoilC * recoilYawVel) * dt;
+      recoilYawPos += recoilYawVel * dt;
+      recoilPos = Math.max(-0.15, Math.min(0.9, recoilPos));
+      recoilYawPos = Math.max(-0.45, Math.min(0.45, recoilYawPos));
 
-      const swing = Math.sin(rig.walkPhase) * 0.72 * rig.walkBlend;
-      const liftL = Math.max(0, Math.sin(rig.walkPhase + 0.5)) * rig.walkBlend;
-      const liftR = Math.max(0, Math.sin(rig.walkPhase + Math.PI + 0.5)) * rig.walkBlend;
+      // ---- 1. Lower-body locomotion: stride matched to real speed ----
+      const absForward = Math.abs(moveForward);
+      const absStrafe = Math.abs(moveStrafe);
+      const lateralWeight = absForward + absStrafe > 0.05 ? absStrafe / (absForward + absStrafe) : 0;
+      const forwardWeight = 1 - lateralWeight;
+      const groundSpeedNorm = Math.max(0, Math.min(1.2, speedMs / minMoveSpeed));
+      const phaseDir =
+        absForward >= absStrafe ? (moveForward >= 0 ? 1 : -1) : moveStrafe >= 0 ? 1 : -1;
+      const strideCycleMeters = 1.85;
+      if (!airborne && groundSpeedNorm > 0.05) {
+        const strideRate = (2 * Math.PI * speedMs) / strideCycleMeters;
+        rig.walkPhase = (rig.walkPhase + dt * strideRate * phaseDir) % (Math.PI * 2);
+        if (rig.walkPhase < 0) rig.walkPhase += Math.PI * 2;
+      }
 
-      // Grounded stride angles (Three.js +X rotation swings leg forward toward -Z)
-      const gLegLx = swing;
-      const gLegRx = -swing;
-      const gKneeL = -liftL * 0.82 - 0.08 * rig.walkBlend;
-      const gKneeR = -liftR * 0.82 - 0.08 * rig.walkBlend;
+      const phase = rig.walkPhase;
+      const cosP = Math.cos(phase);
+      const sinP = Math.sin(phase);
+      const strideBlend = Math.max(0, Math.min(1.2, rig.walkBlend));
+      const backward = moveForward < -0.08;
+      const strideAmp = (0.54 + 0.16 * Math.min(1, groundSpeedNorm)) * (backward ? 0.78 : 1);
 
-      // Airborne tuck pose (knees bent up near apex, reaching down on descent)
+      // Forward/back gait: stance leg straight, swing leg lifts through the knee.
+      const swingF = cosP * strideAmp;
+      const liftL = Math.max(0, -sinP);
+      const liftR = Math.max(0, sinP);
+      let legLx = swingF * forwardWeight;
+      let legRx = -swingF * forwardWeight;
+      let kneeL = -(0.08 + 0.82 * liftL * strideBlend) * forwardWeight * strideBlend;
+      let kneeR = -(0.08 + 0.82 * liftR * strideBlend) * forwardWeight * strideBlend;
+
+      // Lateral shuffle gait: widened stance with alternating side steps.
+      const strafeSign = moveStrafe >= 0 ? 1 : -1;
+      const lateralSwing = sinP * 0.34 * strideBlend * strafeSign;
+      const legLz = (-0.075 * strideBlend + lateralSwing) * lateralWeight;
+      const legRz = (0.075 * strideBlend + lateralSwing) * lateralWeight;
+      legLx += Math.sin(phase + 0.6) * 0.16 * strideBlend * strafeSign * lateralWeight;
+      legRx += Math.sin(phase + Math.PI + 0.6) * 0.16 * strideBlend * strafeSign * lateralWeight;
+      kneeL += -(0.16 + Math.max(0, -Math.sin(phase + 0.6)) * 0.6) * strideBlend * lateralWeight;
+      kneeR +=
+        -(0.16 + Math.max(0, -Math.sin(phase + Math.PI + 0.6)) * 0.6) *
+        strideBlend *
+        lateralWeight;
+
+      // Turn steps: alternate foot lifts while the body pivots.
+      const turnTarget = airborne
+        ? 0
+        : Math.max(0, Math.min(1, (Math.abs(turnRateTarget) - 0.55) / 2.6));
+      turnBlend += (turnTarget - turnBlend) * (1 - Math.exp(-9 * dt));
+      turnDir = turnRateTarget >= 0 ? 1 : -1;
+      if (turnBlend > 0.02) {
+        turnStepPhase = (turnStepPhase + dt * (5.5 + 5.5 * turnBlend)) % (Math.PI * 2);
+      }
+      const turnLiftL = Math.max(0, Math.sin(turnStepPhase)) * turnBlend;
+      const turnLiftR = Math.max(0, -Math.sin(turnStepPhase)) * turnBlend;
+      legLx += turnLiftL * 0.22 * turnDir;
+      legRx += turnLiftR * 0.22 * turnDir;
+      kneeL -= turnLiftL * 0.58;
+      kneeR -= turnLiftR * 0.58;
+      const legLzTurn = turnLiftL * 0.04 * turnDir;
+      const legRzTurn = turnLiftR * 0.04 * turnDir;
+
+      // Airborne tuck, take-off extension and landing cushion.
       const apexTuck = Math.max(0, Math.min(1, (velY + 2.5) / 6.5));
       const aLegLx = 0.58 * apexTuck + 0.14;
       const aLegRx = -0.32 * apexTuck - 0.08;
       const aKneeL = -0.95 * apexTuck - 0.25;
       const aKneeR = -0.65 * apexTuck - 0.18;
+      const takeoffAmt = takeoffT > 0 ? Math.sin((takeoffT / 0.22) * Math.PI) : 0;
+      const landSquash =
+        landT > 0 ? Math.sin((landT / 0.26) * Math.PI) * (0.55 + 0.45 * landStrength) : 0;
+      const airTuckBlend = airBlend * (1 - takeoffAmt * 0.55);
+      legL.rotation.x = legLx * (1 - airBlend) + aLegLx * airTuckBlend + landSquash * 0.26;
+      legR.rotation.x = legRx * (1 - airBlend) + aLegRx * airTuckBlend + landSquash * 0.26;
+      legL.rotation.z = legLz + legLzTurn;
+      legR.rotation.z = legRz + legRzTurn;
+      shinL.rotation.x = kneeL * (1 - airBlend) + aKneeL * airTuckBlend - landSquash * 0.55;
+      shinR.rotation.x = kneeR * (1 - airBlend) + aKneeR * airTuckBlend - landSquash * 0.55;
 
-      // Landing squash knee bend
-      const landSquash = landT > 0 ? Math.sin((landT / 0.2) * Math.PI) : 0;
-
-      legL.rotation.x = gLegLx * (1 - airBlend) + aLegLx * airBlend + landSquash * 0.28;
-      legR.rotation.x = gLegRx * (1 - airBlend) + aLegRx * airBlend + landSquash * 0.28;
-      shinL.rotation.x = gKneeL * (1 - airBlend) + aKneeL * airBlend - landSquash * 0.56;
-      shinR.rotation.x = gKneeR * (1 - airBlend) + aKneeR * airBlend - landSquash * 0.56;
-
-      // Body vertical bob & landing dip
-      const walkBob = Math.abs(Math.sin(rig.walkPhase)) * 0.042 * rig.walkBlend * (1 - airBlend);
-      body.position.y = walkBob - landSquash * 0.11;
-
-      // ---- 2. Upper-body torso pose (Lean, Strafe Tilt, Flinch, Throw Twist) ----
-      const flinchAmt = flinchT > 0 ? Math.sin((flinchT / (flinchHead ? 0.28 : 0.2)) * Math.PI) : 0;
-      const throwTwist = throwT > 0 ? Math.sin((1 - throwT / 0.44) * Math.PI) * 0.36 : 0;
-      const idleBreath = Math.sin(elapsed * 2.2 + idleSeed) * 0.012 * (1 - rig.walkBlend);
-
-      const forwardLean = -0.07 * rig.walkBlend - 0.04 * aimBlend - landSquash * 0.14 + flinchAmt * (flinchHead ? 0.28 : 0.18) + recoil * 0.06;
-      const strafeRoll = -strafeRatio * 0.11 * rig.walkBlend + Math.sin(rig.walkPhase) * 0.025 * rig.walkBlend * (1 - airBlend);
-      const torsoYaw = -0.14 * aimBlend + Math.sin(rig.walkPhase) * 0.06 * rig.walkBlend * (1 - aimBlend * 0.6) + throwTwist;
-
-      torso.position.y = WAIST_Y + idleBreath * 0.4;
-      torso.rotation.set(forwardLean, torsoYaw, strafeRoll);
-
-      // ---- 3. Head tracking / idle scan / flinch ----
-      const scanYaw = (1 - aimBlend) * Math.sin(elapsed * 0.85 + idleSeed) * 0.18;
-      head.rotation.set(
-        aimPitch * 0.55 * aimBlend + flinchAmt * (flinchHead ? 0.42 : 0.16) - forwardLean * 0.5,
-        -torsoYaw * 0.7 + scanYaw,
-        -strafeRoll * 0.5,
-      );
-
-      // Red headband tails react to running, jumping & breeze
-      if (tail) {
-        const flutter = 0.2 + 0.8 * rig.walkBlend + 0.6 * airBlend;
-        tail.rotation.x = -0.08 - 0.22 * rig.walkBlend + Math.sin(elapsed * 7.5 + idleSeed) * 0.14 * flutter;
-        tail.rotation.z = Math.sin(elapsed * 5.2 + idleSeed + 0.7) * 0.1 * flutter - strafeRatio * 0.18;
+      // Idle weight shift and support-foot transfer keep the stance alive.
+      const idleWeight =
+        (1 - Math.min(1, strideBlend)) * (1 - airBlend) * Math.sin(elapsed * 0.7 + idleSeed);
+      const supportShift =
+        -Math.sin(phase) * 0.018 * strideBlend * forwardWeight * (backward ? -1 : 1);
+      body.position.x = supportShift + idleWeight * 0.014 + moveStrafe * 0.012 * strideBlend;
+      body.position.z = 0;
+      const walkBob =
+        Math.abs(Math.sin(phase)) *
+        0.038 *
+        strideBlend *
+        (1 - airBlend) *
+        (0.7 + 0.3 * groundSpeedNorm);
+      body.position.y = walkBob + idleWeight * 0.004 - landSquash * 0.12 + takeoffAmt * 0.025;
+      if (idleWeight !== 0) {
+        legL.rotation.x += idleWeight * 0.025;
+        legR.rotation.x -= idleWeight * 0.025;
+        shinL.rotation.x -= Math.max(0, idleWeight) * 0.06;
+        shinR.rotation.x -= Math.max(0, -idleWeight) * 0.06;
       }
 
-      // ---- 4. Weapon Pivot (Low-ready vs Shoulder Aim, Reload Cant, Recoil) ----
+      // Directional hit flinch envelope.
+      const flinchAmt =
+        flinchT > 0 ? Math.sin((1 - flinchT / flinchDuration) * Math.PI) : 0;
+      const flinchPitch = flinchFront * flinchAmt * (flinchHead ? 0.34 : 0.18);
+      const flinchRoll = -flinchSide * flinchAmt * (flinchHead ? 0.3 : 0.16);
+      const flinchYaw = flinchSide * flinchAmt * 0.16;
+
+      // ---- 2. Upper body: layered aim, lean, strafe roll, flinch, blind sway ----
+      const throwTwist = throwT > 0 ? Math.sin((1 - throwT / 0.44) * Math.PI) * 0.36 : 0;
+      const idleBreath =
+        Math.sin(elapsed * 2.2 + idleSeed) * 0.014 * (1 - Math.min(1, strideBlend));
+      const blindSway = Math.sin(elapsed * 2.5 + idleSeed) * blindBlend;
+      const blindPitch = blindBlend * 0.1;
+      const aimPitchApplied = aimPitchSmooth * aimBlend;
+      const aimYawApplied = aimYawSmooth * aimBlend;
+      const backwardLean = backward ? 0.055 * Math.min(1, absForward) : 0;
+      const forwardLean =
+        -0.07 * Math.min(1, strideBlend) -
+        0.04 * aimBlend -
+        landSquash * 0.14 +
+        flinchPitch +
+        recoilPos * 0.055 +
+        aimPitchApplied * 0.12 +
+        takeoffAmt * 0.05 +
+        blindPitch -
+        accelForward * 0.008 +
+        backwardLean;
+      const strafeRoll =
+        -moveStrafe * 0.11 * Math.min(1, strideBlend) * (1 - airBlend) +
+        Math.sin(phase) * 0.022 * strideBlend * forwardWeight * (1 - airBlend) -
+        accelStrafe * 0.008 +
+        flinchRoll +
+        idleWeight * 0.055 +
+        blindSway * 0.07 +
+        landSquash * 0.04;
+      const torsoYaw =
+        -0.11 * aimBlend +
+        aimYawApplied * 0.38 +
+        Math.sin(phase) * 0.05 * strideBlend * forwardWeight * (1 - aimBlend * 0.6) +
+        throwTwist +
+        flinchYaw +
+        recoilYawPos * 0.04 -
+        turnDir * turnBlend * 0.06;
+
+      torso.position.y = WAIST_Y + idleBreath * 0.45 - landSquash * 0.04;
+      torso.rotation.set(forwardLean, torsoYaw, strafeRoll);
+
+      // ---- 3. Head: aim lead, idle scan, flinch and blind wobble ----
+      const scanYaw = (1 - aimBlend) * Math.sin(elapsed * 0.85 + idleSeed) * 0.18;
+      head.rotation.set(
+        aimPitchSmooth * 0.62 * aimBlend +
+          flinchPitch * 0.55 -
+          forwardLean * 0.45 +
+          landSquash * 0.12 -
+          blindPitch * 0.5,
+        -torsoYaw * 0.65 +
+          scanYaw +
+          aimYawSmooth * 0.4 * aimBlend +
+          flinchRoll * 0.3 +
+          turnDir * turnBlend * 0.16,
+        -strafeRoll * 0.45 + flinchRoll * 0.5 + blindSway * 0.08,
+      );
+
+      if (tail) {
+        const flutter = 0.2 + 0.8 * Math.min(1, strideBlend) + 0.6 * airBlend;
+        tail.rotation.x =
+          -0.08 -
+          0.22 * Math.min(1, strideBlend) +
+          Math.sin(elapsed * 7.5 + idleSeed) * 0.14 * flutter;
+        tail.rotation.z =
+          Math.sin(elapsed * 5.2 + idleSeed + 0.7) * 0.1 * flutter - moveStrafe * 0.18;
+      }
+
+      // ---- 4. Weapon pivot: layered aim yaw/pitch + recoil springs ----
       const rx = hold.readyRot[0] * (1 - aimBlend);
       const ry = hold.readyRot[1] * (1 - aimBlend);
       const rz = hold.readyRot[2] * (1 - aimBlend);
       const reloadCant = reloading ? Math.sin(Math.min(1, reloadProgress) * Math.PI) : 0;
 
       weaponPivot.rotation.set(
-        rx + aimPitch * aimBlend + recoil * 0.22 + reloadCant * 0.24,
-        ry + reloadCant * -0.25,
-        rz + reloadCant * -0.58,
+        rx +
+          aimPitchSmooth * aimBlend +
+          recoilPos * 0.14 +
+          reloadCant * 0.24 +
+          flinchPitch * 0.35 -
+          blindPitch * 1.2 +
+          idleBreath * 0.5,
+        ry +
+          aimYawSmooth * 0.32 * aimBlend +
+          reloadCant * -0.25 +
+          recoilYawPos * 0.14 +
+          flinchRoll * 0.25,
+        rz + reloadCant * -0.58 + strafeRoll * 0.35 - flinchRoll * 0.45 + blindSway * 0.1,
       );
       gun.position.set(
-        hold.readyPos[0] + (hold.aimPos[0] - hold.readyPos[0]) * aimBlend,
-        hold.readyPos[1] + (hold.aimPos[1] - hold.readyPos[1]) * aimBlend + Math.sin(rig.walkPhase * 2) * 0.01 * rig.walkBlend,
-        hold.readyPos[2] + (hold.aimPos[2] - hold.readyPos[2]) * aimBlend + recoil * 0.075,
+        hold.readyPos[0] +
+          (hold.aimPos[0] - hold.readyPos[0]) * aimBlend +
+          Math.sin(elapsed * 1.7 + idleSeed) * 0.0035,
+        hold.readyPos[1] +
+          (hold.aimPos[1] - hold.readyPos[1]) * aimBlend +
+          Math.sin(phase * 2) * 0.01 * strideBlend +
+          recoilPos * 0.015 -
+          landSquash * 0.02 +
+          idleBreath * 0.45,
+        hold.readyPos[2] +
+          (hold.aimPos[2] - hold.readyPos[2]) * aimBlend +
+          recoilPos * 0.075,
       );
 
       // ---- 5. Analytical 2-Bone Arm IK ----
       updateHandsIK(reloading, reloadProgress);
 
       // ---- 6. Flashbang Dizzy Stars ----
-      const blinded = !!inp.blinded;
       stun.group.visible = blinded;
       if (blinded) {
         stun.group.rotation.y += dt * 4.4;
@@ -1357,16 +1575,27 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       }
     },
 
-    startDeath(sign = 1) {
+    startDeath(sign = 1, side = 0, front = 0) {
       if (rig.dead) return;
       rig.dead = true;
       rig.deathT = 0;
       rig.falling = true;
       rig.deathSign = sign >= 0 ? 1 : -1;
+      deathSide = Math.max(-1, Math.min(1, side));
+      deathFront = Math.max(-1, Math.min(1, front));
       muzzleFlash.visible = false;
       stun.group.visible = false;
       flashTime = 0;
       shieldFlashT = 0;
+      recoilPos = 0;
+      recoilVel = 0;
+      recoilYawPos = 0;
+      recoilYawVel = 0;
+      flinchT = 0;
+      throwT = 0;
+      landT = 0;
+      takeoffT = 0;
+      blindBlend = 0;
       setShieldFlash(false);
       legL.rotation.x = 0.08;
       legR.rotation.x = -0.08;
@@ -1376,13 +1605,65 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
 
     updateDeath(dt: number) {
       if (!rig.falling) return;
-      rig.deathT = Math.min(1, rig.deathT + dt * 2.5);
-      const t = 1 - Math.pow(1 - rig.deathT, 3);
-      body.rotation.x = rig.deathSign * (Math.PI / 2) * t;
-      body.rotation.z = Math.sin(rig.deathT * Math.PI) * 0.1 * rig.deathSign;
-      body.position.y = 0.18 * t + Math.sin(rig.deathT * Math.PI) * 0.06;
-      torso.rotation.x = -0.15 * t;
-      if (rig.deathT >= 1) {
+      rig.deathT = Math.min(1, rig.deathT + dt * 1.9);
+      const raw = rig.deathT;
+      const buckle = smooth01(raw / 0.34);
+      const fall = smooth01((raw - 0.12) / 0.58);
+      const settle = smooth01((raw - 0.68) / 0.32);
+      const bounce =
+        Math.sin(Math.min(1, Math.max(0, (raw - 0.62) / 0.38)) * Math.PI) * (1 - settle) * 0.05;
+      const fallAngle = rig.deathSign * (Math.PI * 0.48) * fall;
+      const sideRoll = deathSide * (Math.PI * 0.32) * fall;
+      // 1) Knees buckle under the hit, torso folds.
+      // 2) Body topples away from the shot with slight bounce.
+      // 3) Limbs splay and weapon slips as the corpse settles.
+      body.rotation.x = fallAngle;
+      body.rotation.z =
+        sideRoll + Math.sin(raw * Math.PI) * 0.08 * rig.deathSign + deathSide * 0.06 * fall;
+      body.position.x = deathSide * 0.14 * fall;
+      body.position.y = -0.2 * buckle * (1 - fall) + 0.16 * fall + bounce;
+      body.position.z = deathFront * 0.08 * fall;
+      torso.position.y = WAIST_Y - 0.025 * buckle;
+      torso.rotation.set(
+        -0.28 * buckle + 0.2 * fall + 0.06 * deathFront * fall,
+        deathSide * 0.16 * fall,
+        deathSide * 0.28 * fall + 0.08 * rig.deathSign * fall,
+      );
+      head.rotation.set(
+        -0.2 * buckle + 0.2 * fall,
+        -deathSide * 0.2 * fall,
+        deathSide * 0.35 * fall,
+      );
+      legL.rotation.set(
+        0.3 * buckle + 0.25 * fall * (1 + 0.3 * deathSide),
+        -deathSide * 0.08 * fall,
+        -0.08 * buckle - 0.12 * fall - deathSide * 0.08 * fall,
+      );
+      legR.rotation.set(
+        -0.18 * buckle + 0.16 * fall * (1 - 0.3 * deathSide),
+        -deathSide * 0.08 * fall,
+        0.08 * buckle + 0.12 * fall - deathSide * 0.08 * fall,
+      );
+      shinL.rotation.x = -0.9 * buckle - 0.45 * fall;
+      shinR.rotation.x = -0.7 * buckle - 0.35 * fall;
+
+      const splay = smooth01((raw - 0.08) / 0.5);
+      handLTarget.set(-0.33 - 0.2 * splay, 0.44 - 0.4 * splay, 0.05 + 0.16 * splay);
+      handRTarget.set(0.33 + 0.2 * splay, 0.44 - 0.4 * splay, 0.05 + 0.12 * splay);
+      solveTwoBoneArm(armLeft, shoulderL, handLTarget, poleL, tmpVec, tmpDir, tmpBend, tmpElbow);
+      solveTwoBoneArm(armRight, shoulderR, handRTarget, poleR, tmpVec, tmpDir, tmpBend, tmpElbow);
+      weaponPivot.position.set(
+        0.12 * deathSide * splay,
+        0.36 - 0.2 * splay,
+        -0.05 + 0.06 * splay,
+      );
+      weaponPivot.rotation.set(
+        -0.3 * splay - 0.25 * buckle,
+        0.35 * splay * rig.deathSign,
+        0.65 * splay * rig.deathSign + 0.3 * deathSide * splay,
+      );
+      gun.position.set(hold.aimPos[0], hold.aimPos[1] - 0.06 * splay, hold.aimPos[2]);
+      if (raw >= 1) {
         rig.falling = false;
       }
     },
@@ -1394,11 +1675,30 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       rig.walkBlend = 0;
       aimBlend = 0.5;
       airBlend = 0;
-      recoil = 0;
+      blindBlend = 0;
+      aimPitchSmooth = 0;
+      aimYawSmooth = 0;
+      moveForward = 0;
+      moveStrafe = 0;
+      prevAirborne = false;
+      takeoffT = 0;
+      recoilPos = 0;
+      recoilVel = 0;
+      recoilYawPos = 0;
+      recoilYawVel = 0;
       flashTime = 0;
       flinchT = 0;
+      flinchDuration = 0.2;
+      flinchSide = 0;
+      flinchFront = 1;
       throwT = 0;
       landT = 0;
+      landStrength = 0.5;
+      turnBlend = 0;
+      turnDir = 0;
+      turnStepPhase = 0;
+      deathSide = 0;
+      deathFront = 0;
       shieldFlashT = 0;
       setShieldFlash(false);
       muzzleFlash.visible = false;
@@ -1412,8 +1712,10 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       shinL.rotation.set(0, 0, 0);
       shinR.rotation.set(0, 0, 0);
       head.rotation.set(0, 0, 0);
+      weaponPivot.position.set(0, 0.36, -0.05);
       weaponPivot.rotation.set(0, 0, 0);
       gun.position.set(...hold.aimPos);
+      gun.rotation.set(0, 0, 0);
       if (tail) tail.rotation.set(0, 0, 0);
       updateHandsIK(false, 0);
     },
