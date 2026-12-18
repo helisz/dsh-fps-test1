@@ -97,6 +97,11 @@ textarea {
   outline-offset: -3px !important;
 }
 
+/* Pre-match class selection replaces the menu behind it with the dynamic backdrop. */
+.app.has-class-menu .ui-menu {
+  visibility: hidden;
+}
+
 kbd,
 .keycap {
   border: 1px solid rgba(0, 240, 255, 0.45);
@@ -184,11 +189,9 @@ kbd,
    -------------------------------------------------------------------------- */
 
 .ui-menu {
+  z-index: 36 !important;
   background:
-    linear-gradient(180deg, rgba(8, 10, 13, 0.92), rgba(8, 10, 13, 0.8) 46%, rgba(8, 10, 13, 0.94)),
-    repeating-linear-gradient(0deg, rgba(0, 240, 255, 0.055) 0 1px, transparent 1px 40px),
-    repeating-linear-gradient(90deg, rgba(0, 240, 255, 0.055) 0 1px, transparent 1px 40px),
-    #0a0c0f;
+    linear-gradient(180deg, rgba(10, 12, 15, 0.42), rgba(10, 12, 15, 0.08) 48%, rgba(10, 12, 15, 0.62)) !important;
   color: var(--text);
 }
 
@@ -222,10 +225,7 @@ kbd,
 
 .ui-menu--title {
   background:
-    linear-gradient(180deg, rgba(8, 10, 13, 0.68), rgba(8, 10, 13, 0.9)),
-    repeating-linear-gradient(90deg, rgba(226, 255, 0, 0.055) 0 1px, transparent 1px 64px),
-    repeating-linear-gradient(0deg, rgba(226, 255, 0, 0.04) 0 1px, transparent 1px 64px),
-    #0a0c0f;
+    linear-gradient(180deg, rgba(10, 12, 15, 0.3), rgba(10, 12, 15, 0.12) 52%, rgba(10, 12, 15, 0.58)) !important;
 }
 
 .ui-menu--title::before {
@@ -244,27 +244,17 @@ kbd,
 
 .ui-menu--mode::before,
 .ui-menu--deploy::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background:
-    linear-gradient(180deg, rgba(10, 12, 15, 0.82), rgba(10, 12, 15, 0.92)),
-    repeating-linear-gradient(0deg, rgba(0, 240, 255, 0.06) 0 1px, transparent 1px 36px),
-    repeating-linear-gradient(90deg, rgba(0, 240, 255, 0.06) 0 1px, transparent 1px 36px);
-  pointer-events: none;
+  display: none;
 }
 
-.ui-menu--mode > *,
-.ui-menu--deploy > * {
+.ui-menu--mode > :not(.ui-modal-backdrop),
+.ui-menu--deploy > :not(.ui-modal-backdrop) {
   position: relative;
   z-index: 1;
 }
 
 .ui-brand {
   gap: 6px;
-  padding-left: 6px;
-  border-left: 4px solid var(--acid);
 }
 
 .ui-brand-icon {
@@ -311,19 +301,37 @@ kbd,
   gap: 6px;
 }
 
+.ui-fullscreen-btn {
+  width: auto !important;
+  padding: 0 14px !important;
+  gap: 8px;
+  font-family: var(--display);
+  font-size: 12px !important;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+}
+
+.ui-fullscreen-btn span {
+  line-height: 1;
+}
+
 .ui-topbar {
   padding-bottom: 8px;
   border-bottom: 1px solid rgba(0, 240, 255, 0.28);
 }
 
 .ui-topbar::after {
-  content: '// ONLINE';
-  margin-left: auto;
-  color: var(--acid);
-  font-family: var(--body);
-  font-size: 9px;
+  display: none;
+}
+
+.ui-topbar .ui-mode-chip {
+  margin-inline: auto;
+  font-family: var(--display);
+  font-size: clamp(16px, 3.1vw, 23px);
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
 }
 
 .ui-page-title {
@@ -423,6 +431,81 @@ kbd,
   content: '>> ';
 }
 
+.ui-cta {
+  position: relative !important;
+  right: auto !important;
+  bottom: auto !important;
+  z-index: auto !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 208px;
+  height: 56px;
+  padding: 0 28px;
+  margin: 0;
+  font-size: clamp(20px, 3.4vmin, 25px);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ui-menu--deploy > .ui-cta {
+  align-self: flex-end;
+  margin: 24px 0 0 auto !important;
+}
+
+.ui-class-actions {
+  margin-top: 16px;
+}
+
+.ui-class-actions .ui-cta {
+  min-width: 208px;
+  height: 56px;
+  padding: 0 28px;
+  font-size: clamp(20px, 3.4vmin, 25px);
+}
+
+.ui-class-buttons {
+  align-items: center;
+}
+
+.ui-result-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.ui-result-actions .ui-cta {
+  margin: 0;
+}
+
+.ui-results--tdm .ui-result-actions {
+  margin-top: 20px;
+}
+
+.ui-results--tdm .ui-result-actions .ui-cta {
+  min-width: 208px;
+  height: 56px;
+  padding: 0 28px;
+  font-size: clamp(20px, 3.4vmin, 25px);
+  margin: 0;
+}
+
+.ui-destiny-results > .ui-cta {
+  align-self: flex-end;
+  margin: 18px 0 0 auto !important;
+}
+
+@media (max-height: 440px) and (orientation: landscape) {
+  .ui-cta,
+  .ui-class-actions .ui-cta,
+  .ui-results--tdm .ui-result-actions .ui-cta {
+    min-width: 176px;
+    height: 46px;
+    padding: 0 18px;
+    font-size: 18px;
+  }
+}
+
 .ui-tab {
   border: 1px solid rgba(190, 205, 218, 0.2) !important;
   border-radius: 0 !important;
@@ -515,6 +598,31 @@ kbd,
   color: var(--magenta) !important;
 }
 
+.ui-step {
+  border: 1px solid rgba(190, 205, 218, 0.22) !important;
+  border-radius: 0 !important;
+  background: #12161b !important;
+  box-shadow: none !important;
+}
+
+.ui-step button {
+  border: 1px solid rgba(190, 205, 218, 0.16) !important;
+  border-radius: 0 !important;
+  background: #161a20 !important;
+  color: var(--text) !important;
+}
+
+.ui-step button:hover:not(:disabled) {
+  border-color: var(--cyan) !important;
+  background: rgba(0, 240, 255, 0.12) !important;
+  color: var(--cyan) !important;
+}
+
+.ui-step output {
+  color: var(--acid);
+  font-family: var(--display);
+}
+
 .range-input {
   accent-color: var(--acid);
   border-radius: 0 !important;
@@ -593,8 +701,7 @@ kbd,
 
 .ui-overlay {
   background:
-    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.2) 0 1px, transparent 1px 3px),
-    rgba(5, 7, 9, 0.84);
+    linear-gradient(180deg, rgba(10, 12, 15, 0.34), rgba(10, 12, 15, 0.08) 48%, rgba(10, 12, 15, 0.5));
 }
 
 .ui-overlay--pause,
@@ -604,13 +711,12 @@ kbd,
 .destiny-weapon-overlay,
 .ui-class-overlay {
   background:
-    repeating-linear-gradient(0deg, rgba(0, 240, 255, 0.035) 0 1px, transparent 1px 32px),
-    repeating-linear-gradient(90deg, rgba(0, 240, 255, 0.035) 0 1px, transparent 1px 32px),
-    rgba(5, 7, 9, 0.86);
+    linear-gradient(180deg, rgba(10, 12, 15, 0.36), rgba(10, 12, 15, 0.08) 48%, rgba(10, 12, 15, 0.52)) !important;
 }
 
 .ui-panel,
 .ui-modal {
+  min-height: 0;
   border: 1px solid rgba(0, 240, 255, 0.28) !important;
   border-radius: 0 !important;
   background:
@@ -633,11 +739,15 @@ kbd,
 }
 
 .ui-modal-backdrop {
-  background: rgba(5, 7, 9, 0.88) !important;
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 90 !important;
+  background: rgba(5, 7, 9, 0.58) !important;
   backdrop-filter: none !important;
 }
 
 .ui-modal-head {
+  flex: none;
   border-bottom: 1px solid rgba(0, 240, 255, 0.22) !important;
   background: #0d1014 !important;
 }
@@ -651,6 +761,9 @@ kbd,
 }
 
 .ui-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   background: transparent !important;
 }
 
@@ -1038,6 +1151,7 @@ kbd,
 }
 
 .deploy-intro {
+  z-index: 36 !important;
   font-family: var(--body);
 }
 
@@ -1232,7 +1346,7 @@ kbd,
   border-radius: 0 !important;
   background: rgba(10, 12, 15, 0.84) !important;
   box-shadow: none !important;
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
 }
 
 .hud-health {
@@ -1372,42 +1486,68 @@ kbd,
 }
 
 .hud-banner {
-  border: 1px solid rgba(0, 240, 255, 0.35) !important;
-  border-left: 4px solid var(--acid) !important;
+  --banner-accent: var(--acid);
+  --cut: 12px;
+  --chamfer-line: var(--banner-accent);
+  padding: 9px 26px 10px 28px !important;
+  border: 1px solid rgba(226, 255, 0, 0.32) !important;
   border-radius: 0 !important;
-  background: rgba(10, 12, 15, 0.92) !important;
+  background: rgba(10, 12, 15, 0.94) !important;
   box-shadow: none !important;
-  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
 }
 
 .hud-banner::before {
-  background: repeating-linear-gradient(135deg, var(--acid) 0 6px, #0a0c0f 6px 12px) !important;
+  content: '';
+  position: absolute;
+  inset: 0 !important;
+  z-index: 0 !important;
+  border: 0 !important;
+  background: linear-gradient(90deg, var(--banner-accent) 0 4px, transparent 4px) !important;
+}
+
+.hud-banner > * {
+  position: relative;
+  z-index: 1;
 }
 
 .hud-banner-text {
   font-family: var(--display) !important;
   font-weight: 700 !important;
-  letter-spacing: 0.06em;
+  font-size: clamp(24px, 3vw, 38px) !important;
+  letter-spacing: 0.07em;
+  color: var(--banner-accent) !important;
 }
 
-.hud-banner--danger .hud-banner-text {
-  color: var(--warn) !important;
+.hud-banner-sub {
+  color: #d5dce1 !important;
+  font-family: var(--body);
+  font-size: 9px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.16em !important;
+  opacity: 0.9;
 }
 
-.hud-banner--warn .hud-banner-text {
-  color: var(--acid) !important;
+.hud-banner--danger {
+  --banner-accent: var(--warn);
+  border-color: rgba(255, 59, 48, 0.36) !important;
 }
 
-.hud-banner--win .hud-banner-text {
-  color: var(--acid) !important;
+.hud-banner--warn {
+  --banner-accent: var(--acid);
 }
 
-.hud-banner--lose .hud-banner-text {
-  color: var(--magenta) !important;
+.hud-banner--win {
+  --banner-accent: var(--acid);
+}
+
+.hud-banner--lose {
+  --banner-accent: var(--magenta);
+  border-color: rgba(255, 42, 133, 0.36) !important;
 }
 
 .hud-banner-flake {
-  color: var(--acid) !important;
+  display: none !important;
 }
 
 .hud-hint kbd {
@@ -1638,10 +1778,33 @@ kbd,
   color: var(--muted);
 }
 
+.howto-rule {
+  border: 1px solid rgba(0, 240, 255, 0.28) !important;
+  border-radius: 0 !important;
+  background: #12161b !important;
+  color: var(--text) !important;
+  font-family: var(--body);
+  font-weight: 600;
+  box-shadow: none !important;
+}
+
+.howto-rule svg {
+  color: var(--acid) !important;
+}
+
+.howto .keycap {
+  border-radius: 0 !important;
+  background: #12161b !important;
+  color: var(--cyan) !important;
+}
+
 .howto-class-note {
-  border-left: 3px solid var(--acid);
-  background: rgba(226, 255, 0, 0.06);
+  border: 1px solid rgba(0, 240, 255, 0.2) !important;
+  border-left: 3px solid var(--acid) !important;
+  border-radius: 0 !important;
+  background: rgba(226, 255, 0, 0.06) !important;
   color: var(--text);
+  box-shadow: none !important;
 }
 
 /* Subtle acid indicator line on panels / menus */
@@ -1654,6 +1817,447 @@ kbd,
   height: 3px;
   margin-top: 6px;
   background: var(--cyan);
+}
+
+/* --------------------------------------------------------------------------
+   Chamfer stroke overlays (clip-path cuts away the native border, so add the
+   diagonal cut strokes explicitly with layered corner gradients)
+   -------------------------------------------------------------------------- */
+
+.ui-icon-btn,
+.ui-btn,
+.ui-play,
+.ui-buy,
+.ui-mode-card,
+.ui-map,
+.ui-class-card,
+.destiny-card,
+.destiny-weapon-card,
+.scoreboard-card,
+.scoreboard-pill,
+.respawn-card,
+.death-card {
+  position: relative;
+}
+
+.touch-btn:not(.touch-btn--swap),
+.tdm-dock-btn {
+  position: relative;
+}
+
+.ui-panel { --cut: 16px; --chamfer-line: rgba(0, 240, 255, 0.62); }
+.ui-modal { --cut: 16px; --chamfer-line: rgba(0, 240, 255, 0.62); position: relative; }
+.ui-options-column > .ui-options {
+  --cut: 16px;
+  --chamfer-line: rgba(0, 240, 255, 0.62);
+  position: relative;
+  border: 1px solid rgba(0, 240, 255, 0.28) !important;
+  border-radius: 0 !important;
+  background: linear-gradient(180deg, rgba(22, 26, 32, 0.93), rgba(10, 12, 15, 0.96)) !important;
+  box-shadow: none !important;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+}
+.ui-icon-btn { --cut: 8px; --chamfer-line: rgba(0, 240, 255, 0.62); }
+.ui-btn,
+.ui-play,
+.ui-buy { --cut: 8px; --chamfer-line: rgba(190, 205, 218, 0.6); }
+.ui-btn--primary,
+.ui-cta { --cut: 12px; --chamfer-line: rgba(10, 12, 15, 0.88); }
+.ui-mode-card,
+.ui-map,
+.ui-class-card,
+.destiny-card,
+.destiny-weapon-card { --cut: 10px; --chamfer-line: rgba(190, 205, 218, 0.6); }
+.scoreboard-card { --cut: 14px; --chamfer-line: rgba(0, 240, 255, 0.58); }
+.scoreboard-pill { --cut: 10px; --chamfer-line: rgba(0, 240, 255, 0.58); }
+.hud-health { --cut: 10px; --chamfer-line: rgba(0, 240, 255, 0.58); }
+.hud-weapon { --cut: 10px; --chamfer-line: rgba(226, 255, 0, 0.58); }
+.respawn-card,
+.death-card { --cut: 14px; --chamfer-line: rgba(255, 42, 133, 0.68); }
+.touch-btn,
+.touch-pause,
+.touch-fullscreen,
+.tdm-dock-btn,
+.tdm-class-btn { --cut: 8px; --chamfer-line: rgba(0, 240, 255, 0.6); }
+
+.ui-icon-btn:hover { --chamfer-line: #0a0c0f; }
+.ui-btn:hover,
+.ui-play:hover,
+.ui-buy:hover:not(:disabled) { --chamfer-line: var(--cyan); }
+.ui-mode-card:hover,
+.ui-map:hover,
+.ui-class-card:hover,
+.destiny-card:hover,
+.destiny-weapon-card:hover { --chamfer-line: var(--cyan); }
+.ui-mode-card.is-current,
+.ui-map.is-selected,
+.ui-class-card.is-selected { --chamfer-line: var(--acid); }
+.touch-btn--fire,
+.touch-btn.is-active { --chamfer-line: var(--acid); }
+.touch-btn--aim { --chamfer-line: var(--magenta); }
+
+.ui-panel::after,
+.ui-modal::after,
+.ui-options-column > .ui-options::after,
+.ui-icon-btn::after,
+.ui-btn::after,
+.ui-cta::after,
+.ui-mode-card::after,
+.ui-map::before,
+.ui-class-card::after,
+.destiny-card::after,
+.destiny-weapon-card::after,
+.scoreboard-card::after,
+.scoreboard-pill::after,
+.hud-health::after,
+.hud-weapon::after,
+.hud-banner::after,
+.respawn-card::after,
+.death-card::after,
+.touch-btn::after,
+.touch-pause::after,
+.touch-fullscreen::after,
+.tdm-dock-btn::after,
+.tdm-class-btn::after,
+.ui-play::before,
+.ui-buy::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(
+        135deg,
+        transparent calc(50% - 0.55px),
+        var(--chamfer-line, rgba(190, 205, 218, 0.58)) calc(50% - 0.55px),
+        var(--chamfer-line, rgba(190, 205, 218, 0.58)) calc(50% + 0.55px),
+        transparent calc(50% + 0.55px)
+      )
+      top right / var(--cut, 12px) var(--cut, 12px) no-repeat,
+    linear-gradient(
+        135deg,
+        transparent calc(50% - 0.55px),
+        var(--chamfer-line, rgba(190, 205, 218, 0.58)) calc(50% - 0.55px),
+        var(--chamfer-line, rgba(190, 205, 218, 0.58)) calc(50% + 0.55px),
+        transparent calc(50% + 0.55px)
+      )
+      bottom left / var(--cut, 12px) var(--cut, 12px) no-repeat;
+}
+
+.ui-map.is-selected::after {
+  z-index: 3;
+}
+
+/* --------------------------------------------------------------------------
+   Shared animated Marathon backdrop (non-combat screens)
+   -------------------------------------------------------------------------- */
+
+.marathon-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  overflow: hidden;
+  pointer-events: none !important;
+  opacity: 0;
+  visibility: hidden;
+  background:
+    radial-gradient(ellipse at 50% 108%, rgba(0, 240, 255, 0.11), transparent 56%),
+    radial-gradient(circle at 88% 98%, rgba(255, 42, 133, 0.08), transparent 42%),
+    #0a0c0f;
+  transition: opacity 0.22s ease, visibility 0.22s ease;
+}
+
+.marathon-backdrop.is-active {
+  opacity: 1;
+  visibility: visible;
+}
+
+.marathon-backdrop__grid {
+  position: absolute;
+  left: -25%;
+  right: -25%;
+  bottom: -18%;
+  height: 64%;
+  opacity: 0.58;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 240, 255, 0.17) 0 1px, transparent 1px 72px),
+    repeating-linear-gradient(0deg, rgba(0, 240, 255, 0.15) 0 1px, transparent 1px 44px);
+  transform: perspective(460px) rotateX(63deg);
+  transform-origin: center bottom;
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.95), rgba(0, 0, 0, 0.35) 46%, transparent 86%);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.95), rgba(0, 0, 0, 0.35) 46%, transparent 86%);
+  animation: marathonGrid 10s linear infinite;
+}
+
+@keyframes marathonGrid {
+  from {
+    background-position: 0 0, 0 0;
+  }
+  to {
+    background-position: 72px 0, 0 44px;
+  }
+}
+
+.marathon-backdrop__ring {
+  position: absolute;
+  bottom: -230px;
+  aspect-ratio: 1;
+  border: 1px solid rgba(0, 240, 255, 0.18);
+  border-radius: 50%;
+  opacity: 0.62;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(0, 240, 255, 0.16) 0deg 1deg,
+    transparent 1deg 15deg
+  );
+  -webkit-mask-image: radial-gradient(circle, transparent 61%, #000 62%, #000 68%, transparent 69%);
+  mask-image: radial-gradient(circle, transparent 61%, #000 62%, #000 68%, transparent 69%);
+}
+
+.marathon-backdrop__ring--a {
+  left: -130px;
+  width: 470px;
+  animation: marathonRing 58s linear infinite;
+}
+
+.marathon-backdrop__ring--b {
+  right: -170px;
+  bottom: -270px;
+  width: 520px;
+  border-color: rgba(255, 42, 133, 0.2);
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 42, 133, 0.15) 0deg 1deg,
+    transparent 1deg 18deg
+  );
+  animation: marathonRing 74s linear infinite reverse;
+}
+
+@keyframes marathonRing {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.marathon-backdrop__line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  opacity: 0.45;
+  background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.3) 35%, rgba(0, 240, 255, 0.08) 65%, transparent);
+}
+
+.marathon-backdrop__line--a {
+  bottom: 21%;
+  animation: marathonLine 9s ease-in-out infinite alternate;
+}
+
+.marathon-backdrop__line--b {
+  bottom: 11%;
+  background: linear-gradient(90deg, transparent, rgba(255, 42, 133, 0.26) 55%, transparent);
+  animation: marathonLine 12s ease-in-out infinite alternate-reverse;
+}
+
+@keyframes marathonLine {
+  from {
+    transform: translateX(-14%);
+    opacity: 0.16;
+  }
+  to {
+    transform: translateX(14%);
+    opacity: 0.5;
+  }
+}
+
+.marathon-backdrop__glitch {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.marathon-backdrop__glitch--a {
+  bottom: 24%;
+  background: linear-gradient(
+    90deg,
+    transparent 4%,
+    rgba(0, 240, 255, 0.55) 10%,
+    rgba(0, 240, 255, 0.14) 26%,
+    transparent 42%,
+    rgba(255, 42, 133, 0.48) 58%,
+    transparent 78%
+  );
+  animation: marathonGlitchA 7.5s steps(1, end) infinite;
+}
+
+.marathon-backdrop__glitch--b {
+  bottom: 8%;
+  background: linear-gradient(
+    90deg,
+    transparent 18%,
+    rgba(226, 255, 0, 0.36) 32%,
+    transparent 48%,
+    rgba(0, 240, 255, 0.4) 68%,
+    transparent 90%
+  );
+  animation: marathonGlitchB 11s steps(1, end) infinite;
+  animation-delay: 1.8s;
+}
+
+.marathon-backdrop__glitch--c {
+  bottom: 16%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 30%, rgba(255, 42, 133, 0.28) 45%, transparent 60%);
+  animation: marathonGlitchC 9s steps(1, end) infinite;
+  animation-delay: 3.4s;
+}
+
+@keyframes marathonGlitchA {
+  0%,
+  84%,
+  100% {
+    opacity: 0;
+    transform: translateX(0) scaleY(1);
+  }
+  85% {
+    opacity: 0.7;
+    transform: translateX(-10%) scaleY(2);
+  }
+  87% {
+    opacity: 0.2;
+    transform: translateX(7%) scaleY(1);
+  }
+  89% {
+    opacity: 0.55;
+    transform: translateX(-4%) scaleY(3);
+  }
+  91% {
+    opacity: 0;
+  }
+}
+
+@keyframes marathonGlitchB {
+  0%,
+  78%,
+  100% {
+    opacity: 0;
+    transform: translateX(0) scaleY(1);
+  }
+  79% {
+    opacity: 0.6;
+    transform: translateX(8%) scaleY(2);
+  }
+  82% {
+    opacity: 0.25;
+    transform: translateX(-6%);
+  }
+  84% {
+    opacity: 0;
+  }
+}
+
+@keyframes marathonGlitchC {
+  0%,
+  88%,
+  100% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  89% {
+    opacity: 0.45;
+    transform: translateX(-12%) scaleY(2);
+  }
+  92% {
+    opacity: 0;
+  }
+}
+
+.marathon-backdrop__scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.35), transparent);
+  animation: marathonScan 13s linear infinite;
+}
+
+@keyframes marathonScan {
+  0% {
+    transform: translateY(35vh);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.55;
+  }
+  70% {
+    opacity: 0.25;
+  }
+  100% {
+    transform: translateY(100vh);
+    opacity: 0;
+  }
+}
+
+.marathon-backdrop__hazard {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 7px;
+  opacity: 0.32;
+  background: repeating-linear-gradient(135deg, var(--acid) 0 8px, transparent 8px 20px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+  animation: marathonHazard 7s linear infinite;
+}
+
+@keyframes marathonHazard {
+  to {
+    background-position: 40px 0;
+  }
+}
+
+.marathon-backdrop__ticker {
+  position: absolute;
+  left: 24px;
+  bottom: 16px;
+  width: min(56vw, 520px);
+  overflow: hidden;
+  color: rgba(0, 240, 255, 0.34);
+  font-family: var(--body);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  line-height: 1;
+  white-space: nowrap;
+  -webkit-mask-image: linear-gradient(90deg, #000 0 74%, transparent);
+  mask-image: linear-gradient(90deg, #000 0 74%, transparent);
+}
+
+.marathon-backdrop__ticker span {
+  display: inline-block;
+  padding-left: 100%;
+  animation: marathonTicker 28s linear infinite;
+}
+
+@keyframes marathonTicker {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.marathon-backdrop__vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.12) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 50% 45%, transparent 42%, rgba(0, 0, 0, 0.44) 100%);
+  opacity: 0.75;
 }
 
 @media (max-width: 720px) {
@@ -1674,11 +2278,56 @@ kbd,
     height: 108px;
   }
   .scoreboard-pill {
+    --cut: 6px;
     clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+  }
+  .marathon-backdrop__ring--b,
+  .marathon-backdrop__line--b {
+    display: none;
+  }
+  .marathon-backdrop__grid {
+    opacity: 0.42;
+    height: 54%;
+  }
+  .marathon-backdrop__ticker {
+    left: 14px;
+    bottom: 13px;
+    width: 68vw;
+    font-size: 8px;
+  }
+  .ui-fullscreen-btn {
+    padding: 0 10px !important;
+    font-size: 10px !important;
+  }
+  .ui-map-layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .ui-map-column,
+  .ui-options-column {
+    width: 100% !important;
+    max-width: none !important;
   }
 }
 
 @media (max-width: 520px) {
+  .ui-cta {
+    min-width: 176px;
+    height: 52px;
+    padding: 0 18px;
+    font-size: 19px;
+  }
+  .ui-class-actions .ui-cta {
+    min-width: 0;
+    flex: 1 1 0;
+    padding: 0 10px;
+    font-size: 17px;
+  }
+  .ui-results--tdm .ui-result-actions .ui-cta {
+    min-width: 170px;
+    height: 50px;
+    padding: 0 16px;
+    font-size: 18px;
+  }
   .app.is-touch .hud-top {
     padding: 0 6px;
   }
@@ -1712,6 +2361,17 @@ kbd,
   .app.is-touch .fps-counter {
     top: calc(8px + env(safe-area-inset-top, 0px)) !important;
     left: calc(8px + env(safe-area-inset-left, 0px)) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marathon-backdrop *,
+  .marathon-backdrop *::before,
+  .marathon-backdrop *::after {
+    animation: none !important;
+  }
+  .marathon-backdrop__glitch {
+    opacity: 0.18;
   }
 }
 

@@ -169,7 +169,7 @@ export function ClassMenu({
             <button type="button" className="ui-btn" onClick={onCancel}>
               {mode === 'pre' ? 'BACK' : 'CANCEL'}
             </button>
-            <button type="button" className="ui-btn ui-btn--primary ui-class-confirm" onClick={onConfirm}>
+            <button type="button" className="ui-btn ui-btn--primary ui-class-confirm ui-cta" onClick={onConfirm}>
               {confirmLabel}
             </button>
           </div>

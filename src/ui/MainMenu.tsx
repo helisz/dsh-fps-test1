@@ -109,12 +109,13 @@ export function MainMenu({
     fullscreen.supported && !fullscreen.isFullscreen ? (
       <button
         type="button"
-        className="ui-icon-btn"
+        className="ui-icon-btn ui-fullscreen-btn"
         aria-label="Enter fullscreen"
         title="Fullscreen"
         onClick={() => void fullscreen.toggle()}
       >
         <FullscreenIcon size={18} />
+        <span>FULLSCREEN</span>
       </button>
     ) : null;
 
@@ -258,7 +259,7 @@ export function MainMenu({
             ) : (
               <SnowflakeIcon size={14} />
             )}
-            <span>{isDestiny ? 'DESTINY' : isZombie ? 'ZOMBIE' : 'TDM'}</span>
+            <span>{isDestiny ? 'DESTINY' : isZombie ? 'ZOMBIE' : 'TEAM DEATH MATCH'}</span>
           </div>
           {helpButton}
         </div>

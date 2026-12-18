@@ -22,6 +22,7 @@ import { DestinyWeaponSelect } from './ui/DestinyWeaponSelect';
 import { FlashOverlay } from './ui/FlashOverlay';
 import { Hud } from './ui/Hud';
 import { MainMenu } from './ui/MainMenu';
+import { MarathonBackdrop } from './ui/MarathonBackdrop';
 import { PauseMenu } from './ui/PauseMenu';
 import { ResultsScreen } from './ui/ResultsScreen';
 import { TdmTouchLayer } from './ui/TdmTouchLayer';
@@ -523,6 +524,9 @@ export default function App() {
 
   const showTdmTouchLayer =
     gameVisible && phase === 'playing' && isTouchUi && !isZombie && !isDestiny && !countdownIntro && !zombieShopOpen && !classMenu;
+  const showMarathonBackdrop =
+    gameVisible &&
+    (phase !== 'playing' || countdownIntro || classMenu !== null || zombieShopOpen || destinyOverlayOpen || waveCurtain !== null);
 
   return (
     <div
@@ -534,6 +538,7 @@ export default function App() {
         className="ui-layer"
         style={{ '--ui-scale': effectiveUiScale } as CSSProperties}
       >
+      <MarathonBackdrop active={showMarathonBackdrop} />
       {!fatal && (
         <div className={`boot-curtain${ready ? ' is-hidden' : ''}`} aria-hidden={ready}>
           <SnowflakeIcon size={46} className="boot-flake" />
