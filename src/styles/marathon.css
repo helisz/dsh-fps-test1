@@ -1691,8 +1691,8 @@ kbd,
 
 .touch-stick-zone,
 .touch-stick-wrap {
-  border-color: rgba(0, 240, 255, 0.45) !important;
-  background: rgba(10, 12, 15, 0.52) !important;
+  border: 0 !important;
+  background: transparent !important;
   box-shadow: none !important;
 }
 
@@ -1817,6 +1817,34 @@ kbd,
   height: 3px;
   margin-top: 6px;
   background: var(--cyan);
+}
+
+/* Class picker keeps its action buttons pinned inside the panel while cards scroll. */
+.ui-class-overlay {
+  justify-content: center !important;
+}
+
+.ui-class-panel {
+  max-height: calc(100vh - 28px);
+  max-height: calc(100dvh - 28px);
+  margin-block: auto;
+  overflow: hidden;
+}
+
+.ui-class-head {
+  flex: none;
+}
+
+.ui-class-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+}
+
+.ui-class-actions {
+  flex: none;
 }
 
 /* Mode selection: normal flow directly below the top bar, three across on desktop. */
@@ -2387,6 +2415,81 @@ kbd,
   .app.is-touch .fps-counter {
     top: calc(8px + env(safe-area-inset-top, 0px)) !important;
     left: calc(8px + env(safe-area-inset-left, 0px)) !important;
+  }
+}
+
+@media (max-height: 640px) {
+  .ui-class-overlay {
+    padding: calc(8px + env(safe-area-inset-top, 0px)) calc(8px + env(safe-area-inset-right, 0px))
+      calc(8px + env(safe-area-inset-bottom, 0px)) calc(8px + env(safe-area-inset-left, 0px)) !important;
+  }
+  .ui-class-panel {
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .ui-class-kicker {
+    margin-bottom: 1px;
+    font-size: 8px;
+  }
+  .ui-class-title {
+    font-size: clamp(24px, 5.4vh, 38px);
+  }
+  .ui-class-sub {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 9px;
+    line-height: 1.25;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .ui-class-head {
+    gap: 4px 10px;
+  }
+  .ui-class-grid {
+    gap: 8px;
+  }
+  .ui-class-card {
+    height: auto;
+    min-height: 0;
+    padding: 8px 10px;
+    gap: 4px;
+  }
+  .ui-class-name {
+    font-size: 21px;
+  }
+  .ui-class-tagline {
+    font-size: 8px;
+  }
+  .ui-class-blurb {
+    font-size: 9.5px;
+    -webkit-line-clamp: 2;
+  }
+  .ui-class-loadout {
+    gap: 2px;
+  }
+  .ui-class-skill-blurb {
+    font-size: 9px;
+    -webkit-line-clamp: 2;
+  }
+  .ui-class-actions {
+    margin-top: 6px;
+    gap: 4px 8px;
+  }
+  .ui-class-foot-note {
+    font-size: 9px;
+  }
+  .ui-class-actions .ui-btn {
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+  .ui-class-actions .ui-cta {
+    min-width: 176px;
+    height: 44px;
+    padding: 0 18px;
+    font-size: 18px;
   }
 }
 
