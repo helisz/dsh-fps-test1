@@ -4022,3 +4022,160 @@ kbd,
 .ui-layer .destiny-armory-row.is-selected {
   border-color: var(--acid) !important;
 }
+
+/* --------------------------------------------------------------------------
+   TDM class picker: class skill row + description as one highlighted panel
+   -------------------------------------------------------------------------- */
+.ui-class-card--assault .ui-class-skill-panel,
+.ui-layer .ui-class-card--assault .ui-class-skill-panel {
+  --skill-accent: #e2ff00;
+  --skill-border: rgba(226, 255, 0, 0.72);
+  --skill-glow: rgba(226, 255, 0, 0.16);
+  --skill-bg: rgba(226, 255, 0, 0.055);
+}
+
+.ui-class-card--support .ui-class-skill-panel,
+.ui-layer .ui-class-card--support .ui-class-skill-panel {
+  --skill-accent: #00f0ff;
+  --skill-border: rgba(0, 240, 255, 0.72);
+  --skill-glow: rgba(0, 240, 255, 0.16);
+  --skill-bg: rgba(0, 240, 255, 0.055);
+}
+
+.ui-class-card--recon .ui-class-skill-panel,
+.ui-layer .ui-class-card--recon .ui-class-skill-panel {
+  --skill-accent: #ff2a85;
+  --skill-border: rgba(255, 42, 133, 0.75);
+  --skill-glow: rgba(255, 42, 133, 0.16);
+  --skill-bg: rgba(255, 42, 133, 0.06);
+}
+
+.ui-layer .ui-class-skill-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+  margin-top: 2px;
+  padding: 7px 8px 8px;
+  border: 1px solid var(--skill-border, rgba(0, 240, 255, 0.72)) !important;
+  border-radius: 0 !important;
+  background:
+    repeating-linear-gradient(135deg, transparent 0 10px, rgba(255, 255, 255, 0.025) 10px 20px),
+    var(--skill-bg, rgba(0, 240, 255, 0.055)),
+    rgba(8, 12, 16, 0.92) !important;
+  box-shadow:
+    0 0 0 1px var(--skill-border, rgba(0, 240, 255, 0.72)),
+    0 0 16px var(--skill-glow, rgba(0, 240, 255, 0.16)),
+    inset 4px 0 0 var(--skill-accent, var(--cyan)) !important;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+}
+
+.ui-layer .ui-class-card.is-selected .ui-class-skill-panel {
+  border-color: var(--skill-accent, var(--cyan)) !important;
+  background:
+    repeating-linear-gradient(135deg, transparent 0 10px, rgba(255, 255, 255, 0.035) 10px 20px),
+    var(--skill-bg, rgba(0, 240, 255, 0.055)),
+    rgba(12, 18, 22, 0.95) !important;
+  box-shadow:
+    0 0 0 1px var(--skill-accent, var(--cyan)),
+    0 0 24px var(--skill-glow, rgba(0, 240, 255, 0.16)),
+    inset 5px 0 0 var(--skill-accent, var(--cyan)) !important;
+}
+
+.ui-layer .ui-class-skill-label {
+  display: block;
+  color: var(--skill-accent, var(--cyan));
+  font-family: var(--body);
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.ui-layer .ui-class-skill-panel .ui-class-skill-row {
+  min-height: 20px;
+  gap: 6px;
+}
+
+.ui-layer .ui-class-skill-panel .ui-class-key {
+  background: var(--skill-accent, var(--cyan)) !important;
+  color: #0a0c0f !important;
+  font-weight: 900;
+}
+
+.ui-layer .ui-class-skill-panel .ui-class-row-icon {
+  width: 15px;
+  height: 15px;
+  color: var(--skill-accent, var(--cyan));
+}
+
+.ui-layer .ui-class-skill-panel .ui-class-row-value {
+  color: #ffffff;
+  font-size: 11px;
+}
+
+.ui-layer .ui-class-skill-panel .ui-class-row-note {
+  color: var(--skill-accent, var(--cyan));
+}
+
+.ui-layer .ui-class-skill-panel .ui-class-skill-blurb {
+  display: block !important;
+  margin-top: 1px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--skill-border, rgba(0, 240, 255, 0.5));
+  color: #dfe9ee;
+  font-family: var(--body);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.38;
+  overflow: visible !important;
+  -webkit-box-orient: initial !important;
+  -webkit-line-clamp: unset !important;
+}
+
+@media (max-height: 640px) {
+  .ui-layer .ui-class-skill-panel {
+    gap: 3px;
+    padding: 5px 7px 6px;
+  }
+
+  .ui-layer .ui-class-skill-label {
+    font-size: 7px;
+  }
+
+  .ui-layer .ui-class-skill-panel .ui-class-skill-row {
+    min-height: 17px;
+  }
+
+  .ui-layer .ui-class-skill-panel .ui-class-row-value {
+    font-size: 10px;
+  }
+
+  .ui-layer .ui-class-skill-panel .ui-class-skill-blurb {
+    font-size: 9px;
+    line-height: 1.3;
+    padding-top: 4px;
+  }
+}
+
+@media (max-height: 440px) and (orientation: landscape) {
+  .ui-layer .ui-class-skill-panel {
+    gap: 2px;
+    padding: 4px 6px 5px;
+  }
+
+  .ui-layer .ui-class-skill-label {
+    display: none;
+  }
+
+  .ui-layer .ui-class-skill-panel .ui-class-skill-row {
+    min-height: 15px;
+  }
+
+  .ui-layer .ui-class-skill-panel .ui-class-skill-blurb {
+    font-size: 8px;
+    line-height: 1.25;
+    padding-top: 3px;
+  }
+}

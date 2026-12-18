@@ -145,7 +145,11 @@ export function ClassMenu({
                     <strong className="ui-class-row-value">{throwable.name}</strong>
                     <span className="ui-class-row-note">×{def.throwableCount}</span>
                   </span>
-                  <span className="ui-class-row">
+                </span>
+
+                <span className={'ui-class-skill-panel ui-class-skill-panel--' + id}>
+                  <span className="ui-class-skill-label">CLASS SKILL</span>
+                  <span className="ui-class-row ui-class-skill-row">
                     <span className={'ui-class-key' + (gamepadMode ? ' ui-class-key--pad' : '')}>
                       {gamepadMode ? 'LB' : '4'}
                     </span>
@@ -153,9 +157,8 @@ export function ClassMenu({
                     <strong className="ui-class-row-value">{def.skillName}</strong>
                     <span className="ui-class-row-note">{def.skillCooldown}s CD</span>
                   </span>
+                  <span className="ui-class-skill-blurb">{def.skillBlurb}</span>
                 </span>
-
-                <span className="ui-class-skill-blurb">{def.skillBlurb}</span>
               </button>
             );
           })}
