@@ -342,6 +342,49 @@ export function canvasTexture(
   return tex;
 }
 
+/**
+ * Derives a grayscale bump map from an existing procedural CanvasTexture.
+ * Dark seams/crevices become recessed, bright plates/bolts become raised.
+ */
+export function makeBumpMapFromTexture(
+  source: THREE.Texture,
+  contrast = 1.35,
+  strength = 1,
+): THREE.CanvasTexture | null {
+  const image = source.image as HTMLCanvasElement | undefined;
+  if (!image || typeof image.getContext !== 'function') return null;
+  const w = image.width;
+  const h = image.height;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(image, 0, 0);
+  const pixels = ctx.getImageData(0, 0, w, h);
+  const data = pixels.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const luma = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+    const v = Math.max(0, Math.min(255, Math.round((luma - 128) * contrast * strength + 128)));
+    data[i] = v;
+    data[i + 1] = v;
+    data[i + 2] = v;
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = source.wrapS;
+  tex.wrapT = source.wrapT;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 4;
+  tex.repeat.copy(source.repeat);
+  tex.userData.disposeWithWorld = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function makeSnowTexture(): THREE.CanvasTexture {
   const rng = mulberry32(1337);
   return canvasTexture(

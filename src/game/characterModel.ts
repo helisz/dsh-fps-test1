@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { addOutline, canvasTexture, makeFlareTexture, toonMaterial } from './artKit';
+import { autoRoundedBox, capsuleGeometry, detailRadial } from './geometryKit';
 import {
   applyTierToObject,
   createBlobShadow,
@@ -376,16 +377,19 @@ function addPart(
 }
 
 const box = (parent: THREE.Object3D, mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, o: PartOpts = {}) =>
-  addPart(parent, new THREE.BoxGeometry(w, h, d), mat, x, y, z, o);
+  addPart(parent, autoRoundedBox(w, h, d, 2, 0.24), mat, x, y, z, o);
 
 const sphere = (parent: THREE.Object3D, mat: THREE.Material, r: number, x: number, y: number, z: number, o: PartOpts = {}, ws = 10, hs = 8) =>
-  addPart(parent, new THREE.SphereGeometry(r, ws, hs), mat, x, y, z, o);
+  addPart(parent, new THREE.SphereGeometry(r, detailRadial(Math.max(ws, 16), 10), detailRadial(Math.max(hs, 12), 8)), mat, x, y, z, o);
 
 const cylinder = (parent: THREE.Object3D, mat: THREE.Material, rt: number, rb: number, h: number, x: number, y: number, z: number, o: PartOpts = {}, seg = 8, open = false) =>
-  addPart(parent, new THREE.CylinderGeometry(rt, rb, h, seg, 1, open), mat, x, y, z, o);
+  addPart(parent, new THREE.CylinderGeometry(rt, rb, h, detailRadial(Math.max(seg, 14), 8), 1, open), mat, x, y, z, o);
 
 const cone = (parent: THREE.Object3D, mat: THREE.Material, r: number, h: number, x: number, y: number, z: number, o: PartOpts = {}, seg = 5) =>
-  addPart(parent, new THREE.ConeGeometry(r, h, seg), mat, x, y, z, o);
+  addPart(parent, new THREE.ConeGeometry(r, h, detailRadial(Math.max(seg, 8), 6)), mat, x, y, z, o);
+
+const capsule = (parent: THREE.Object3D, mat: THREE.Material, radius: number, totalLen: number, x: number, y: number, z: number, o: PartOpts = {}) =>
+  addPart(parent, capsuleGeometry(radius, Math.max(0.005, totalLen - radius * 2), 12, 'y'), mat, x, y, z, o);
 
 function limbBetween(
   a: THREE.Vector3,
@@ -396,7 +400,7 @@ function limbBetween(
 ): THREE.Mesh {
   const dir = b.clone().sub(a);
   const len = dir.length();
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(thickness, thickness, len), mat);
+  const mesh = new THREE.Mesh(capsuleGeometry(thickness * 0.5, Math.max(0.005, len - thickness), 8, 'z'), mat);
   mesh.position.copy(a).addScaledVector(dir, 0.5);
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize());
   mesh.castShadow = true;
@@ -627,7 +631,7 @@ function buildRedTorso(pelvis: THREE.Group, torso: THREE.Group, m: RedMats): voi
   const phiLen = Math.PI * 2 - gap;
   addPart(
     torso,
-    new THREE.SphereGeometry(1, 14, 8, phiStart, phiLen, 0, Math.PI * 0.5),
+    new THREE.SphereGeometry(1, 16, 12, phiStart, phiLen, 0, Math.PI * 0.5),
     m.poncho,
     0,
     0.37,
@@ -730,7 +734,7 @@ function buildRedHead(head: THREE.Group, m: RedMats, c: CharMats): THREE.Group {
   // Hair cap + spiky black hair crown
   addPart(
     head,
-    new THREE.SphereGeometry(0.184, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
+    new THREE.SphereGeometry(0.184, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
     m.hair,
     0,
     0.032,
@@ -798,9 +802,9 @@ function buildArticulatedArm(torso: THREE.Group, team: Team, side: number, c: Ch
   if (team === 'blue') {
     const m = c.blue;
     // Upper arm sleeve
-    push(box(upper, m.suit, 0.135, UPPER_ARM_LEN, 0.135, 0, -UPPER_ARM_LEN / 2, 0, { outline: 1.05 }));
+    push(capsule(upper, m.suit, 0.064, UPPER_ARM_LEN, 0, -UPPER_ARM_LEN / 2, 0, { outline: 1.05 }));
     // Forearm + layered armored bracer + blue wrist strap + tactical glove
-    push(box(fore, m.suitDark, 0.118, FORE_ARM_LEN * 0.88, 0.118, 0, -FORE_ARM_LEN * 0.44, 0, { outline: 1.05 }));
+    push(capsule(fore, m.suitDark, 0.054, FORE_ARM_LEN * 0.88, 0, -FORE_ARM_LEN * 0.44, 0, { outline: 1.05 }));
     push(box(fore, m.armor, 0.142, FORE_ARM_LEN * 0.5, 0.142, 0, -FORE_ARM_LEN * 0.42, 0, { outline: 1.06 }));
     push(box(fore, m.blue, 0.132, 0.038, 0.132, 0, -FORE_ARM_LEN * 0.78, 0));
     push(box(fore, m.glove, 0.115, 0.125, 0.115, 0, -FORE_ARM_LEN - 0.035, 0, { outline: 1.05 }));
@@ -808,10 +812,10 @@ function buildArticulatedArm(torso: THREE.Group, team: Team, side: number, c: Ch
   } else {
     const m = c.red;
     // Rolled beige shirt upper sleeve + folded cuff
-    push(box(upper, m.shirt, 0.138, UPPER_ARM_LEN * 0.88, 0.138, 0, -UPPER_ARM_LEN * 0.44, 0, { outline: 1.05 }));
+    push(capsule(upper, m.shirt, 0.065, UPPER_ARM_LEN * 0.88, 0, -UPPER_ARM_LEN * 0.44, 0, { outline: 1.05 }));
     push(box(upper, m.shirtShade, 0.155, 0.068, 0.155, 0, -UPPER_ARM_LEN * 0.84, 0, { outline: 1.06 }));
     // Bare tan forearm + red wrist bandage + brown fingerless glove
-    push(box(fore, m.skin, 0.11, FORE_ARM_LEN * 0.88, 0.11, 0, -FORE_ARM_LEN * 0.44, 0, { outline: 1.05 }));
+    push(capsule(fore, m.skin, 0.052, FORE_ARM_LEN * 0.88, 0, -FORE_ARM_LEN * 0.44, 0, { outline: 1.05 }));
     push(box(fore, m.red, 0.126, 0.062, 0.126, 0, -FORE_ARM_LEN * 0.72, 0, { outline: 1.06 }));
     push(box(fore, m.glove, 0.114, 0.088, 0.114, 0, -FORE_ARM_LEN - 0.015, 0, { outline: 1.05 }));
     push(box(fore, m.skin, 0.098, 0.055, 0.098, 0, -FORE_ARM_LEN - 0.072, 0, { outline: 1.05 }));

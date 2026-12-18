@@ -132,7 +132,14 @@ export function createCartoonHmg(outlineScale = 1.045): CartoonHmg {
   stockHole.lineTo(0.32, 0.035);
   stockHole.closePath();
   stockShape.holes.push(stockHole);
-  const stockGeo = new THREE.ExtrudeGeometry(stockShape, { depth: 0.1, bevelEnabled: false, curveSegments: 1 });
+  const stockGeo = new THREE.ExtrudeGeometry(stockShape, {
+    depth: 0.1,
+    bevelEnabled: true,
+    bevelThickness: 0.008,
+    bevelSize: 0.008,
+    bevelSegments: 2,
+    curveSegments: 4,
+  });
   stockGeo.translate(0, 0, -0.05);
   stockGeo.rotateY(-PI / 2);
   add(stockGeo, mats.khaki, 0, 0, 0, { outline: 1.065 });

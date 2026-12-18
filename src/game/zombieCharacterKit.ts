@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { addOutline, canvasTexture, toonMaterial } from './artKit';
+import { autoRoundedBox, detailRadial } from './geometryKit';
 import type { ZombieKind } from './zombieData';
 
 /** Cartoon characters use a pure black inverted-hull outline. */
@@ -597,7 +598,9 @@ export class RigBuilder {
     ws = 12,
     hs = 9,
   ): THREE.Mesh {
-    const geo = this.geo('sph:' + r + ':' + ws + ':' + hs, () => new THREE.SphereGeometry(r, ws, hs));
+    const wSeg = detailRadial(Math.max(ws, 16), 10);
+    const hSeg = detailRadial(Math.max(hs, 12), 8);
+    const geo = this.geo('sph:' + r + ':' + wSeg + ':' + hSeg, () => new THREE.SphereGeometry(r, wSeg, hSeg));
     const mesh = this.mesh(parent, geo, mat, x, y, z, 0, 0, 0, opts);
     mesh.scale.set(sx, sy, sz);
     return mesh;
@@ -617,7 +620,7 @@ export class RigBuilder {
     rz = 0,
     opts: MeshOpts = {},
   ): THREE.Mesh {
-    const geo = this.geo('box:' + w + ':' + h + ':' + d, () => new THREE.BoxGeometry(w, h, d));
+    const geo = this.geo('box:' + w + ':' + h + ':' + d, () => autoRoundedBox(w, h, d, 2, 0.24));
     return this.mesh(parent, geo, mat, x, y, z, rx, ry, rz, opts);
   }
 
@@ -636,7 +639,8 @@ export class RigBuilder {
     opts: MeshOpts = {},
     seg = 8,
   ): THREE.Mesh {
-    const geo = this.geo('cyl:' + rTop + ':' + rBottom + ':' + h + ':' + seg, () => new THREE.CylinderGeometry(rTop, rBottom, h, seg));
+    const segs = detailRadial(Math.max(seg, 14), 8);
+    const geo = this.geo('cyl:' + rTop + ':' + rBottom + ':' + h + ':' + segs, () => new THREE.CylinderGeometry(rTop, rBottom, h, segs));
     return this.mesh(parent, geo, mat, x, y, z, rx, ry, rz, opts);
   }
 
@@ -654,7 +658,8 @@ export class RigBuilder {
     opts: MeshOpts = {},
     seg = 6,
   ): THREE.Mesh {
-    const geo = this.geo('cone:' + r + ':' + h + ':' + seg, () => new THREE.ConeGeometry(r, h, seg));
+    const segs = detailRadial(Math.max(seg, 8), 6);
+    const geo = this.geo('cone:' + r + ':' + h + ':' + segs, () => new THREE.ConeGeometry(r, h, segs));
     return this.mesh(parent, geo, mat, x, y, z, rx, ry, rz, opts);
   }
 
@@ -691,7 +696,8 @@ export class RigBuilder {
     opts: MeshOpts = {},
     seg = 8,
   ): THREE.Mesh {
-    const geo = this.geo('cap:' + r + ':' + len + ':' + seg, () => new THREE.CapsuleGeometry(r, len, 4, seg));
+    const segs = detailRadial(Math.max(seg, 12), 8);
+    const geo = this.geo('cap:' + r + ':' + len + ':' + segs, () => new THREE.CapsuleGeometry(r, len, 4, segs));
     return this.mesh(parent, geo, mat, x, y, z, rx, ry, rz, opts);
   }
 
@@ -707,7 +713,8 @@ export class RigBuilder {
   ): THREE.Mesh {
     const dir = b.clone().sub(a);
     const len = Math.max(0.01, dir.length());
-    const geo = this.geo('capb:' + r + ':' + len.toFixed(3) + ':' + seg, () => new THREE.CapsuleGeometry(r, len, 4, seg));
+    const segs = detailRadial(Math.max(seg, 10), 7);
+    const geo = this.geo('capb:' + r + ':' + len.toFixed(3) + ':' + segs, () => new THREE.CapsuleGeometry(r, len, 4, segs));
     const mesh = this.mesh(parent, geo, mat, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, 0, 0, 0, opts);
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
     return mesh;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { addOutline, canvasTexture, toonMaterial } from './artKit';
+import { autoRoundedBox, detailRadial } from './geometryKit';
 
 /**
  * Shared toon-paint kit for the cartoon weapon set. Guns point down -Z.
@@ -343,7 +344,7 @@ export interface GunKit {
   group: THREE.Group;
   mats: CartoonMaterials;
   tex: CartoonTextures;
-  box: (w: number, h: number, d: number) => THREE.BoxGeometry;
+  box: (w: number, h: number, d: number) => THREE.BufferGeometry;
   cylZ: (r: number, len: number, seg?: number, rTop?: number) => THREE.CylinderGeometry;
   cylX: (r: number, len: number, seg?: number, rTop?: number) => THREE.CylinderGeometry;
   cylY: (r: number, len: number, seg?: number, rTop?: number) => THREE.CylinderGeometry;
@@ -373,20 +374,21 @@ export function createGunKit(outlineScale = 1.045): GunKit {
   const { mats, tex } = getAssets();
   const group = new THREE.Group();
   const PI = Math.PI;
-  const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+  const box = (w: number, h: number, d: number) => autoRoundedBox(w, h, d, 2, 0.26);
   const cylZ = (r: number, len: number, seg = 12, rTop = r) => {
-    const g = new THREE.CylinderGeometry(rTop, r, len, seg);
+    const g = new THREE.CylinderGeometry(rTop, r, len, detailRadial(Math.max(seg, 16), 10));
     g.rotateX(PI / 2);
     return g;
   };
   const cylX = (r: number, len: number, seg = 10, rTop = r) => {
-    const g = new THREE.CylinderGeometry(rTop, r, len, seg);
+    const g = new THREE.CylinderGeometry(rTop, r, len, detailRadial(Math.max(seg, 16), 10));
     g.rotateZ(PI / 2);
     return g;
   };
-  const cylY = (r: number, len: number, seg = 10, rTop = r) => new THREE.CylinderGeometry(rTop, r, len, seg);
+  const cylY = (r: number, len: number, seg = 10, rTop = r) =>
+    new THREE.CylinderGeometry(rTop, r, len, detailRadial(Math.max(seg, 16), 10));
   const coneZ = (r: number, len: number, seg = 8) => {
-    const g = new THREE.ConeGeometry(r, len, seg);
+    const g = new THREE.ConeGeometry(r, len, Math.max(seg, 10));
     g.rotateX(-PI / 2);
     return g;
   };

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE, addOutline, metalMaterial, toonMaterial } from './artKit';
+import { autoRoundedBox, capsuleGeometry } from './geometryKit';
 import { createCartoonSMG } from './smgModel';
 import { createCartoonPistol } from './pistolModel';
 import { createCartoonShotgun } from './shotgunModel';
@@ -269,7 +270,9 @@ function part(
   return mesh;
 }
 
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+const box = (w: number, h: number, d: number) => autoRoundedBox(w, h, d, 2, 0.28);
+const capsuleZ = (radius: number, length: number, segments = 12) =>
+  capsuleGeometry(radius, length, segments, 'z');
 /**
  * Faction-accurate first-person arms:
  * - Blue (TDM): Spec-Ops charcoal sleeve, armored bracer, blue wrist band, dark full tactical glove + blue knuckle plate.
@@ -309,29 +312,57 @@ function addArm(
     // --- Blue Spec-Ops: full dark tactical glove with blue armored knuckles ---
     part(handRoot, box(0.098, 0.086, 0.115), m.blueGlove, 0, 0, 0.015, { outline: 1.06, noShadow: true });
     // Sculpted curled fingers + thumb wrapping grip/forend
-    part(handRoot, box(0.094, 0.068, 0.056), m.blueSuitDark, 0, -0.018, -0.058, { rx: 0.25, outline: 1.06, noShadow: true });
-    part(handRoot, box(0.036, 0.042, 0.072), m.blueGlove, -s * 0.056, 0.02, -0.018, { ry: s * 0.28, outline: 1.06, noShadow: true });
+    for (let i = 0; i < 4; i++) {
+      part(
+        handRoot,
+        capsuleZ(0.0155, 0.052, 10),
+        m.blueSuitDark,
+        -0.034 + i * 0.0225,
+        -0.018,
+        -0.058,
+        { rx: 0.25, outline: 1.06, noShadow: true },
+      );
+    }
+    part(handRoot, capsuleZ(0.019, 0.056, 10), m.blueGlove, -s * 0.056, 0.02, -0.018, {
+      ry: s * 0.28,
+      outline: 1.06,
+      noShadow: true,
+    });
     // Bright blue armored knuckle plate on back of glove
     part(handRoot, box(0.078, 0.024, 0.044), m.blueTrim, 0, 0.044, -0.008, { noShadow: true });
     part(handRoot, box(0.088, 0.022, 0.048), m.blueArmor, 0, 0.04, 0.034, { noShadow: true });
 
     // Blue wrist strap + layered armored bracer + charcoal tactical sleeve
     part(foreRoot, box(0.102, 0.092, 0.042), m.blueTrim, 0, 0, 0.085, { outline: 1.06, noShadow: true });
-    part(foreRoot, box(0.106, 0.096, len * 0.42), m.blueSuitDark, 0, 0, 0.09 + len * 0.22, { outline: 1.05, noShadow: true });
+    part(foreRoot, capsuleZ(0.05, len * 0.36, 12), m.blueSuitDark, 0, 0, 0.09 + len * 0.22, { outline: 1.05, noShadow: true });
     // Armored forearm bracer shell + ridge + blue trim stripe
     part(foreRoot, box(0.122, 0.11, len * 0.34), m.blueArmor, 0, 0.006, 0.11 + len * 0.21, { outline: 1.06, noShadow: true });
     part(foreRoot, box(0.048, 0.024, len * 0.28), m.blueArmorLight, 0, 0.062, 0.11 + len * 0.21, { noShadow: true });
     part(foreRoot, box(0.022, 0.04, len * 0.26), m.blueTrim, s * 0.064, 0.008, 0.11 + len * 0.21, { noShadow: true });
     // Upper sleeve
-    part(foreRoot, box(0.126, 0.118, len * 0.52), m.blueSuit, 0, 0, 0.11 + len * 0.62, { outline: 1.05, noShadow: true });
+    part(foreRoot, capsuleZ(0.058, len * 0.46, 12), m.blueSuit, 0, 0, 0.11 + len * 0.62, { outline: 1.05, noShadow: true });
   } else {
     // --- Red Desert Ranger: brown fingerless glove + red wrist wrap + bare tan forearm + rolled beige cuff ---
     // Brown fingerless glove body + darker wrist strap
     part(handRoot, box(0.098, 0.084, 0.092), m.redGlove, 0, 0, 0.022, { outline: 1.06, noShadow: true });
     part(handRoot, box(0.102, 0.022, 0.038), m.redGloveDark, 0, 0.038, 0.038, { noShadow: true });
     // Exposed tan fingers + exposed thumb tip
-    part(handRoot, box(0.092, 0.064, 0.058), m.redSkin, 0, -0.016, -0.046, { rx: 0.26, outline: 1.06, noShadow: true });
-    part(handRoot, box(0.035, 0.038, 0.068), m.redSkin, -s * 0.056, 0.018, -0.014, { ry: s * 0.28, outline: 1.06, noShadow: true });
+    for (let i = 0; i < 4; i++) {
+      part(
+        handRoot,
+        capsuleZ(0.015, 0.050, 10),
+        m.redSkin,
+        -0.033 + i * 0.022,
+        -0.016,
+        -0.046,
+        { rx: 0.26, outline: 1.06, noShadow: true },
+      );
+    }
+    part(handRoot, capsuleZ(0.018, 0.052, 10), m.redSkin, -s * 0.056, 0.018, -0.014, {
+      ry: s * 0.28,
+      outline: 1.06,
+      noShadow: true,
+    });
     part(handRoot, box(0.038, 0.04, 0.034), m.redGlove, -s * 0.054, 0.016, 0.014, { noShadow: true });
 
     // Layered red cloth wrist bandage wraps
@@ -339,10 +370,10 @@ function addArm(
     part(foreRoot, box(0.108, 0.096, 0.034), m.redWrapDark, 0, 0, 0.132, { rz: 0.12, noShadow: true });
     part(foreRoot, box(0.106, 0.094, 0.028), m.redWrap, 0, 0, 0.16, { rz: -0.1, noShadow: true });
     // Bare tan forearm
-    part(foreRoot, box(0.096, 0.09, len * 0.36), m.redSkin, 0, 0, 0.14 + len * 0.2, { outline: 1.05, noShadow: true });
+    part(foreRoot, capsuleZ(0.046, len * 0.32, 12), m.redSkin, 0, 0, 0.14 + len * 0.2, { outline: 1.05, noShadow: true });
     // Thick rolled-up sand-beige shirt cuff + beige sleeve
     part(foreRoot, box(0.132, 0.126, 0.072), m.redShirtCuff, 0, 0, 0.14 + len * 0.4, { outline: 1.06, noShadow: true });
-    part(foreRoot, box(0.126, 0.12, len * 0.46), m.redShirt, 0, 0, 0.14 + len * 0.65, { outline: 1.05, noShadow: true });
+    part(foreRoot, capsuleZ(0.058, len * 0.4, 12), m.redShirt, 0, 0, 0.14 + len * 0.65, { outline: 1.05, noShadow: true });
   }
 
   // Viewmodel reload code uses this anchor to keep the hand on the magazine/pump.

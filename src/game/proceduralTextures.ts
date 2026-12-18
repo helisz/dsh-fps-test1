@@ -4,6 +4,7 @@ import { mulberry32 } from './artKit';
 export interface PbrTextureSet {
   map: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
 }
 
 type PanelVariant = 'dark' | 'ivory' | 'steel' | 'crate';
@@ -456,14 +457,155 @@ function drawWallRoughness(ctx: CanvasRenderingContext2D): void {
   ctx.stroke();
 }
 
+function drawDeckBump(ctx: CanvasRenderingContext2D): void {
+  ctx.fillStyle = 'rgb(122,122,122)';
+  ctx.fillRect(0, 0, 512, 512);
+  const cells = 4;
+  const size = 512 / cells;
+  for (let row = 0; row < cells; row++) {
+    for (let col = 0; col < cells; col++) {
+      const x = col * size;
+      const y = row * size;
+      // Recessed plate seams + raised centre + bevelled edge.
+      ctx.fillStyle = 'rgb(20,20,20)';
+      ctx.fillRect(x + 2, y + 2, size - 4, size - 4);
+      ctx.fillStyle = 'rgb(158,158,158)';
+      ctx.fillRect(x + 10, y + 10, size - 20, size - 20);
+      ctx.fillStyle = 'rgb(190,190,190)';
+      ctx.fillRect(x + 16, y + 16, size - 32, size - 32);
+      ctx.strokeStyle = 'rgb(48,48,48)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x + size * 0.34, y + size * 0.34, size * 0.32, size * 0.32);
+      // Grip grooves
+      ctx.strokeStyle = 'rgb(40,40,40)';
+      ctx.lineWidth = 5;
+      for (let i = 0; i < 5; i++) {
+        const gx = x + 34 + i * 18;
+        ctx.beginPath();
+        ctx.moveTo(gx, y + size - 30);
+        ctx.lineTo(gx + 30, y + size - 60);
+        ctx.stroke();
+      }
+      // Raised bolts
+      for (const [bx, by] of [
+        [15, 15],
+        [size - 15, 15],
+        [15, size - 15],
+        [size - 15, size - 15],
+      ]) {
+        ctx.fillStyle = 'rgb(232,232,232)';
+        ctx.beginPath();
+        ctx.arc(x + bx, y + by, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgb(30,30,30)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+  }
+  addNoise(ctx, 891, 0.12, 1300);
+}
+
+function drawPanelBump(ctx: CanvasRenderingContext2D, variant: PanelVariant): void {
+  ctx.fillStyle = 'rgb(68,68,68)';
+  ctx.fillRect(0, 0, 512, 512);
+  const panels: Array<[number, number, number, number]> = [
+    [10, 10, 244, 150],
+    [258, 10, 244, 150],
+    [10, 164, 152, 338],
+    [166, 164, 336, 214],
+    [166, 382, 336, 120],
+  ];
+  for (const [x, y, w, h] of panels) {
+    ctx.fillStyle = 'rgb(20,20,20)';
+    ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+    ctx.fillStyle = 'rgb(142,142,142)';
+    ctx.fillRect(x + 5, y + 5, w - 10, h - 10);
+    ctx.fillStyle = 'rgb(176,176,176)';
+    ctx.fillRect(x + 10, y + 10, w - 20, h - 20);
+    for (const [bx, by] of [
+      [x + 12, y + 12],
+      [x + w - 12, y + 12],
+      [x + 12, y + h - 12],
+      [x + w - 12, y + h - 12],
+    ]) {
+      ctx.fillStyle = 'rgb(240,240,240)';
+      ctx.beginPath();
+      ctx.arc(bx, by, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgb(24,24,24)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgb(52,52,52)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 12, y + 12, w - 24, h - 24);
+  }
+  // Recessed louver vents
+  ctx.fillStyle = 'rgb(24,24,24)';
+  ctx.fillRect(190, 188, 278, 158);
+  for (let i = 0; i < 9; i++) {
+    ctx.fillStyle = 'rgb(214,214,214)';
+    ctx.fillRect(204, 200 + i * 16, 250, 6);
+    ctx.fillStyle = 'rgb(30,30,30)';
+    ctx.fillRect(204, 206 + i * 16, 250, 5);
+  }
+  // Slightly etched hazard band
+  ctx.fillStyle = variant === 'ivory' ? 'rgb(104,104,104)' : 'rgb(92,92,92)';
+  ctx.fillRect(12, 398, 140, 38);
+  ctx.strokeStyle = 'rgb(54,54,54)';
+  ctx.lineWidth = 4;
+  for (let i = -50; i < 180; i += 28) {
+    ctx.beginPath();
+    ctx.moveTo(12 + i, 436);
+    ctx.lineTo(12 + i + 38, 398);
+    ctx.stroke();
+  }
+  addNoise(ctx, 717 + variant.length, 0.1, 1200);
+}
+
+function drawWallBump(ctx: CanvasRenderingContext2D): void {
+  ctx.fillStyle = 'rgb(118,118,118)';
+  ctx.fillRect(0, 0, 512, 512);
+  const panels = 8;
+  const pw = 512 / panels;
+  for (let i = 0; i < panels; i++) {
+    const x = i * pw;
+    ctx.fillStyle = 'rgb(28,28,28)';
+    ctx.fillRect(x, 0, 6, 512);
+    ctx.fillStyle = 'rgb(168,168,168)';
+    ctx.fillRect(x + 8, 8, pw - 16, 496);
+    ctx.strokeStyle = 'rgb(54,54,54)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x + 14, 22, pw - 28, 420);
+    for (const by of [44, 250, 420]) {
+      ctx.fillStyle = 'rgb(226,226,226)';
+      ctx.beginPath();
+      ctx.arc(x + pw * 0.5, by, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Recessed floor beam
+  ctx.fillStyle = 'rgb(34,34,34)';
+  ctx.fillRect(0, 430, 512, 82);
+  ctx.fillStyle = 'rgb(146,146,146)';
+  ctx.fillRect(0, 446, 512, 30);
+  ctx.fillStyle = 'rgb(90,90,90)';
+  ctx.fillRect(0, 478, 512, 8);
+  addNoise(ctx, 559, 0.1, 900);
+}
+
 export function createShipmentDeckTextures(): PbrTextureSet {
   const mapCanvas = newCanvas();
   drawDeckMap(mapCanvas.ctx);
   const roughCanvas = newCanvas();
   drawDeckRoughness(roughCanvas.ctx);
+  const bumpCanvas = newCanvas();
+  drawDeckBump(bumpCanvas.ctx);
   return {
     map: makeTexture(mapCanvas.canvas, true),
     roughnessMap: makeTexture(roughCanvas.canvas, false),
+    bumpMap: makeTexture(bumpCanvas.canvas, false),
   };
 }
 
@@ -472,9 +614,12 @@ export function createShipmentPanelTextures(variant: PanelVariant): PbrTextureSe
   drawPanelMap(mapCanvas.ctx, variant);
   const roughCanvas = newCanvas();
   drawPanelRoughness(roughCanvas.ctx, variant);
+  const bumpCanvas = newCanvas();
+  drawPanelBump(bumpCanvas.ctx, variant);
   return {
     map: makeTexture(mapCanvas.canvas, true),
     roughnessMap: makeTexture(roughCanvas.canvas, false),
+    bumpMap: makeTexture(bumpCanvas.canvas, false),
   };
 }
 
@@ -483,8 +628,11 @@ export function createIndustrialWallTextures(): PbrTextureSet {
   drawWallMap(mapCanvas.ctx);
   const roughCanvas = newCanvas();
   drawWallRoughness(roughCanvas.ctx);
+  const bumpCanvas = newCanvas();
+  drawWallBump(bumpCanvas.ctx);
   return {
     map: makeTexture(mapCanvas.canvas, true),
     roughnessMap: makeTexture(roughCanvas.canvas, false),
+    bumpMap: makeTexture(bumpCanvas.canvas, false),
   };
 }

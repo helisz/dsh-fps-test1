@@ -9,6 +9,8 @@ import {
   createShipmentPanelTextures,
 } from '../proceduralTextures';
 import { makeBox } from '../physics';
+import { autoRoundedBox } from '../geometryKit';
+import { mergeGroupByMaterial } from '../meshBatch';
 import type { RaySolid } from './buildItalianTown';
 import {
   SHIPMENT_BARRELS,
@@ -41,7 +43,9 @@ function addBox(
   z: number,
   castShadow = true,
 ): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  const minDim = Math.min(w, h, d);
+  const geo = minDim >= 0.12 ? autoRoundedBox(w, h, d, 2, 0.22) : new THREE.BoxGeometry(w, h, d);
+  const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(x, y, z);
   mesh.castShadow = castShadow;
   mesh.receiveShadow = true;
@@ -65,6 +69,7 @@ export function buildShipment(
   const deckSet = createShipmentDeckTextures();
   deckSet.map.repeat.set(6, 6);
   deckSet.roughnessMap.repeat.set(6, 6);
+  deckSet.bumpMap.repeat.set(6, 6);
   const panelDarkSet = createShipmentPanelTextures('dark');
   const panelIvorySet = createShipmentPanelTextures('ivory');
   const panelSteelSet = createShipmentPanelTextures('steel');
@@ -72,12 +77,15 @@ export function buildShipment(
   const wallSet = createIndustrialWallTextures();
   wallSet.map.repeat.set(3, 1.35);
   wallSet.roughnessMap.repeat.set(3, 1.35);
+  wallSet.bumpMap.repeat.set(3, 1.35);
 
-  const panelMat = (set: { map: THREE.Texture; roughnessMap: THREE.Texture }) =>
+  const panelMat = (set: { map: THREE.Texture; roughnessMap: THREE.Texture; bumpMap: THREE.Texture }) =>
     track(
       standardMaterial('#ffffff', {
         map: set.map,
         roughnessMap: set.roughnessMap,
+        bumpMap: set.bumpMap,
+        bumpScale: 0.03,
         roughness: 0.85,
         metalness: 0.25,
         envMapIntensity: 0.5,
@@ -110,6 +118,8 @@ export function buildShipment(
     standardMaterial('#ffffff', {
       map: deckSet.map,
       roughnessMap: deckSet.roughnessMap,
+      bumpMap: deckSet.bumpMap,
+      bumpScale: 0.035,
       roughness: 0.7,
       metalness: 0.65,
       envMapIntensity: 1.0,
@@ -119,6 +129,8 @@ export function buildShipment(
     standardMaterial('#ffffff', {
       map: wallSet.map,
       roughnessMap: wallSet.roughnessMap,
+      bumpMap: wallSet.bumpMap,
+      bumpScale: 0.03,
       roughness: 0.8,
       metalness: 0.35,
       envMapIntensity: 0.65,
@@ -134,6 +146,8 @@ export function buildShipment(
     standardMaterial('#ffffff', {
       map: cratePanelSet.map,
       roughnessMap: cratePanelSet.roughnessMap,
+      bumpMap: cratePanelSet.bumpMap,
+      bumpScale: 0.03,
       roughness: 0.85,
       metalness: 0.25,
       envMapIntensity: 0.5,
@@ -202,6 +216,7 @@ export function buildShipment(
     addBox(scene, hullMat, sx, wallH, sz, x, wallH / 2, z, false);
     addBox(scene, hullTrimMat, sx + 0.12, 0.22, sz + 0.12, x, wallH + 0.08, z, false);
     addBox(scene, hullTrimMat, sx + 0.06, 0.18, sz + 0.06, x, wallH * 0.52, z, false);
+    addBox(scene, hullTrimMat, sx + 0.14, 0.22, sz + 0.14, x, 0.11, z, false);
     const box = makeBox(x - sx / 2, x + sx / 2, 0, wallH, z - sz / 2, z + sz / 2);
     boundaryBoxes.push(box);
     raySolids.push({ box, kind: 'wall' });
@@ -357,7 +372,22 @@ export function buildShipment(
     const roofDepth = def.d * 0.44;
     const openDepth = def.d - roofDepth;
     addBox(group, mats.closed, def.w, def.h, roofDepth, 0, def.h / 2, -def.d / 2 + roofDepth / 2);
-    addBox(group, mats.dark, def.w, def.h, openDepth, 0, def.h / 2, def.d / 2 - openDepth / 2);
+    addBox(group, mats.dark, def.w - 0.12, def.h - 0.18, openDepth, 0, def.h / 2, def.d / 2 - openDepth / 2);
+    // Framed metal closure panel with slats so the solid half reads as an
+    // industrial door instead of a floating black slab.
+    const faceZ = def.d / 2 + 0.015;
+    for (const sx of [-1, 1]) {
+      addBox(group, trimMat, 0.14, def.h, 0.14, sx * (def.w / 2 - 0.07), def.h / 2, faceZ);
+    }
+    addBox(group, trimMat, def.w, 0.16, 0.14, 0, def.h - 0.08, faceZ);
+    addBox(group, trimMat, def.w, 0.16, 0.14, 0, 0.08, faceZ);
+    addBox(group, trimMat, 0.08, def.h * 0.8, 0.08, 0, def.h / 2, faceZ + 0.03);
+    for (let i = 0; i < 5; i++) {
+      addBox(group, mats.open, def.w * 0.74, 0.09, 0.07, 0, def.h * (0.24 + i * 0.13), faceZ + 0.025, false);
+    }
+    for (const sx of [-1, 1]) {
+      addBox(group, trimMat, 0.07, 0.24, 0.06, sx * 0.12, def.h * 0.48, faceZ + 0.06, false);
+    }
     // Divider seam between roofed and open halves
     addBox(group, trimMat, def.w, 0.06, 0.08, 0, def.h + 0.01, -def.d / 2 + roofDepth);
     addBox(group, cyanStripMat, def.w * 0.55, 0.06, 0.06, 0, def.h - 0.05, -def.d / 2 + roofDepth + 0.18, false);
@@ -420,12 +450,12 @@ export function buildShipment(
   const addBarrel = (x: number, z: number, r: number, h: number) => {
     const group = new THREE.Group();
     group.position.set(x, 0, z);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14), barrelMat);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 18), barrelMat);
     body.position.y = h / 2;
     body.castShadow = true;
     body.receiveShadow = true;
     group.add(body);
-    const bandGeo = new THREE.TorusGeometry(r + 0.015, 0.035, 6, 16);
+    const bandGeo = new THREE.TorusGeometry(r + 0.015, 0.035, 8, 20);
     for (const y of [h * 0.28, h * 0.72]) {
       const band = new THREE.Mesh(bandGeo, trimMat);
       band.rotation.x = Math.PI / 2;
@@ -489,4 +519,7 @@ export function buildShipment(
       kind: c.kind === 'container' || c.kind === 'annex' ? 'ice' : 'crate',
     });
   }
+
+  // Batch all static Shipment geometry by material to keep draw calls low.
+  mergeGroupByMaterial(scene);
 }

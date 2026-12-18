@@ -1819,6 +1819,27 @@ kbd,
   background: var(--cyan);
 }
 
+/* Mode selection: normal flow directly below the top bar, three across on desktop. */
+.ui-menu--mode {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.ui-menu--mode > .ui-topbar {
+  flex: none;
+  width: 100%;
+}
+
+.ui-menu--mode .ui-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-self: center;
+  width: min(780px, 100%);
+  margin-top: clamp(24px, 7vh, 58px);
+}
+
 /* --------------------------------------------------------------------------
    Chamfer stroke overlays (clip-path cuts away the native border, so add the
    diagonal cut strokes explicitly with layered corner gradients)
@@ -2306,6 +2327,11 @@ kbd,
   .ui-options-column {
     width: 100% !important;
     max-width: none !important;
+  }
+  .ui-menu--mode .ui-mode-grid {
+    grid-template-columns: 1fr;
+    width: min(420px, 100%);
+    margin-top: 18px;
   }
 }
 

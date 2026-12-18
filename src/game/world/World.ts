@@ -7,6 +7,7 @@ import {
   rayPlaneY,
   resolveCircleXZ,
 } from '../physics';
+import { autoRoundedBox } from '../geometryKit';
 import {
   makeBannerTexture,
   makeDotTexture,
@@ -410,10 +411,13 @@ export class World {
     const deckSet = createShipmentDeckTextures();
     deckSet.map.repeat.set(8, 6);
     deckSet.roughnessMap.repeat.set(8, 6);
+    deckSet.bumpMap.repeat.set(8, 6);
     const floorMat = this.track(
       standardMaterial('#b7c6d3', {
         map: deckSet.map,
         roughnessMap: deckSet.roughnessMap,
+        bumpMap: deckSet.bumpMap,
+        bumpScale: 0.035,
         roughness: 0.7,
         metalness: 0.6,
         envMapIntensity: 0.9,
@@ -476,10 +480,10 @@ export class World {
   private buildWalls(): void {
     const rng = mulberry32(2025);
     const rockMats = ['#3b4b5c', '#465a6d', '#2f3d4c', '#405263'].map((c) =>
-      this.track(toonMaterial(c, { flatShading: true })),
+      this.track(toonMaterial(c, { flatShading: false })),
     );
-    const capMat = this.track(toonMaterial('#9eb0c0', { flatShading: true }));
-    const thinSnowMat = this.track(toonMaterial('#6d8294', { flatShading: true }));
+    const capMat = this.track(toonMaterial('#9eb0c0', { flatShading: false }));
+    const thinSnowMat = this.track(toonMaterial('#6d8294', { flatShading: false }));
 
     const addSegment = (
       x: number,
@@ -490,7 +494,7 @@ export class World {
       withCrystal = false,
     ) => {
       const mat = rockMats[Math.floor(rng() * rockMats.length)];
-      const rock = new THREE.Mesh(new THREE.BoxGeometry(sx, h, sz), mat);
+      const rock = new THREE.Mesh(autoRoundedBox(sx, h, sz, 2, 0.14), mat);
       rock.position.set(x, h / 2, z);
       rock.castShadow = false;
       rock.receiveShadow = true;
@@ -501,19 +505,33 @@ export class World {
       this.raySolids.push({ box, kind: 'wall' });
 
       const cap = new THREE.Mesh(
-        new THREE.BoxGeometry(sx * 1.015 + 0.08, 0.34, sz * 1.015 + 0.08),
+        autoRoundedBox(sx * 1.015 + 0.08, 0.34, sz * 1.015 + 0.08, 2, 0.18),
         rng() > 0.35 ? capMat : thinSnowMat,
       );
       cap.position.set(x + (rng() - 0.5) * 0.1, h + 0.13, z + (rng() - 0.5) * 0.08);
       cap.rotation.y = (rng() - 0.5) * 0.03;
       this.scene.add(cap);
 
+      // Low bevelled skirting beam at the wall/floor junction.
+      const sideWall = Math.abs(x) > ARENA_HALF_X;
+      const trim =
+        sideWall
+          ? new THREE.Mesh(autoRoundedBox(0.2, 0.26, sz * 0.94, 2, 0.18), capMat)
+          : new THREE.Mesh(autoRoundedBox(sx * 0.94, 0.26, 0.2, 2, 0.18), capMat);
+      if (sideWall) {
+        trim.position.set(x - Math.sign(x) * (WALL_THICKNESS / 2 + 0.03), 0.13, z);
+      } else {
+        trim.position.set(x, 0.13, z - Math.sign(z) * (WALL_THICKNESS / 2 + 0.03));
+      }
+      trim.receiveShadow = true;
+      this.scene.add(trim);
+
       if (withCrystal) {
         const crystal = new THREE.Mesh(
           new THREE.ConeGeometry(0.85 + rng() * 0.35, 2.6 + rng() * 1.2, 5),
           this.track(
             pbrMaterial('#b8f1ff', {
-              flatShading: true,
+              flatShading: false,
               transparent: true,
               opacity: 0.92,
               roughness: 0.07,
@@ -556,7 +574,7 @@ export class World {
       for (const sz of [-1, 1]) {
         const h = 8.6;
         const rock = new THREE.Mesh(
-          new THREE.BoxGeometry(4.4, h, 4.4),
+          autoRoundedBox(4.4, h, 4.4, 2, 0.12),
           rockMats[Math.floor(rng() * rockMats.length)],
         );
         rock.position.set(sx * 31.8, h / 2, sz * 22.2);
@@ -565,14 +583,14 @@ export class World {
         const box = makeBox(sx * 31.8 - 2.2, sx * 31.8 + 2.2, 0, h, sz * 22.2 - 2.2, sz * 22.2 + 2.2);
         this.boundaryBoxes.push(box);
         this.raySolids.push({ box, kind: 'wall' });
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.5, 4.6), capMat);
+        const cap = new THREE.Mesh(autoRoundedBox(4.6, 0.5, 4.6, 2, 0.2), capMat);
         cap.position.set(sx * 31.8, h + 0.2, sz * 22.2);
         this.scene.add(cap);
         const crystal = new THREE.Mesh(
           new THREE.ConeGeometry(1.1, 3.6, 5),
           this.track(
             pbrMaterial('#a9ecff', {
-              flatShading: true,
+              flatShading: false,
               transparent: true,
               opacity: 0.94,
               roughness: 0.06,
@@ -634,7 +652,7 @@ export class World {
       }),
     );
 
-    const base = new THREE.Mesh(new THREE.BoxGeometry(8, PLATFORM_HEIGHT, 8), sideIceMat);
+    const base = new THREE.Mesh(autoRoundedBox(8, PLATFORM_HEIGHT, 8, 2, 0.1), sideIceMat);
     base.position.y = PLATFORM_HEIGHT / 2;
     base.castShadow = true;
     base.receiveShadow = true;
@@ -685,7 +703,7 @@ export class World {
       toonMaterial('#b9f0ff', {
         emissive: new THREE.Color('#124f6e'),
         emissiveIntensity: 0.18,
-        flatShading: true,
+        flatShading: false,
       }),
     );
     const rampTop = new THREE.Mesh(new THREE.PlaneGeometry(RAMP_HALF_WIDTH * 2, slopeLen), rampTopMat);
@@ -748,6 +766,8 @@ export class World {
       standardMaterial('#ffffff', {
         map: crateSet.map,
         roughnessMap: crateSet.roughnessMap,
+        bumpMap: crateSet.bumpMap,
+        bumpScale: 0.032,
         roughness: 0.85,
         metalness: 0.25,
         envMapIntensity: 0.5,
@@ -771,7 +791,7 @@ export class World {
     );
     const crystalMat = this.track(
       pbrMaterial('#93e4ff', {
-        flatShading: true,
+        flatShading: false,
         transparent: true,
         opacity: 0.94,
         roughness: 0.07,
@@ -817,7 +837,7 @@ export class World {
     g.position.set(def.x, 0, def.z);
 
     if (def.kind === 'crate') {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), mats.crateMat);
+      const body = new THREE.Mesh(autoRoundedBox(def.w, def.h, def.d, 2, 0.14), mats.crateMat);
       body.position.y = def.h / 2;
       body.castShadow = true;
       body.receiveShadow = true;
@@ -825,7 +845,7 @@ export class World {
       g.add(body);
 
       const cap = new THREE.Mesh(
-        new THREE.BoxGeometry(def.w * 1.035, 0.13, def.d * 1.035),
+        autoRoundedBox(def.w * 1.035, 0.13, def.d * 1.035, 2, 0.2),
         mats.snowMat,
       );
       cap.position.y = def.h - 0.015;
@@ -837,13 +857,13 @@ export class World {
       drift.position.set(def.w * 0.24, def.h + 0.05, def.d * 0.38);
       g.add(drift);
     } else if (def.kind === 'ice') {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), mats.iceMat);
+      const body = new THREE.Mesh(autoRoundedBox(def.w, def.h, def.d, 2, 0.1), mats.iceMat);
       body.position.y = def.h / 2;
       body.castShadow = true;
       body.receiveShadow = true;
       this.tagLayer(body, 'BulletHitbox');
       g.add(body);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(def.w * 1.06, 0.12, def.d * 1.02), mats.snowMat);
+      const cap = new THREE.Mesh(autoRoundedBox(def.w * 1.06, 0.12, def.d * 1.02, 2, 0.2), mats.snowMat);
       cap.position.y = def.h - 0.02;
       g.add(cap);
 
@@ -858,7 +878,7 @@ export class World {
       const layers = iceObstacleLayers(def);
       layers.forEach((layer, index) => {
         const block = new THREE.Mesh(
-          new THREE.BoxGeometry(layer.w, layer.h, layer.d),
+          autoRoundedBox(layer.w, layer.h, layer.d, 2, 0.14),
           index === layers.length - 1 ? mats.snowDim : mats.snowMat,
         );
         block.position.set(0, layer.y0 + layer.h / 2, 0);
@@ -884,7 +904,7 @@ export class World {
       }
     } else if (def.h >= 10) {
       // Super-tall ice columns: uniform width top-to-bottom, same ice material as the center bastion.
-      const body = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), mats.iceMat);
+      const body = new THREE.Mesh(autoRoundedBox(def.w, def.h, def.d, 2, 0.09), mats.iceMat);
       body.position.y = def.h / 2;
       body.castShadow = true;
       body.receiveShadow = true;
@@ -894,7 +914,7 @@ export class World {
       // Stepped crystal pillar: three exact hitboxes match the three visible blocks.
       for (const layer of iceObstacleLayers(def)) {
         const crystal = new THREE.Mesh(
-          new THREE.BoxGeometry(layer.w, layer.h, layer.d),
+          autoRoundedBox(layer.w, layer.h, layer.d, 2, 0.12),
           mats.crystalMat,
         );
         crystal.position.set(0, layer.y0 + layer.h / 2, 0);
@@ -986,8 +1006,8 @@ export class World {
     const rng = mulberry32(77);
 
     // Distant low-poly mountain ring.
-    const mountainMat = this.track(toonMaterial('#40546a', { flatShading: true }));
-    const peakMat = this.track(toonMaterial('#9eb3c6', { flatShading: true }));
+    const mountainMat = this.track(toonMaterial('#40546a', { flatShading: false }));
+    const peakMat = this.track(toonMaterial('#9eb3c6', { flatShading: false }));
     for (let i = 0; i < 11; i++) {
       const angle = (i / 11) * Math.PI * 2 + 0.3;
       const dist = 112 + rng() * 38;
@@ -1027,15 +1047,15 @@ export class World {
     }
 
     const trunkGeo = new THREE.CylinderGeometry(0.2, 0.3, 2.2, 6);
-    const trunkMat = this.track(toonMaterial('#3a4652', { flatShading: true }));
+    const trunkMat = this.track(toonMaterial('#3a4652', { flatShading: false }));
     const tierGeo = [
       new THREE.ConeGeometry(2.35, 3.8, 8),
       new THREE.ConeGeometry(1.85, 3.4, 8),
       new THREE.ConeGeometry(1.35, 3.1, 8),
     ];
     const tierHeights = [3.35, 5.4, 7.25];
-    const tierMatA = this.track(toonMaterial('#2f554f', { flatShading: true }));
-    const tierMatB = this.track(toonMaterial('#3f6a62', { flatShading: true }));
+    const tierMatA = this.track(toonMaterial('#2f554f', { flatShading: false }));
+    const tierMatB = this.track(toonMaterial('#3f6a62', { flatShading: false }));
     const tierMats = [tierMatA, tierMatB, tierMatA];
 
     const dummy = new THREE.Object3D();

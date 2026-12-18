@@ -535,7 +535,14 @@ export function createCartoonSMG(options: CartoonSmgOptions = {}): CartoonSmg {
   stockHole.lineTo(0.31, 0.035);
   stockHole.closePath();
   stockShape.holes.push(stockHole);
-  const stockGeo = new THREE.ExtrudeGeometry(stockShape, { depth: 0.075, bevelEnabled: false, curveSegments: 1 });
+  const stockGeo = new THREE.ExtrudeGeometry(stockShape, {
+    depth: 0.075,
+    bevelEnabled: true,
+    bevelThickness: 0.007,
+    bevelSize: 0.007,
+    bevelSegments: 2,
+    curveSegments: 4,
+  });
   stockGeo.translate(0, 0, -0.0375);
   stockGeo.rotateY(-PI / 2);
   add(stockGeo, mats.khaki, 0, 0, 0, { outline: 1.065 });

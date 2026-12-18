@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { canvasTexture, mulberry32, standardMaterial } from '../artKit';
 import { mergeGroupByMaterial } from '../meshBatch';
+import { autoRoundedBox } from '../geometryKit';
+import { makeBumpMapFromTexture } from '../artKit';
 import { makeBox } from '../physics';
 import type { RaySolid } from './buildItalianTown';
 import {
@@ -126,10 +128,12 @@ export function buildDestinyArena(
     { repeat: [2, 1] },
   );
 
-  const rockMat = track(standardMaterial('#38434e', { roughness: 0.95, flatShading: true }));
-  const stoneMat = track(standardMaterial('#92a0ad', { map: stoneTex, roughness: 0.8, metalness: 0.22 }));
-  const wallMat = track(standardMaterial('#7f8d9a', { map: wallTex, roughness: 0.82, metalness: 0.2 }));
-  const darkStoneMat = track(standardMaterial('#4d5a67', { map: wallTex, roughness: 0.86, metalness: 0.22 }));
+  const rockMat = track(standardMaterial('#38434e', { roughness: 0.95 }));
+  const stoneBump = makeBumpMapFromTexture(stoneTex, 1.5);
+  const wallBump = makeBumpMapFromTexture(wallTex, 1.55);
+  const stoneMat = track(standardMaterial('#92a0ad', { map: stoneTex, bumpMap: stoneBump ?? undefined, bumpScale: 0.03, roughness: 0.8, metalness: 0.22 }));
+  const wallMat = track(standardMaterial('#7f8d9a', { map: wallTex, bumpMap: wallBump ?? undefined, bumpScale: 0.03, roughness: 0.82, metalness: 0.2 }));
+  const darkStoneMat = track(standardMaterial('#4d5a67', { map: wallTex, bumpMap: wallBump ?? undefined, bumpScale: 0.03, roughness: 0.86, metalness: 0.22 }));
   const goldMat = track(
     new THREE.MeshStandardMaterial({
       color: '#aab7c4',
@@ -295,7 +299,7 @@ export function buildDestinyArena(
   // Main floating platform, bridge, cliff underside
   // ---------------------------------------------------------------------------
   const floor = new THREE.Mesh(
-    new THREE.BoxGeometry(DESTINY_HALF * 2, 0.24, DESTINY_HALF * 2),
+    autoRoundedBox(DESTINY_HALF * 2, 0.24, DESTINY_HALF * 2, 2, 0.16),
     stoneMat,
   );
   floor.position.set(0, -0.12, 0);
@@ -303,7 +307,7 @@ export function buildDestinyArena(
   scene.add(floor);
 
   const base = new THREE.Mesh(
-    new THREE.BoxGeometry(DESTINY_HALF * 2 - 1.2, 1.8, DESTINY_HALF * 2 - 1.2),
+    autoRoundedBox(DESTINY_HALF * 2 - 1.2, 1.8, DESTINY_HALF * 2 - 1.2, 2, 0.1),
     rockMat,
   );
   base.position.set(0, -1.1, 0);
@@ -315,7 +319,7 @@ export function buildDestinyArena(
     const z = (rng() - 0.5) * 27;
     const w = 1.2 + rng() * 2.2;
     const h = 1.4 + rng() * 3.4;
-    const chunk = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * (0.7 + rng() * 0.7)), rockMat);
+    const chunk = new THREE.Mesh(autoRoundedBox(w, h, w * (0.7 + rng() * 0.7), 2, 0.16), rockMat);
     chunk.position.set(x, -2.2 - h / 2, z);
     chunk.rotation.y = rng() * 1.5;
     scene.add(chunk);
@@ -327,14 +331,14 @@ export function buildDestinyArena(
   const bridgeCx = (bridge.minX + bridge.maxX) / 2;
   const bridgeCz = (bridge.minZ + bridge.maxZ) / 2;
   const bridgeMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(bridgeWidth, 0.32, bridgeDepth),
+    autoRoundedBox(bridgeWidth, 0.32, bridgeDepth, 2, 0.14),
     stoneMat,
   );
   bridgeMesh.position.set(bridgeCx, -0.16, bridgeCz);
   bridgeMesh.receiveShadow = true;
   scene.add(bridgeMesh);
   const bridgeUnder = new THREE.Mesh(
-    new THREE.BoxGeometry(bridgeWidth - 0.5, 1.3, bridgeDepth - 0.6),
+    autoRoundedBox(bridgeWidth - 0.5, 1.3, bridgeDepth - 0.6, 2, 0.12),
     rockMat,
   );
   bridgeUnder.position.set(bridgeCx, -1.0, bridgeCz);
@@ -381,7 +385,7 @@ export function buildDestinyArena(
     collider = true,
     kind: SurfaceKindLocal = 'wall',
   ) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+    const mesh = new THREE.Mesh(autoRoundedBox(sx, sy, sz, 2, 0.12), mat);
     mesh.position.set(cx, cy, cz);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -411,14 +415,14 @@ export function buildDestinyArena(
       const h = 0.7 + rng() * 0.55;
       const sx = alongX ? segLen : 0.55;
       const sz = alongX ? 0.55 : segLen;
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, h, sz), i % 5 === 0 ? darkStoneMat : wallMat);
+      const mesh = new THREE.Mesh(autoRoundedBox(sx, h, sz, 2, 0.12), i % 5 === 0 ? darkStoneMat : wallMat);
       mesh.position.set(cx, h / 2, cz);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       scene.add(mesh);
       if (rng() < 0.4) {
         const cap = new THREE.Mesh(
-          new THREE.BoxGeometry(alongX ? segLen * 0.5 : 0.62, 0.28, alongX ? 0.62 : segLen * 0.5),
+          autoRoundedBox(alongX ? segLen * 0.5 : 0.62, 0.28, alongX ? 0.62 : segLen * 0.5, 2, 0.16),
           darkStoneMat,
         );
         cap.position.set(
@@ -457,13 +461,13 @@ export function buildDestinyArena(
 
   // Bridge railings + back stop.
   for (const side of [bridge.minX, bridge.maxX]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.85, bridgeDepth), wallMat);
+    const rail = new THREE.Mesh(autoRoundedBox(0.28, 0.85, bridgeDepth, 2, 0.16), wallMat);
     rail.position.set(side, 0.425, bridgeCz);
     rail.castShadow = true;
     scene.add(rail);
     addBoxCollider(side, 2.0, bridgeCz, 0.28, 4.0, bridgeDepth, 'wall', { boundary: true, fullHeight: true });
   }
-  const bridgeStop = new THREE.Mesh(new THREE.BoxGeometry(bridgeWidth, 1.2, 0.35), wallMat);
+  const bridgeStop = new THREE.Mesh(autoRoundedBox(bridgeWidth, 1.2, 0.35, 2, 0.14), wallMat);
   bridgeStop.position.set(bridgeCx, 0.6, bridge.maxZ + 0.15);
   scene.add(bridgeStop);
   addBoxCollider(bridgeCx, 2.0, bridge.maxZ + 0.15, bridgeWidth, 4.0, 0.35, 'wall', {
@@ -477,6 +481,7 @@ export function buildDestinyArena(
   const gateZ = DESTINY_GATE.z;
   for (const x of [DESTINY_GATE.minX - 0.45, DESTINY_GATE.maxX + 0.45]) {
     addWallMesh(x, 2.1, gateZ + 0.2, 0.9, 4.2, 0.95, wallMat, true, 'wall');
+    addWallMesh(x, 0.22, gateZ + 0.2, 1.14, 0.44, 1.18, darkStoneMat, false);
     addWallMesh(x, 4.25, gateZ + 0.2, 1.15, 0.35, 1.15, darkStoneMat, false);
     addBrazier(x, 4.7, gateZ + 0.2, 0.95, true);
   }
@@ -496,8 +501,12 @@ export function buildDestinyArena(
   const exitX = 12.2;
   for (const x of [exitX - 1.45, exitX + 1.45]) {
     addWallMesh(x, 1.75, gateZ - 0.42, 0.62, 3.5, 0.7, darkStoneMat, true, 'wall');
+    addWallMesh(x, 0.16, gateZ - 0.42, 0.78, 0.32, 0.86, wallMat, false);
+    addWallMesh(x, 3.42, gateZ - 0.42, 0.74, 0.26, 0.82, wallMat, false);
   }
   addWallMesh(exitX, 3.7, gateZ - 0.42, 4.1, 0.55, 0.85, wallMat, false);
+  addWallMesh(exitX, 3.94, gateZ - 0.42, 0.72, 0.42, 0.95, darkStoneMat, false);
+  addWallMesh(exitX, 1.65, gateZ - 0.13, 2.42, 3.3, 0.16, darkStoneMat, false);
   const exitDoor = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 3.15), runeMat);
   exitDoor.position.set(exitX, 1.65, gateZ - 0.08);
   scene.add(exitDoor);
@@ -506,14 +515,14 @@ export function buildDestinyArena(
   // Central octagonal light array + cross conduits
   // ---------------------------------------------------------------------------
   const octagon = new THREE.Mesh(
-    new THREE.CylinderGeometry(5.4, 5.4, 0.08, 8),
+    new THREE.CylinderGeometry(5.4, 5.4, 0.08, 16),
     darkStoneMat,
   );
   octagon.position.set(0, 0.04, 0);
   octagon.receiveShadow = true;
   scene.add(octagon);
   const innerOct = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.7, 2.7, 0.1, 8),
+    new THREE.CylinderGeometry(2.7, 2.7, 0.1, 16),
     goldMat,
   );
   innerOct.position.set(0, 0.006, 0);
@@ -573,7 +582,7 @@ export function buildDestinyArena(
   const L_HEIGHT = 1.15;
   for (const wall of DESTINY_L_WALLS) {
     const horizontal = new THREE.Mesh(
-      new THREE.BoxGeometry(3.2, L_HEIGHT, 0.55),
+      autoRoundedBox(3.2, L_HEIGHT, 0.55, 2, 0.1),
       wallMat,
     );
     horizontal.position.set(wall.x, L_HEIGHT / 2, wall.z);
@@ -585,7 +594,7 @@ export function buildDestinyArena(
     const vx = wall.x + wall.sx * 1.325;
     const vz = wall.z + wall.sz * 1.0;
     const vertical = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, L_HEIGHT, 2.55),
+      autoRoundedBox(0.55, L_HEIGHT, 2.55, 2, 0.1),
       wallMat,
     );
     vertical.position.set(vx, L_HEIGHT / 2, vz);
@@ -595,7 +604,7 @@ export function buildDestinyArena(
     addBoxCollider(vx, L_HEIGHT / 2, vz, 0.55, L_HEIGHT, 2.55, 'wall');
 
     // Broken cap stones.
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 0.72), darkStoneMat);
+    const cap = new THREE.Mesh(autoRoundedBox(0.9, 0.22, 0.72, 2, 0.14), darkStoneMat);
     cap.position.set(vx, L_HEIGHT + 0.08, vz - wall.sz * 0.4);
     cap.rotation.y = rng() * 0.4;
     scene.add(cap);
@@ -613,12 +622,12 @@ export function buildDestinyArena(
     [4.6, 13.4, 2.5],
   ];
   for (const [x, z, h] of pillarSpots) {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.68, h, 8), wallMat);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.68, h, 16), wallMat);
     shaft.position.set(x, h / 2, z);
     shaft.castShadow = true;
     shaft.receiveShadow = true;
     scene.add(shaft);
-    const brokenCap = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.28, 0.85), darkStoneMat);
+    const brokenCap = new THREE.Mesh(autoRoundedBox(0.95, 0.28, 0.85, 2, 0.14), darkStoneMat);
     brokenCap.position.set(x + 0.12, h + 0.08, z - 0.08);
     brokenCap.rotation.set(0.18, rng() * 1.2, 0.22);
     scene.add(brokenCap);
@@ -634,7 +643,7 @@ export function buildDestinyArena(
     const cx = (platform.minX + platform.maxX) / 2;
     const cz = (platform.minZ + platform.maxZ) / 2;
     const slab = new THREE.Mesh(
-      new THREE.BoxGeometry(width, DESTINY_RAISED_HEIGHT, depth),
+      autoRoundedBox(width, DESTINY_RAISED_HEIGHT, depth, 2, 0.1),
       stoneMat,
     );
     slab.position.set(cx, DESTINY_RAISED_HEIGHT / 2, cz);
@@ -653,7 +662,7 @@ export function buildDestinyArena(
       kind: 'platform',
     });
     const rim = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 0.28, 0.24, depth + 0.28),
+      autoRoundedBox(width + 0.28, 0.24, depth + 0.28, 2, 0.14),
       darkStoneMat,
     );
     rim.position.set(cx, DESTINY_RAISED_HEIGHT + 0.02, cz);

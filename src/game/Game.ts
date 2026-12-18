@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AudioManager, audioEngine } from './audio';
 import { Bot } from './bot';
+import { setGeometryDetail } from './geometryKit';
 import {
   DestinyMode,
   type DestinyBossRayHit,
@@ -413,6 +414,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.settings = sanitizeSettings(initialSettings);
     this.touchMode = initialTouchMode;
     this.gfx = resolveGraphicsOptions(this.settings, this.touchMode);
+    setGeometryDetail(this.gfx.tier);
     this.rendererAntialias = this.gfx.antiAlias;
 
     this.renderer = new THREE.WebGLRenderer({
@@ -581,6 +583,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.clearBots();
     this.effects.clear();
     this.world.dispose();
+    setGeometryDetail(this.gfx.tier);
     this.world = new World(mapId);
     smoothSceneTextures(this.world.scene, this.renderer.capabilities.getMaxAnisotropy());
     this.audio.attachScene(this.world.scene);
@@ -1615,6 +1618,7 @@ export class Game implements ZombieHost, DestinyHost {
 
     this.gfx = next;
     this.graphics = next.tier;
+    setGeometryDetail(next.tier);
     // Native MSAA is fixed when the WebGL context is created. If the browser/GPU did
     // not actually grant it, fall back to SMAA through the post pipeline so enabling
     // anti-aliasing still has a visible effect on PC web.

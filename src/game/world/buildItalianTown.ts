@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { makeWaterNormalMap, metalMaterial, mulberry32, standardMaterial, toonMaterial } from '../artKit';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeGroupByMaterial } from '../meshBatch';
+import { autoRoundedBox } from '../geometryKit';
+import { makeBumpMapFromTexture } from '../artKit';
 import { makeBox } from '../physics';
 import {
   CASTLE_MAX_Z,
@@ -123,7 +125,7 @@ function makeRoofTileTexture(baseHex: string, darkHex: string): THREE.CanvasText
   return tex;
 }
 
-const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+const UNIT_BOX = autoRoundedBox(1, 1, 1, 2, 0.12);
 const UNIT_CYLINDER = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
 
 /** Collects static VisualOnly pieces and merges them per material to keep draw calls low. */
@@ -210,7 +212,7 @@ function makeRoofSlabGeometry(
   uScale: number,
   vScale: number,
 ): THREE.BufferGeometry {
-  const geo = new THREE.BoxGeometry(length, thickness, slopeLen);
+  const geo = autoRoundedBox(length, thickness, slopeLen, 2, 0.2);
   const uv = geo.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < uv.count; i++) {
     uv.setXY(i, uv.getX(i) * uScale, uv.getY(i) * vScale);
@@ -331,7 +333,16 @@ export function buildItalianTown(
   // 2. Shared cartoon low-poly materials
   // ---------------------------------------------------------------------------
   const stoneTex = makeStoneTileTexture();
-  const floorMat = track(standardMaterial('#aebac5', { map: stoneTex, roughness: 0.78, metalness: 0.18 }));
+  const stoneBump = makeBumpMapFromTexture(stoneTex, 1.55);
+  const stoneBumpTiled = makeBumpMapFromTexture(stoneTex, 1.4);
+  stoneBumpTiled?.repeat.set(2, 2);
+  const floorMat = track(standardMaterial('#aebac5', {
+    map: stoneTex,
+    bumpMap: stoneBump ?? undefined,
+    bumpScale: 0.035,
+    roughness: 0.78,
+    metalness: 0.18,
+  }));
   const piazzaMat = track(standardMaterial('#8996a3', { roughness: 0.72, metalness: 0.2 }));
   const grassMat = track(standardMaterial('#485a52', { roughness: 0.9, metalness: 0.02 }));
   const waterMat = track(
@@ -351,14 +362,13 @@ export function buildItalianTown(
     }),
   );
   const foamMat = track(standardMaterial('#9fc0cc', { roughness: 0.6, metalness: 0.1 }));
-  const castleStoneMat = track(standardMaterial('#5b6672', { flatShading: true, roughness: 0.86, metalness: 0.12 }));
-  const castleDarkMat = track(standardMaterial('#414c57', { flatShading: true, roughness: 0.9, metalness: 0.12 }));
-  const ruinStoneMat = track(standardMaterial('#505b66', { flatShading: true, roughness: 0.9, metalness: 0.1 }));
-  const woodMat = track(standardMaterial('#46525e', { flatShading: true, roughness: 0.86, metalness: 0.1 }));
-  const woodDarkMat = track(standardMaterial('#2f3943', { flatShading: true, roughness: 0.9, metalness: 0.08 }));
+  const castleStoneMat = track(standardMaterial('#5b6672', { bumpMap: stoneBumpTiled ?? undefined, bumpScale: 0.03, roughness: 0.86, metalness: 0.12 }));
+  const castleDarkMat = track(standardMaterial('#414c57', { bumpMap: stoneBumpTiled ?? undefined, bumpScale: 0.03, roughness: 0.9, metalness: 0.12 }));
+  const ruinStoneMat = track(standardMaterial('#505b66', { bumpMap: stoneBumpTiled ?? undefined, bumpScale: 0.032, roughness: 0.9, metalness: 0.1 }));
+  const woodMat = track(standardMaterial('#46525e', { roughness: 0.86, metalness: 0.1 }));
+  const woodDarkMat = track(standardMaterial('#2f3943', { roughness: 0.9, metalness: 0.08 }));
   const metalMat = track(
     metalMaterial('#47525e', {
-      flatShading: true,
       roughness: 0.3,
       metalness: 0.85,
       envMapIntensity: 1.1,
@@ -379,11 +389,22 @@ export function buildItalianTown(
     track(standardMaterial('#8f99a3', { roughness: 0.85, metalness: 0.16 })),
     track(standardMaterial('#5c6874', { roughness: 0.86, metalness: 0.18 })),
   ];
-  const roofMats = [
-    track(standardMaterial('#3b4b5c', { map: makeRoofTileTexture('#3b4b5c', '#263441'), roughness: 0.72, metalness: 0.3 })),
-    track(standardMaterial('#2f3b48', { map: makeRoofTileTexture('#2f3b48', '#1e2833'), roughness: 0.76, metalness: 0.3 })),
-    track(standardMaterial('#495b6c', { map: makeRoofTileTexture('#495b6c', '#30404f'), roughness: 0.7, metalness: 0.3 })),
-  ];
+  const roofMats = ([
+    ['#3b4b5c', '#263441', 0.72],
+    ['#2f3b48', '#1e2833', 0.76],
+    ['#495b6c', '#30404f', 0.7],
+  ] as Array<[string, string, number]>).map(([base, dark, rough]) => {
+    const map = makeRoofTileTexture(base, dark);
+    return track(
+      standardMaterial(base, {
+        map,
+        bumpMap: makeBumpMapFromTexture(map, 1.6) ?? undefined,
+        bumpScale: 0.028,
+        roughness: Number(rough),
+        metalness: 0.3,
+      }),
+    );
+  });
   const awningMats = [
     track(toonMaterial('#3b7ea1')),
     track(toonMaterial('#c86d28')),
@@ -391,9 +412,9 @@ export function buildItalianTown(
   ];
   const stoneTrimMat = track(standardMaterial('#8d99a5', { roughness: 0.8, metalness: 0.15 }));
   const shutterMats = [
-    track(toonMaterial('#2f4a52', { flatShading: true })),
-    track(toonMaterial('#3b4b5c', { flatShading: true })),
-    track(toonMaterial('#5a4a3c', { flatShading: true })),
+    track(toonMaterial('#2f4a52', { flatShading: false })),
+    track(toonMaterial('#3b4b5c', { flatShading: false })),
+    track(toonMaterial('#5a4a3c', { flatShading: false })),
   ];
   const belfryDarkMat = track(toonMaterial('#111922'));
   const goldMat = track(
@@ -416,10 +437,10 @@ export function buildItalianTown(
   scene.add(sea);
 
   // Sandy coastal beach & rocky hillside outside N/E boundaries
-  const hillBase = new THREE.Mesh(new THREE.BoxGeometry(280, 1.2, 180), track(standardMaterial('#3d4a4f', { flatShading: true, roughness: 0.92 })));
+  const hillBase = new THREE.Mesh(new THREE.BoxGeometry(280, 1.2, 180), track(standardMaterial('#3d4a4f', { flatShading: false, roughness: 0.92 })));
   hillBase.position.set(34, -0.62, -115);
   scene.add(hillBase);
-  const eastHillBase = new THREE.Mesh(new THREE.BoxGeometry(190, 1.2, 260), track(standardMaterial('#47505a', { flatShading: true, roughness: 0.92 })));
+  const eastHillBase = new THREE.Mesh(new THREE.BoxGeometry(190, 1.2, 260), track(standardMaterial('#47505a', { flatShading: false, roughness: 0.92 })));
   eastHillBase.position.set(128, -0.62, 14);
   scene.add(eastHillBase);
 
@@ -449,7 +470,7 @@ export function buildItalianTown(
   const castleCx = (CASTLE_MIN_X + ITALIAN_HALF_X) / 2;
   const castleCz = (-ITALIAN_HALF_Z + CASTLE_MAX_Z) / 2;
   const castleTerrace = new THREE.Mesh(
-    new THREE.BoxGeometry(castleW, ITALIAN_CASTLE_HEIGHT, castleD),
+    autoRoundedBox(castleW, ITALIAN_CASTLE_HEIGHT, castleD, 2, 0.1),
     castleStoneMat,
   );
   castleTerrace.position.set(castleCx, ITALIAN_CASTLE_HEIGHT / 2, castleCz);
@@ -564,11 +585,13 @@ export function buildItalianTown(
       const pz = axis === 'x' ? cz : cz + s * offset;
       const pw = axis === 'x' ? pillarW : depth;
       const pd = axis === 'x' ? depth : pillarW;
-      const pillar = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(pw, clearHeight, pd), castleStoneMat), 'BulletHitbox');
+      const pillar = tagLayer(new THREE.Mesh(autoRoundedBox(pw, clearHeight, pd, 2, 0.1), castleStoneMat), 'BulletHitbox');
       pillar.position.set(px, baseY + clearHeight / 2, pz);
       pillar.castShadow = true;
       pillar.receiveShadow = true;
       scene.add(pillar);
+      details.addBox(stoneTrimMat, pw + 0.16, 0.24, pd + 0.16, px, baseY + 0.12, pz);
+      details.addBox(stoneTrimMat, pw + 0.12, 0.18, pd + 0.12, px, baseY + clearHeight - 0.09, pz);
       const pBox = centeredBox(px, baseY, pz, pw, clearHeight, pd);
       interiorBoxes.push(pBox);
       raySolids.push({ box: pBox, kind: 'wall' });
@@ -577,11 +600,20 @@ export function buildItalianTown(
     const totalSpan = clearWidth + pillarW * 2;
     const lw = axis === 'x' ? totalSpan : depth;
     const ld = axis === 'x' ? depth : totalSpan;
-    const lintel = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(lw, lintelH, ld), castleDarkMat), 'BulletHitbox');
+    const lintel = tagLayer(new THREE.Mesh(autoRoundedBox(lw, lintelH, ld, 2, 0.1), castleDarkMat), 'BulletHitbox');
     lintel.position.set(cx, baseY + clearHeight + lintelH / 2, cz);
     lintel.castShadow = true;
     lintel.receiveShadow = true;
     scene.add(lintel);
+    details.addBox(
+      stoneTrimMat,
+      axis === 'x' ? 0.44 : depth + 0.1,
+      lintelH + 0.12,
+      axis === 'x' ? depth + 0.1 : 0.44,
+      cx,
+      baseY + clearHeight + lintelH / 2,
+      cz,
+    );
     raySolids.push({ box: centeredBox(cx, baseY + clearHeight, cz, lw, lintelH, ld), kind: 'wall' });
   };
   // Castle main gatehouse lintel spanning over the main staircase (width 4.08m, clearance 3.0m above terrace)
@@ -637,7 +669,7 @@ export function buildItalianTown(
     if (def.kind === 'house') {
       raySolids.push({ box, kind: 'wall' });
       const v = (def.variant ?? 0) % wallMats.length;
-      const body = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), wallMats[v]), 'BulletHitbox');
+      const body = tagLayer(new THREE.Mesh(autoRoundedBox(def.w, def.h, def.d, 2, 0.08), wallMats[v]), 'BulletHitbox');
       body.position.set(def.x, baseY + def.h / 2, def.z);
       body.castShadow = true;
       body.receiveShadow = true;
@@ -645,7 +677,7 @@ export function buildItalianTown(
 
       // Flush stone plinth trim (< 0.05m deviation from collider)
       const plinth = tagLayer(
-        new THREE.Mesh(new THREE.BoxGeometry(def.w + 0.04, 0.55, def.d + 0.04), castleStoneMat),
+        new THREE.Mesh(autoRoundedBox(def.w + 0.04, 0.55, def.d + 0.04, 2, 0.12), castleStoneMat),
         'VisualOnly',
       );
       plinth.position.set(def.x, baseY + 0.275, def.z);
@@ -867,10 +899,12 @@ export function buildItalianTown(
         );
         const door = tagLayer(
           new THREE.Mesh(
-            new THREE.BoxGeometry(
+            autoRoundedBox(
               def.awning === 'n' || def.awning === 's' ? 1.15 : 0.08,
               2.15,
               def.awning === 'n' || def.awning === 's' ? 0.08 : 1.15,
+              2,
+              0.16,
             ),
             doorMat,
           ),
@@ -895,6 +929,22 @@ export function buildItalianTown(
         }
         aw.castShadow = true;
         scene.add(aw, door);
+        const alongX = def.awning === 'n' || def.awning === 's';
+        if (alongX) {
+          const nz = door.position.z > def.z ? 1 : -1;
+          for (const s of [-1, 1]) {
+            details.addBox(stoneTrimMat, 0.16, 2.46, 0.2, door.position.x + s * 0.67, baseY + 1.2, door.position.z + nz * 0.03);
+          }
+          details.addBox(stoneTrimMat, 1.52, 0.2, 0.2, door.position.x, baseY + 2.42, door.position.z + nz * 0.03);
+          details.addBox(stoneTrimMat, 1.56, 0.14, 0.42, door.position.x, baseY + 0.07, door.position.z + nz * 0.1);
+        } else {
+          const nx = door.position.x > def.x ? 1 : -1;
+          for (const s of [-1, 1]) {
+            details.addBox(stoneTrimMat, 0.2, 2.46, 0.16, door.position.x + nx * 0.03, baseY + 1.2, door.position.z + s * 0.67);
+          }
+          details.addBox(stoneTrimMat, 0.2, 0.2, 1.52, door.position.x + nx * 0.03, baseY + 2.42, door.position.z);
+          details.addBox(stoneTrimMat, 0.42, 0.14, 1.56, door.position.x + nx * 0.1, baseY + 0.07, door.position.z);
+        }
       }
 
       // Church bell tower on the NE castle landmark
@@ -904,7 +954,7 @@ export function buildItalianTown(
         const towerZ = def.z + def.d * 0.15;
         const towerBottom = baseY + def.h - 0.5;
         const towerTop = towerBottom + towerH;
-        const tower = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(2.6, towerH, 2.6), wallMats[0]), 'VisualOnly');
+        const tower = tagLayer(new THREE.Mesh(autoRoundedBox(2.6, towerH, 2.6, 2, 0.1), wallMats[0]), 'VisualOnly');
         tower.position.set(towerX, towerBottom + towerH / 2, towerZ);
         tower.castShadow = true;
         scene.add(tower);
@@ -934,7 +984,7 @@ export function buildItalianTown(
 
     if (def.kind === 'castle') {
       raySolids.push({ box, kind: 'wall' });
-      const wall = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), castleStoneMat), 'BulletHitbox');
+      const wall = tagLayer(new THREE.Mesh(autoRoundedBox(def.w, def.h, def.d, 2, 0.09), castleStoneMat), 'BulletHitbox');
       wall.position.set(def.x, baseY + def.h / 2, def.z);
       wall.castShadow = true;
       wall.receiveShadow = true;
@@ -974,7 +1024,7 @@ export function buildItalianTown(
 
     if (def.kind === 'ruin') {
       raySolids.push({ box, kind: 'wall' });
-      const wall = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), ruinStoneMat), 'BulletHitbox');
+      const wall = tagLayer(new THREE.Mesh(autoRoundedBox(def.w, def.h, def.d, 2, 0.1), ruinStoneMat), 'BulletHitbox');
       wall.position.set(def.x, baseY + def.h / 2, def.z);
       wall.castShadow = true;
       wall.receiveShadow = true;
@@ -1029,13 +1079,13 @@ export function buildItalianTown(
       // Solid road-end barrier (>= 2.5m tall): stone rubble base + stacked crates + timber/iron gate
       raySolids.push({ box, kind: 'wall' });
       const rubbleH = def.h * 0.48;
-      const block = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w, rubbleH, def.d), castleDarkMat), 'BulletHitbox');
+      const block = tagLayer(new THREE.Mesh(autoRoundedBox(def.w, rubbleH, def.d, 2, 0.12), castleDarkMat), 'BulletHitbox');
       block.position.set(def.x, baseY + rubbleH / 2, def.z);
       block.castShadow = true;
       block.receiveShadow = true;
       scene.add(block);
       const midH = def.h * 0.32;
-      const topCrates = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w * 0.98, midH, def.d * 0.98), crateMat), 'BulletHitbox');
+      const topCrates = tagLayer(new THREE.Mesh(autoRoundedBox(def.w * 0.98, midH, def.d * 0.98, 2, 0.1), crateMat), 'BulletHitbox');
       topCrates.position.set(def.x, baseY + rubbleH + midH / 2, def.z);
       topCrates.castShadow = true;
       topCrates.receiveShadow = true;
@@ -1050,7 +1100,7 @@ export function buildItalianTown(
 
     // Default: wooden supply crate (strict half-cover 0.95m ~ 1.0m, 1:1 visual/collider)
     raySolids.push({ box, kind: 'crate' });
-    const crate = tagLayer(new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), crateMat), 'BulletHitbox');
+    const crate = tagLayer(new THREE.Mesh(autoRoundedBox(def.w, def.h, def.d, 2, 0.12), crateMat), 'BulletHitbox');
     crate.position.set(def.x, baseY + def.h / 2, def.z);
     crate.castShadow = true;
     crate.receiveShadow = true;
@@ -1142,9 +1192,9 @@ export function buildItalianTown(
   addBoat(-21.0, 29.04, 1.72);
 
   // Low-poly Mediterranean cypress & rounded olive trees around ruins, castle, and hills
-  const cypressMat = track(toonMaterial('#2f514b', { flatShading: true }));
-  const oliveMat = track(toonMaterial('#446158', { flatShading: true }));
-  const trunkMat = track(toonMaterial('#3a4652', { flatShading: true }));
+  const cypressMat = track(toonMaterial('#2f514b', { flatShading: false }));
+  const oliveMat = track(toonMaterial('#446158', { flatShading: false }));
+  const trunkMat = track(toonMaterial('#3a4652', { flatShading: false }));
 
   const addTree = (x: number, y: number, z: number, cypress: boolean, scale = 1) => {
     const trunk = tagLayer(

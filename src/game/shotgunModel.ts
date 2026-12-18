@@ -140,7 +140,14 @@ export function createCartoonShotgun(outlineScale = 1.045): CartoonShotgun {
   stockHole.lineTo(0.3, 0.04);
   stockHole.closePath();
   stockShape.holes.push(stockHole);
-  const stockGeo = new THREE.ExtrudeGeometry(stockShape, { depth: 0.08, bevelEnabled: false, curveSegments: 1 });
+  const stockGeo = new THREE.ExtrudeGeometry(stockShape, {
+    depth: 0.08,
+    bevelEnabled: true,
+    bevelThickness: 0.007,
+    bevelSize: 0.007,
+    bevelSegments: 2,
+    curveSegments: 4,
+  });
   stockGeo.translate(0, 0, -0.04);
   stockGeo.rotateY(-PI / 2);
   add(stockGeo, mats.khaki, 0, 0, 0, { outline: 1.065 });

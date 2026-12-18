@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { canvasTexture, mulberry32, standardMaterial } from '../artKit';
+import { canvasTexture, makeBumpMapFromTexture, mulberry32, standardMaterial } from '../artKit';
 import { mergeGroupByMaterial } from '../meshBatch';
+import { autoRoundedBox } from '../geometryKit';
 import { makeBox } from '../physics';
 import type { RaySolid } from './buildItalianTown';
 import type { SurfaceKind } from './World';
@@ -161,10 +162,10 @@ export function buildSpookyHouse(
     }
   });
 
-  const wallMat = track(standardMaterial('#ffffff', { map: wallpaperTex, roughness: 0.95 }));
-  const outerMat = track(standardMaterial('#ffffff', { map: stoneTex, roughness: 0.98 }));
-  const floorMat = track(standardMaterial('#ffffff', { map: floorTex, roughness: 0.86 }));
-  const dirtMat = track(standardMaterial('#ffffff', { map: dirtTex, roughness: 1 }));
+  const wallMat = track(standardMaterial('#ffffff', { map: wallpaperTex, bumpMap: makeBumpMapFromTexture(wallpaperTex, 1.45) ?? undefined, bumpScale: 0.022, roughness: 0.95 }));
+  const outerMat = track(standardMaterial('#ffffff', { map: stoneTex, bumpMap: makeBumpMapFromTexture(stoneTex, 1.5) ?? undefined, bumpScale: 0.03, roughness: 0.98 }));
+  const floorMat = track(standardMaterial('#ffffff', { map: floorTex, bumpMap: makeBumpMapFromTexture(floorTex, 1.5) ?? undefined, bumpScale: 0.028, roughness: 0.86 }));
+  const dirtMat = track(standardMaterial('#ffffff', { map: dirtTex, bumpMap: makeBumpMapFromTexture(dirtTex, 1.3) ?? undefined, bumpScale: 0.024, roughness: 1 }));
   const edgeMat = track(standardMaterial('#1a222b', { roughness: 0.8, metalness: 0.25 }));
   const trimMat = track(standardMaterial('#202a34', { roughness: 0.72, metalness: 0.3 }));
   const woodMat = track(standardMaterial('#3d4a57', { roughness: 0.8, metalness: 0.12 }));
@@ -174,7 +175,7 @@ export function buildSpookyHouse(
   const rugMat = track(standardMaterial('#ffffff', { map: rugTex, roughness: 0.98 }));
   const clothMat = track(standardMaterial('#33404c', { roughness: 0.95 }));
   const darkClothMat = track(standardMaterial('#1c252e', { roughness: 0.96 }));
-  const stoneMat = track(standardMaterial('#ffffff', { map: stoneTex, roughness: 0.96 }));
+  const stoneMat = track(standardMaterial('#ffffff', { map: stoneTex, bumpMap: makeBumpMapFromTexture(stoneTex, 1.5) ?? undefined, bumpScale: 0.03, roughness: 0.96 }));
   const ironMat = track(standardMaterial('#23262b', { roughness: 0.55, metalness: 0.55 }));
   const graveMat = track(standardMaterial('#6b7783', { roughness: 0.95 }));
   const boneMat = track(standardMaterial('#aeb8bf', { roughness: 0.85 }));
@@ -247,7 +248,7 @@ export function buildSpookyHouse(
     d: number,
     mat: Mat | Mat[],
     opts: { cast?: boolean; receive?: boolean; rx?: number; ry?: number; rz?: number } = {},
-  ): THREE.Mesh => addMesh(new THREE.BoxGeometry(w, h, d), mat, cx, bottomY + h / 2, cz, opts);
+  ): THREE.Mesh => addMesh(autoRoundedBox(w, h, d, 2, 0.2), mat, cx, bottomY + h / 2, cz, opts);
 
   const addCollider = (
     cx: number,
@@ -288,8 +289,8 @@ export function buildSpookyHouse(
   };
 
   const candle = (x: number, baseY: number, z: number, h = 0.16): void => {
-    addMesh(new THREE.CylinderGeometry(0.025, 0.03, h, 6), boneMat, x, baseY + h / 2, z, { cast: false });
-    addMesh(new THREE.ConeGeometry(0.026, 0.09, 6), flameMat, x, baseY + h + 0.045, z, { cast: false, receive: false });
+    addMesh(new THREE.CylinderGeometry(0.025, 0.03, h, 12), boneMat, x, baseY + h / 2, z, { cast: false });
+    addMesh(new THREE.ConeGeometry(0.026, 0.09, 10), flameMat, x, baseY + h + 0.045, z, { cast: false, receive: false });
   };
 
   const painting = (x: number, y: number, z: number, w: number, h: number, ry = 0): void => {
@@ -508,6 +509,21 @@ export function buildSpookyHouse(
   buildWall('x', -3, 4, 12, ROOM_HEIGHT, INNER_THICKNESS, eastDoorOpenings, wallMat);
   buildWall('x', 3, 4, 12, ROOM_HEIGHT, INNER_THICKNESS, eastDoorOpenings, wallMat);
 
+  // Low bevelled skirting boards along the hall walls (split around doorways).
+  for (const wallZ of [-4, 4]) {
+    for (const faceSide of [-1, 1]) {
+      const trimZ = wallZ + faceSide * 0.13;
+      for (const [x0, x1] of [
+        [-9, -7.2],
+        [-4.8, -1.2],
+        [1.2, 4.8],
+        [7.2, 9],
+      ]) {
+        boxMesh((x0 + x1) / 2, 0, trimZ, x1 - x0, 0.14, 0.07, trimMat, { cast: false });
+      }
+    }
+  }
+
   // Ceilings.
   boxMesh(0, HALL_HEIGHT, 0, 8, 0.2, 18, ceilingMat, { cast: false });
   addCollider(0, HALL_HEIGHT, 0, 8, 0.2, 18, false, true, 'wall');
@@ -593,7 +609,7 @@ export function buildSpookyHouse(
   scene.add(intact, broken);
 
   const addDoorPart = (group: THREE.Group, w: number, h: number, d: number, x: number, y: number, z: number, mat: Mat, rx = 0, ry = 0, rz = 0): void => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    const m = new THREE.Mesh(autoRoundedBox(w, h, d, 2, 0.16), mat);
     m.position.set(x, y, z);
     m.rotation.set(rx, ry, rz);
     m.castShadow = true;
@@ -629,10 +645,14 @@ export function buildSpookyHouse(
   addDoorPart(broken, 2.06, 0.32, 0.32, 0, 0.16, 0.1, graveMat);
   broken.visible = false;
 
-  // Door frame trim (visual only).
-  boxMesh(-1.06, 0, 8.96, 0.16, 3.0, 0.12, trimMat, { cast: false });
-  boxMesh(1.06, 0, 8.96, 0.16, 3.0, 0.12, trimMat, { cast: false });
-  boxMesh(0, 2.96, 8.96, 2.28, 0.16, 0.12, trimMat, { cast: false });
+  // Thick bevelled door surround, plinth blocks and threshold.
+  for (const sx of [-1, 1]) {
+    boxMesh(sx * 1.09, 0, 8.96, 0.24, 3.04, 0.3, trimMat, { cast: false });
+    boxMesh(sx * 1.09, 0, 8.96, 0.32, 0.26, 0.38, ironMat, { cast: false });
+    boxMesh(sx * 1.09, 2.84, 8.96, 0.3, 0.22, 0.34, trimMat, { cast: false });
+  }
+  boxMesh(0, 3.02, 8.96, 2.52, 0.24, 0.32, trimMat, { cast: false });
+  boxMesh(0, 0, 8.82, 2.2, 0.09, 0.38, ironMat, { cast: false });
 
   // ---------------------------------------------------------------------------
   // Main staircase up and down (ramp collision, visual steps, small landing flush to north wall)
