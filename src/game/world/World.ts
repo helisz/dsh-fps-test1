@@ -42,6 +42,7 @@ import {
 import type { ObstacleKind } from './mapData';
 import { BOT_LANE_X } from '../config';
 import type { BotLane, MapId, SoundSurface, Team } from '../types';
+import { applyRealisticWorldMaterials } from './realisticWorldMaterials';
 import {
   CASTLE_MAX_Z,
   CASTLE_MIN_X,
@@ -304,6 +305,7 @@ export class World {
       const blockers = this.interiorBoxes;
       this.nav = new NavGrid({ blockers });
     }
+    applyRealisticWorldMaterials(this.scene, this.mapId);
   }
 
   dispose(): void {

@@ -286,17 +286,17 @@ export function buildItalianTown(
     capHigh?: boolean,
   ) => THREE.BufferGeometry,
 ): ItalianTownBuildResult {
-  scene.background = new THREE.Color('#586d82');
-  scene.fog = new THREE.FogExp2(0x586d82, 0.014);
+  scene.background = new THREE.Color('#9fbfd9');
+  scene.fog = new THREE.FogExp2(0xafc6d7, 0.007);
 
   // ---------------------------------------------------------------------------
   // 1. Warm Mediterranean afternoon lighting & sky
   // ---------------------------------------------------------------------------
-  scene.add(new THREE.AmbientLight('#9fb6cc', 0.42));
-  const hemi = new THREE.HemisphereLight('#8da9c4', '#46545f', 0.82);
+  scene.add(new THREE.AmbientLight('#c4d5e4', 0.5));
+  const hemi = new THREE.HemisphereLight('#b8d2e8', '#75685a', 0.95);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight('#fff2dc', 2.7);
+  const sun = new THREE.DirectionalLight('#fff0d2', 3.05);
   sun.position.set(34, 48, 26);
   sun.target.position.set(0, 0, 0);
   sun.castShadow = true;
@@ -325,9 +325,9 @@ export function buildItalianTown(
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color('#182433') },
-        horizonColor: { value: new THREE.Color('#586d82') },
-        lowColor: { value: new THREE.Color('#586d82') },
+        topColor: { value: new THREE.Color('#3c72aa') },
+        horizonColor: { value: new THREE.Color('#b8d1e2') },
+        lowColor: { value: new THREE.Color('#a9c1d2') },
       },
       vertexShader: SKY_VERT,
       fragmentShader: SKY_FRAG,

@@ -11,11 +11,11 @@ const ENVIRONMENT_FILES: Record<MapId, string> = {
 };
 
 export const ENVIRONMENT_INTENSITY: Record<MapId, number> = {
-  'ice-arena': 0.7,
-  'shipment': 0.7,
-  'italian-town': 0.85,
-  'spooky-house': 0.45,
-  'destiny-arena': 0.85,
+  'ice-arena': 0.8,
+  'shipment': 0.95,
+  'italian-town': 1.0,
+  'spooky-house': 0.55,
+  'destiny-arena': 1.05,
 };
 
 export class EnvironmentLibrary {
