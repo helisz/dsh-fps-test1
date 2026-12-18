@@ -15,7 +15,10 @@ type Ctx = CanvasRenderingContext2D;
 
 const toonCache = new Map<string, THREE.MeshStandardMaterial>();
 /** Cached standard material (artKit.toonMaterial alias) keyed by colour + options. */
-export function zToon(color: string, options: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+export function zToon(
+  color: string,
+  options: THREE.MeshStandardMaterialParameters & { vibrant?: boolean } = {},
+): THREE.MeshStandardMaterial {
   const key = [
     color,
     String(options.emissive ?? ''),
@@ -23,6 +26,7 @@ export function zToon(color: string, options: THREE.MeshStandardMaterialParamete
     String(options.opacity ?? 1),
     String(options.transparent ?? false),
     String(options.side ?? THREE.FrontSide),
+    String(options.vibrant ?? false),
   ].join('|');
   let mat = toonCache.get(key);
   if (!mat) {

@@ -128,7 +128,7 @@ const botShieldFlashMaterial = new THREE.MeshBasicMaterial({
 // ---------------------------------------------------------------------------
 function charToon(
   color: THREE.ColorRepresentation,
-  options: THREE.MeshStandardMaterialParameters = {},
+  options: THREE.MeshStandardMaterialParameters & { vibrant?: boolean } = {},
 ): THREE.MeshStandardMaterial {
   return toonMaterial(color, options);
 }
@@ -294,30 +294,30 @@ let charMats: CharMats | null = null;
 function getMats(): CharMats {
   if (charMats) return charMats;
   const blue: BlueMats = {
-    suit: charToon('#2E333B'),
-    suitDark: charToon('#22262D'),
-    armor: charToon('#3A404A'),
-    armorLight: charToon('#4C535F'),
-    blue: charToon('#1E88FF'),
-    blueDark: charToon('#1263C2'),
-    boot: charToon('#20242A'),
-    sole: charToon('#131619'),
-    glove: charToon('#262B33'),
+    suit: charToon('#242A31'),
+    suitDark: charToon('#171B20'),
+    armor: charToon('#323A44'),
+    armorLight: charToon('#4E5A67'),
+    blue: charToon('#00F0FF', { vibrant: true, roughness: 0.55, metalness: 0.1 }),
+    blueDark: charToon('#00A8C4', { vibrant: true, roughness: 0.6, metalness: 0.1 }),
+    boot: charToon('#1B1F24'),
+    sole: charToon('#0E1114'),
+    glove: charToon('#22272E'),
   };
   const red: RedMats = {
-    shirt: charToon('#D9CCB6'),
-    shirtShade: charToon('#C2B49C'),
-    pants: charToon('#C6B79F'),
-    pantsShade: charToon('#A79780'),
-    rig: charToon('#3A404A'),
-    rigLight: charToon('#4C535F'),
-    rigDark: charToon('#2A2E36'),
-    red: charToon('#C93B2B'),
-    redDark: charToon('#9B2B1F'),
+    shirt: charToon('#B8AB94'),
+    shirtShade: charToon('#9C8F79'),
+    pants: charToon('#A89B85'),
+    pantsShade: charToon('#867A67'),
+    rig: charToon('#313842'),
+    rigLight: charToon('#4A5562'),
+    rigDark: charToon('#22272E'),
+    red: charToon('#FF2A85', { vibrant: true, roughness: 0.55, metalness: 0.1 }),
+    redDark: charToon('#FF3B30', { vibrant: true, roughness: 0.55, metalness: 0.1 }),
     skin: charToon('#E9BC8F'),
     hair: charToon('#1C1B20'),
     hairLight: charToon('#2E2D35'),
-    poncho: charToon('#C0AE90', { side: THREE.DoubleSide }),
+    poncho: charToon('#A69880', { side: THREE.DoubleSide }),
     boot: charToon('#B08A5E'),
     bootDark: charToon('#8C6A45'),
     sole: charToon('#3A2E24'),
@@ -328,8 +328,8 @@ function getMats(): CharMats {
   charMats = {
     ink: charToon('#15171B'),
     metal: charToon('#2B3038'),
-    visor: new THREE.MeshBasicMaterial({ color: '#49C6FF' }),
-    visorCore: new THREE.MeshBasicMaterial({ color: '#D2F7FF' }),
+    visor: new THREE.MeshBasicMaterial({ color: '#00F0FF' }),
+    visorCore: new THREE.MeshBasicMaterial({ color: '#E8FDFF' }),
     redFace: charToon('#ffffff', { map: getRedFaceTexture() }),
     blue,
     red,
@@ -976,7 +976,7 @@ function createStunStars(): { group: THREE.Group; stars: THREE.Mesh[] } {
     sharedStarGeo.userData.shared = true;
   }
   if (!sharedStarMat) {
-    sharedStarMat = new THREE.MeshBasicMaterial({ color: '#ffe033', toneMapped: false });
+    sharedStarMat = new THREE.MeshBasicMaterial({ color: '#E2FF00', toneMapped: false });
   }
   if (!sharedStarOutlineMat) {
     sharedStarOutlineMat = new THREE.MeshBasicMaterial({ color: '#111111', side: THREE.BackSide });

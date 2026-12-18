@@ -28,7 +28,23 @@ export const PALETTE = {
   bloodDark: '#7c0b16',
 };
 
-type ToonOptions = THREE.MeshStandardMaterialParameters & { flatShading?: boolean };
+/** UI-aligned high-contrast accent palette shared by weapons and characters. */
+export const UI_ACCENTS = {
+  acid: '#E2FF00',
+  acidDim: '#A8BD00',
+  cyan: '#00F0FF',
+  cyanDim: '#00A8C4',
+  magenta: '#FF2A85',
+  red: '#FF3B30',
+  titanium: '#D7DDE2',
+  carbon: '#0A0C0F',
+} as const;
+
+type ToonOptions = THREE.MeshStandardMaterialParameters & {
+  flatShading?: boolean;
+  /** Skip the legacy cold desaturation grade (use for team/weapon feature colors). */
+  vibrant?: boolean;
+};
 
 /** Cold, low-saturation industrial palette grade shared by legacy "toon" surfaces. */
 function coldGradeColor(input: THREE.ColorRepresentation): THREE.Color {
@@ -48,9 +64,9 @@ export function toonMaterial(
   color: THREE.ColorRepresentation,
   options: ToonOptions = {},
 ): THREE.MeshStandardMaterial {
-  const { flatShading: _flatShading, ...rest } = options;
+  const { flatShading: _flatShading, vibrant, ...rest } = options;
   return new THREE.MeshStandardMaterial({
-    color: coldGradeColor(color),
+    color: vibrant ? new THREE.Color(color) : coldGradeColor(color),
     roughness: 0.82,
     metalness: 0.05,
     ...rest,

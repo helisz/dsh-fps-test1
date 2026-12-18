@@ -497,12 +497,12 @@ class ProceduralZombieRig implements ZombieRig {
         { x: -0.05, y: ty(1.21), z: 0.205, r: 0.038 },
         { x: -0.2, y: ty(1.22), z: -0.1, r: 0.034 },
       ],
-      '#C9FF4A',
-      '#F4FFB4',
+      '#E2FF00',
+      '#F7FFC2',
     );
     this.pulseParts.push(...spots);
-    this.b.cone(this.torso, 0.03, 0.12, zGlow('#9EFF3C'), -0.15, ty(1.02), 0.2, Math.PI, 0, 0, { shadow: false });
-    this.b.torus(this.torso, 0.04, 0.016, zGlow('#D8FF62'), -0.29, ty(1.325), 0.0, Math.PI / 2, 0, 0, { shadow: false });
+    this.b.cone(this.torso, 0.03, 0.12, zGlow('#E2FF00'), -0.15, ty(1.02), 0.2, Math.PI, 0, 0, { shadow: false });
+    this.b.torus(this.torso, 0.04, 0.016, zGlow('#F2FF80'), -0.29, ty(1.325), 0.0, Math.PI / 2, 0, 0, { shadow: false });
 
     // ---- Arms (A-pose; left forearm bandaged) ----
     this.armL.position.set(-0.305, ty(1.29), 0.0);
@@ -590,8 +590,8 @@ class ProceduralZombieRig implements ZombieRig {
     const skinDark = zToon('#6C7D5F');
     const hair = zToon('#2C2520');
     const hairDark = zToon('#1F1A16');
-    const tank = zToon('#C94A38');
-    const tankDark = zToon('#8E3126');
+    const tank = zToon('#FF2A85', { vibrant: true });
+    const tankDark = zToon('#FF3B30', { vibrant: true });
     const shorts = zToon('#2E2D2F');
     const shortsDark = zToon('#1F1E20');
     const bandage = zToon('#D9CBA4');
@@ -600,8 +600,8 @@ class ProceduralZombieRig implements ZombieRig {
     const sole = zToon('#2A2521');
     const bone = zToon('#DCD2B4');
     const tooth = zToon('#E8DDBA');
-    const orange = zGlow('#FFB04A');
-    const orangeHot = zGlow('#FFD98A');
+    const orange = zGlow('#E2FF00');
+    const orangeHot = zGlow('#F6FF9A');
     const clothFront = clothMaterial('runner-front');
     const clothBack = clothMaterial('runner-back');
 
@@ -699,8 +699,8 @@ class ProceduralZombieRig implements ZombieRig {
         { x: 0.255, y: ty(1.27), z: -0.03, r: 0.032 },
         { x: -0.25, y: ty(1.25), z: 0.02, r: 0.03 },
       ],
-      '#FFB44C',
-      '#FFE0A8',
+      '#E2FF00',
+      '#F6FF9A',
     );
     this.pulseParts.push(...spots);
 
@@ -735,8 +735,8 @@ class ProceduralZombieRig implements ZombieRig {
       b.sphere(this.head, 0.06, skinDark, side * 0.215, -0.01, 0.015, 0.48, 1.0, 0.75, { outline: 1.1 }, 8, 6);
     }
     // Big glowing red eyes with tiny black pupils.
-    this.addEye(0.05, 0.024, -0.184, 0.045, '#FF4A30', '#260A08', 0.001);
-    this.addEye(-0.05, 0.024, -0.184, 0.045, '#FF4A30', '#260A08', 0.001);
+    this.addEye(0.05, 0.024, -0.184, 0.045, '#FF3B30', '#260A08', 0.001);
+    this.addEye(-0.05, 0.024, -0.184, 0.045, '#FF3B30', '#260A08', 0.001);
     // 3D fangs for the roaring mouth.
     for (let i = 0; i < 4; i++) {
       const x = -0.038 + i * 0.025;
@@ -786,10 +786,10 @@ class ProceduralZombieRig implements ZombieRig {
     const sole = zToon('#221C16');
     const bone = zToon('#D9CFAF');
     const tooth = zToon('#E4D9B3');
-    const acid = zGlow('#7CFF3B');
-    const acidBright = zGlow('#C8FF8A');
-    const acidDeep = zGlow('#57E625');
-    const acidSoft = zGlow('#9CFF5A', 0.26, true);
+    const acid = zGlow('#C9FF2E');
+    const acidBright = zGlow('#E8FF9E');
+    const acidDeep = zGlow('#A8D900');
+    const acidSoft = zGlow('#D4FF66', 0.26, true);
     const apronMat = clothMaterial('spitter-apron');
     const strapMat = zToon('#9E8C46');
 
@@ -892,7 +892,7 @@ class ProceduralZombieRig implements ZombieRig {
       [-0.21, -0.05, 0.0, 0.024, 0.11],
     ];
     for (const [x, y, z, r, h] of drips) {
-      b.cone(sac, r, h, zGlow('#8CFF45'), x, y - h / 2, z, Math.PI, 0, 0, { shadow: false }, 6);
+      b.cone(sac, r, h, zGlow('#C9FF2E'), x, y - h / 2, z, Math.PI, 0, 0, { shadow: false }, 6);
       b.sphere(sac, r * 0.9, acidBright, x, y - h - r * 0.3, z, 1, 1.2, 1, { shadow: false }, 6, 5);
     }
 
@@ -906,7 +906,7 @@ class ProceduralZombieRig implements ZombieRig {
         { x: 0.0, y: ty(0.78), z: -0.285, r: 0.042 },
         { x: -0.18, y: ty(0.8), z: -0.26, r: 0.034 },
       ],
-      '#8CFF45',
+      '#C9FF2E',
       '#D6FFA0',
     );
     this.pulseParts.push(...apronBlobs);
@@ -926,8 +926,8 @@ class ProceduralZombieRig implements ZombieRig {
         { x: -0.11, y: ty(1.21), z: 0.2, r: 0.05 },
         { x: 0.14, y: ty(1.18), z: 0.2, r: 0.04 },
       ],
-      '#C9FF4A',
-      '#F4FFB4',
+      '#E2FF00',
+      '#F7FFC2',
     );
     this.pulseParts.push(...spots);
     b.cone(this.torso, 0.028, 0.12, acid, 0.0, ty(0.97), 0.215, Math.PI, 0, 0, { shadow: false }, 6);
@@ -962,8 +962,8 @@ class ProceduralZombieRig implements ZombieRig {
     for (const side of [-1, 1] as const) {
       b.sphere(this.head, 0.068, skinDark, side * 0.24, -0.005, 0.015, 0.5, 1.0, 0.76, { outline: 1.1 }, 8, 6);
     }
-    this.addEye(0.055, 0.024, -0.2, 0.047, '#E4FF6A', '#1E2A12', 0.002);
-    this.addEye(-0.055, 0.024, -0.2, 0.047, '#E4FF6A', '#1E2A12', 0.002);
+    this.addEye(0.055, 0.024, -0.2, 0.047, '#E2FF00', '#1E2A12', 0.002);
+    this.addEye(-0.055, 0.024, -0.2, 0.047, '#E2FF00', '#1E2A12', 0.002);
     // Drooling mouth: 3D teeth + acid drool strand.
     for (let i = 0; i < 4; i++) {
       b.box(this.head, 0.019, 0.024, 0.014, tooth, -0.04 + i * 0.027, -0.083 - (i % 2) * 0.004, -0.232, 0.08, 0, (i - 1.5) * 0.08, { shadow: false });
@@ -1172,12 +1172,12 @@ class ProceduralZombieRig implements ZombieRig {
         { x: 0.5, y: ty(2.18), z: 0.08, r: 0.05 },
         { x: -0.5, y: ty(2.15), z: 0.1, r: 0.048 },
       ],
-      '#C9FF4A',
-      '#F4FFB4',
+      '#E2FF00',
+      '#F7FFC2',
     );
     this.pulseParts.push(...spots);
-    b.sphere(this.torso, 0.07, zGlow('#9CFF5A', 0.24, true), 0.36, ty(2.18), 0.27, 1.4, 1.4, 1.4, { shadow: false }, 10, 8);
-    b.sphere(this.torso, 0.065, zGlow('#9CFF5A', 0.24, true), 0.0, ty(2.67), 0.44, 1.4, 1.4, 1.4, { shadow: false }, 10, 8);
+    b.sphere(this.torso, 0.07, zGlow('#D4FF66', 0.24, true), 0.36, ty(2.18), 0.27, 1.4, 1.4, 1.4, { shadow: false }, 10, 8);
+    b.sphere(this.torso, 0.065, zGlow('#D4FF66', 0.24, true), 0.0, ty(2.67), 0.44, 1.4, 1.4, 1.4, { shadow: false }, 10, 8);
 
     // ---- Huge arms, spiked bracers, fists, left-arm chain ----
     this.armL.position.set(-0.64, ty(2.05), 0.0);
@@ -1269,10 +1269,10 @@ class ProceduralZombieRig implements ZombieRig {
     // Deep sockets + glowing crimson eyes.
     b.sphere(this.head, 0.09, zToon('#1B1A14'), 0.086, 0.04, -0.295, 1.15, 0.8, 0.35, { shadow: false }, 8, 6);
     b.sphere(this.head, 0.09, zToon('#1B1A14'), -0.086, 0.04, -0.295, 1.15, 0.8, 0.35, { shadow: false }, 8, 6);
-    this.addEye(0.086, 0.042, -0.3, 0.05, '#FF2A2A', '#2A0606', 0.001);
-    this.addEye(-0.086, 0.042, -0.3, 0.05, '#FF2A2A', '#2A0606', 0.001);
-    b.sphere(this.head, 0.02, zGlow('#FF9A7A'), 0.092, 0.052, -0.342, 1, 1, 0.5, { shadow: false }, 6, 5);
-    b.sphere(this.head, 0.02, zGlow('#FF9A7A'), -0.08, 0.052, -0.342, 1, 1, 0.5, { shadow: false }, 6, 5);
+    this.addEye(0.086, 0.042, -0.3, 0.05, '#FF2A85', '#2A0606', 0.001);
+    this.addEye(-0.086, 0.042, -0.3, 0.05, '#FF2A85', '#2A0606', 0.001);
+    b.sphere(this.head, 0.02, zGlow('#FF3B30'), 0.092, 0.052, -0.342, 1, 1, 0.5, { shadow: false }, 6, 5);
+    b.sphere(this.head, 0.02, zGlow('#FF3B30'), -0.08, 0.052, -0.342, 1, 1, 0.5, { shadow: false }, 6, 5);
     // Fangs: upper canines + lower tusks + jagged rows.
     for (const side of [-1, 1] as const) {
       b.cone(this.head, 0.028, 0.1, tooth, side * 0.13, -0.135, -0.325, Math.PI, 0, side * 0.1, { shadow: false }, 5);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PALETTE, addOutline, metalMaterial, toonMaterial } from './artKit';
+import { addOutline, metalMaterial, toonMaterial } from './artKit';
 import { autoRoundedBox, capsuleGeometry } from './geometryKit';
 import { createCartoonSMG } from './smgModel';
 import { createCartoonPistol } from './pistolModel';
@@ -118,7 +118,7 @@ function getFpOpticAssets(): FpOpticAssets {
     };
     fpOpticAssets = {
       glassMat: new THREE.MeshBasicMaterial({
-        color: '#9fe3ff',
+        color: '#00F0FF',
         transparent: true,
         opacity: 0.2,
         depthWrite: false,
@@ -126,7 +126,7 @@ function getFpOpticAssets(): FpOpticAssets {
         toneMapped: false,
       }),
       reticleMat: new THREE.MeshBasicMaterial({
-        color: '#ff4136',
+        color: '#E2FF00',
         transparent: true,
         opacity: 1,
         depthWrite: false,
@@ -201,21 +201,21 @@ function gunMaterials(): GunMaterials {
       light: metalMaterial('#56728e', { roughness: 0.26, metalness: 0.78, envMapIntensity: 1.1 }),
       grip: toonMaterial('#22303e', { roughness: 0.82, metalness: 0.05 }),
       wood: toonMaterial('#5b6470', { roughness: 0.82, metalness: 0.05 }),
-      accentBlue: toonMaterial(PALETTE.blue, { roughness: 0.82, metalness: 0.05 }),
-      accentRed: toonMaterial(PALETTE.red, { roughness: 0.82, metalness: 0.05 }),
-      glow: new THREE.MeshBasicMaterial({ color: new THREE.Color('#4fe3ff').multiplyScalar(1.5) }),
-      lens: new THREE.MeshBasicMaterial({ color: new THREE.Color('#4fe3ff').multiplyScalar(1.4) }),
+      accentBlue: toonMaterial('#00F0FF', { roughness: 0.55, metalness: 0.1, vibrant: true }),
+      accentRed: toonMaterial('#FF2A85', { roughness: 0.55, metalness: 0.1, vibrant: true }),
+      glow: new THREE.MeshBasicMaterial({ color: new THREE.Color('#00F0FF').multiplyScalar(1.35) }),
+      lens: new THREE.MeshBasicMaterial({ color: new THREE.Color('#00F0FF').multiplyScalar(1.25) }),
       blueSuit: toonMaterial('#2E333B'),
       blueSuitDark: toonMaterial('#22262D'),
       blueArmor: toonMaterial('#3A404A'),
       blueArmorLight: toonMaterial('#4E5663'),
-      blueTrim: toonMaterial('#1E88FF'),
+      blueTrim: toonMaterial('#00F0FF', { vibrant: true, roughness: 0.55, metalness: 0.1 }),
       blueGlove: toonMaterial('#262B33'),
       redShirt: toonMaterial('#D9CCB6'),
       redShirtCuff: toonMaterial('#C0B197'),
       redSkin: toonMaterial('#E9BC8F'),
-      redWrap: toonMaterial('#C93B2B'),
-      redWrapDark: toonMaterial('#9B2B1F'),
+      redWrap: toonMaterial('#FF2A85', { vibrant: true, roughness: 0.55, metalness: 0.1 }),
+      redWrapDark: toonMaterial('#FF3B30', { vibrant: true, roughness: 0.55, metalness: 0.1 }),
       redGlove: toonMaterial('#6E4E36'),
       redGloveDark: toonMaterial('#523926'),
     };

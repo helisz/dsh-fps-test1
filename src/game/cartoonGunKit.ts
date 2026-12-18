@@ -8,22 +8,22 @@ import { autoRoundedBox, detailRadial } from './geometryKit';
  * cyan-orange energy cells and black ink outlines).
  */
 export const CARTOON_COLORS = {
-  metal: '#5a5d62',
-  metalDark: '#2e3237',
-  metalLight: '#838890',
-  khaki: '#8c8563',
-  khakiDark: '#655f49',
-  khakiLight: '#a49c79',
-  orange: '#d96b27',
-  orangeDark: '#a34a19',
-  bandage: '#9e8b67',
-  bandageDark: '#786a4f',
-  olive: '#5c6044',
-  rubber: '#22252a',
-  hazard: '#e7b43a',
-  brass: '#d4a94b',
-  brassDark: '#9b7327',
-  shellRed: '#c93b2b',
+  metal: '#3f4852',
+  metalDark: '#1a1f25',
+  metalLight: '#8b98a6',
+  khaki: '#3b424b',
+  khakiDark: '#262c33',
+  khakiLight: '#596572',
+  orange: '#E2FF00',
+  orangeDark: '#A8BD00',
+  bandage: '#444c55',
+  bandageDark: '#2c333a',
+  olive: '#343c45',
+  rubber: '#111519',
+  hazard: '#E2FF00',
+  brass: '#e0c25a',
+  brassDark: '#9f8430',
+  shellRed: '#FF3B30',
 } as const;
 
 export interface CartoonTextures {
@@ -85,9 +85,9 @@ function paintHazard(ctx: CanvasRenderingContext2D, w: number, h: number): void 
   ctx.save();
   roundRect(ctx, 3, 5, w - 6, h - 10, 4);
   ctx.clip();
-  ctx.fillStyle = '#e7b43a';
+  ctx.fillStyle = '#E2FF00';
   ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = '#23211d';
+  ctx.strokeStyle = '#0A0C0F';
   ctx.lineWidth = 16;
   for (let x = -h; x < w + h; x += 34) {
     ctx.beginPath();
@@ -116,12 +116,12 @@ function paintWarning(ctx: CanvasRenderingContext2D, w: number, h: number): void
   ctx.lineTo(w - 10, h - 12);
   ctx.lineTo(10, h - 12);
   ctx.closePath();
-  ctx.fillStyle = '#e7b43a';
+  ctx.fillStyle = '#E2FF00';
   ctx.fill();
-  ctx.strokeStyle = '#211e19';
+  ctx.strokeStyle = '#0A0C0F';
   ctx.lineWidth = 8;
   ctx.stroke();
-  ctx.fillStyle = '#211e19';
+  ctx.fillStyle = '#0A0C0F';
   ctx.beginPath();
   ctx.arc(cx, h - 34, 6, 0, Math.PI * 2);
   ctx.fill();
@@ -169,11 +169,11 @@ function paintEnergy(ctx: CanvasRenderingContext2D, w: number, h: number): void 
   ctx.lineWidth = 3;
   ctx.stroke();
   const g = ctx.createLinearGradient(16, 0, w - 16, 0);
-  g.addColorStop(0, '#ff9f2e');
-  g.addColorStop(0.26, '#ffd45a');
-  g.addColorStop(0.48, '#fff1a8');
-  g.addColorStop(0.64, '#5cf2ff');
-  g.addColorStop(1, '#24d7ff');
+  g.addColorStop(0, '#E2FF00');
+  g.addColorStop(0.26, '#F2FF73');
+  g.addColorStop(0.48, '#FFFFFF');
+  g.addColorStop(0.64, '#59F6FF');
+  g.addColorStop(1, '#00F0FF');
   roundRect(ctx, 14, 15, w - 28, h - 30, 15);
   ctx.fillStyle = g;
   ctx.fill();
@@ -302,19 +302,19 @@ function getAssets(): CartoonAssets {
     khaki: toonMaterial(CARTOON_COLORS.khaki, { roughness: 0.82, metalness: 0.05 }),
     khakiDark: toonMaterial(CARTOON_COLORS.khakiDark, { roughness: 0.84, metalness: 0.05 }),
     khakiLight: toonMaterial(CARTOON_COLORS.khakiLight, { roughness: 0.8, metalness: 0.05 }),
-    orange: toonMaterial(CARTOON_COLORS.orange, { roughness: 0.82, metalness: 0.05 }),
-    orangeDark: toonMaterial(CARTOON_COLORS.orangeDark, { roughness: 0.84, metalness: 0.05 }),
+    orange: toonMaterial(CARTOON_COLORS.orange, { roughness: 0.55, metalness: 0.12, vibrant: true }),
+    orangeDark: toonMaterial(CARTOON_COLORS.orangeDark, { roughness: 0.6, metalness: 0.12, vibrant: true }),
     bandage: toonMaterial(CARTOON_COLORS.bandage, { roughness: 0.86, metalness: 0.02 }),
     bandageDark: toonMaterial(CARTOON_COLORS.bandageDark, { roughness: 0.88, metalness: 0.02 }),
     olive: toonMaterial(CARTOON_COLORS.olive, { roughness: 0.84, metalness: 0.05 }),
     rubber: toonMaterial(CARTOON_COLORS.rubber, { roughness: 0.88, metalness: 0.03 }),
-    hazard: toonMaterial(CARTOON_COLORS.hazard, { roughness: 0.8, metalness: 0.05 }),
+    hazard: toonMaterial(CARTOON_COLORS.hazard, { roughness: 0.55, metalness: 0.12, vibrant: true }),
     brass: toonMaterial(CARTOON_COLORS.brass, { roughness: 0.3, metalness: 0.78, envMapIntensity: 1.05 }),
     brassDark: toonMaterial(CARTOON_COLORS.brassDark, { roughness: 0.34, metalness: 0.78, envMapIntensity: 1.0 }),
-    shellRed: toonMaterial(CARTOON_COLORS.shellRed, { roughness: 0.55, metalness: 0.2 }),
-    glowCyan: new THREE.MeshBasicMaterial({ color: new THREE.Color('#4fe3ff').multiplyScalar(1.5), toneMapped: false }),
-    glowOrange: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff9f38').multiplyScalar(1.45), toneMapped: false }),
-    lensBlue: new THREE.MeshBasicMaterial({ color: new THREE.Color('#4fe3ff').multiplyScalar(1.4), toneMapped: false }),
+    shellRed: toonMaterial(CARTOON_COLORS.shellRed, { roughness: 0.5, metalness: 0.15, vibrant: true }),
+    glowCyan: new THREE.MeshBasicMaterial({ color: new THREE.Color('#00F0FF').multiplyScalar(1.35), toneMapped: false }),
+    glowOrange: new THREE.MeshBasicMaterial({ color: new THREE.Color('#E2FF00').multiplyScalar(1.25), toneMapped: false }),
+    lensBlue: new THREE.MeshBasicMaterial({ color: new THREE.Color('#00F0FF').multiplyScalar(1.25), toneMapped: false }),
   };
   assetCache = { mats, tex };
   return assetCache;
