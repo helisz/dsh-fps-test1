@@ -1786,28 +1786,97 @@ export class Game implements ZombieHost, DestinyHost {
     this.bots = [];
   }
 
+  /**
+   * Pick a spawn point that never overlaps a living combatant. Spawn pads are often
+   * only ~1.6m apart, so prefer a clear pad, then fall back to a collision-free offset
+   * around the team spawn cluster instead of ever returning an occupied pad.
+   */
   private pickFreeSpawn(team: Team, excludeId?: string): { x: number; z: number } {
     const spawns = this.world.spawns[team];
+    if (!spawns || spawns.length === 0) return { x: 0, z: 0 };
     const occupied = this.getCombatants().filter((c) => c.alive && c.id !== excludeId);
-    if (spawns.length <= 1) return { x: spawns[0].x, z: spawns[0].z };
-    const distances: number[] = [];
-    let bestMinDist = -Infinity;
-    for (const spawn of spawns) {
-      let minDist = Infinity;
-      for (const c of occupied) {
-        const d = Math.hypot(c.x - spawn.x, c.z - spawn.z);
-        if (d < minDist) minDist = d;
-      }
-      distances.push(minDist);
-      if (minDist > bestMinDist) bestMinDist = minDist;
+    const forPlayer = excludeId === this.player.id;
+    const playerAlive = this.player.alive && this.player.id !== excludeId;
+    const HARD_SEP = 1.35;
+    const HARD_PLAYER_SEP = forPlayer ? 2.1 : 2.6;
+    const PREF_SEP = forPlayer ? 4.0 : 3.2;
+    const PREF_PLAYER_SEP = forPlayer ? 4.0 : 6.5;
+
+    interface Candidate {
+      x: number;
+      z: number;
+      min: number;
+      playerDist: number;
     }
-    // Random among safe pads: skip pads close to living combatants, but don't always
-    // pick the single farthest pad so respawns stay varied.
-    const safeThreshold = Number.isFinite(bestMinDist) ? Math.max(4, bestMinDist * 0.6) : 0;
-    const candidates = spawns.filter((_, i) => distances[i] >= safeThreshold);
-    const pool = candidates.length > 0 ? candidates : spawns;
-    const chosen = pool[Math.floor(Math.random() * pool.length)];
-    return { x: chosen.x, z: chosen.z };
+    const scorePoint = (x: number, z: number): Candidate => {
+      let min = Infinity;
+      let playerDist = Infinity;
+      for (const c of occupied) {
+        const d = Math.hypot(c.x - x, c.z - z);
+        if (d < min) min = d;
+        if (playerAlive && c.id === this.player.id && d < playerDist) playerDist = d;
+      }
+      return { x, z, min, playerDist };
+    };
+    const feasible = (c: Candidate, strict: boolean): boolean => {
+      if (occupied.length === 0) return true;
+      if (forPlayer) return c.min >= (strict ? PREF_SEP : HARD_PLAYER_SEP);
+      if (c.min < (strict ? PREF_SEP : HARD_SEP)) return false;
+      if (playerAlive && Number.isFinite(c.playerDist)) {
+        return c.playerDist >= (strict ? PREF_PLAYER_SEP : HARD_PLAYER_SEP);
+      }
+      return true;
+    };
+    const padCandidates = spawns.map((spawn) => scorePoint(spawn.x, spawn.z));
+    const strictPool = padCandidates.filter((c) => feasible(c, true));
+    if (strictPool.length > 0) {
+      const chosen = strictPool[Math.floor(Math.random() * strictPool.length)];
+      return { x: chosen.x, z: chosen.z };
+    }
+    const safePool = padCandidates.filter((c) => feasible(c, false));
+    if (safePool.length > 0) {
+      const chosen = safePool[Math.floor(Math.random() * safePool.length)];
+      return { x: chosen.x, z: chosen.z };
+    }
+
+    // Every standard pad is crowded: search collision-free offsets around the pads.
+    const offsets: Candidate[] = [];
+    const radii = [1.35, 1.95, 2.6, 3.3];
+    for (const spawn of spawns) {
+      const padY = this.world.groundHeight(spawn.x, spawn.z);
+      for (const radius of radii) {
+        for (let i = 0; i < 10; i++) {
+          const angle = (i / 10) * Math.PI * 2 + radius * 0.37;
+          const x = spawn.x + Math.cos(angle) * radius;
+          const z = spawn.z + Math.sin(angle) * radius;
+          if (!this.world.isPointClear(x, z, PLAYER_RADIUS + 0.14)) continue;
+          if (Math.abs(this.world.groundHeight(x, z) - padY) > 0.4) continue;
+          const cand = scorePoint(x, z);
+          if (occupied.length === 0 || (cand.min >= HARD_SEP && (!playerAlive || !Number.isFinite(cand.playerDist) || cand.playerDist >= HARD_PLAYER_SEP))) {
+            offsets.push(cand);
+          }
+        }
+      }
+    }
+    if (offsets.length > 0) {
+      const strictOffsets = offsets.filter((c) => feasible(c, true));
+      const pool = strictOffsets.length > 0 ? strictOffsets : offsets;
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      return { x: chosen.x, z: chosen.z };
+    }
+
+    // Last resort: take the measurement-farthest pad rather than a random occupied one.
+    let best = padCandidates[0];
+    let bestScore = -Infinity;
+    for (const c of padCandidates) {
+      let score = Number.isFinite(c.min) ? c.min : 100;
+      if (!forPlayer && playerAlive && Number.isFinite(c.playerDist)) score += Math.min(c.playerDist, 12) * 2;
+      if (score > bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    return { x: best.x, z: best.z };
   }
 
   private resetPlayerAt(spawn: { x: number; z: number }): void {
@@ -1880,6 +1949,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.viewModel.reset();
     this.camera.fov = this.settings.fov;
     this.camera.updateProjectionMatrix();
+    this.separateActors();
   }
 
   private respawnBot(bot: Bot): void {
@@ -1887,6 +1957,7 @@ export class Game implements ZombieHost, DestinyHost {
     const classId = TDM_CLASS_ORDER[Math.floor(Math.random() * TDM_CLASS_ORDER.length)];
     bot.respawn(spawn, this.world.spawnFacingYaw(bot.team, spawn), classId);
     this.effects.spawnRespawnBeacon(spawn.x, bot.y, spawn.z, bot.team, SPAWN_PROTECTION_TIME);
+    this.separateActors();
   }
 
   private bumpStat(id: string, key: 'kills' | 'deaths'): void {
@@ -4352,13 +4423,13 @@ export class Game implements ZombieHost, DestinyHost {
         let dx = b.x - a.x;
         let dz = b.z - a.z;
         let dist = Math.hypot(dx, dz);
-        if (dist >= 0.72) continue;
+        if (dist >= 0.95) continue;
         if (dist < 1e-4) {
           dx = 1;
           dz = 0;
           dist = 1;
         }
-        const push = (0.72 - dist) * 0.5;
+        const push = (0.95 - dist) * 0.5;
         const nx = (dx / dist) * push;
         const nz = (dz / dist) * push;
         const ra = world.collideMove(a.x - nx, a.z - nz, 0.38, a.y);
@@ -4382,13 +4453,13 @@ export class Game implements ZombieHost, DestinyHost {
         let dx = bot.x - this.player.x;
         let dz = bot.z - this.player.z;
         let dist = Math.hypot(dx, dz);
-        if (dist >= 0.68) continue;
+        if (dist >= 1.05) continue;
         if (dist < 1e-4) {
           dx = 1;
           dz = 0;
           dist = 1;
         }
-        const push = 0.7 - dist;
+        const push = 1.08 - dist;
         const nx = bot.x + (dx / dist) * push;
         const nz = bot.z + (dz / dist) * push;
         const r = world.collideMove(nx, nz, 0.38, bot.y);

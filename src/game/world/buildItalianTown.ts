@@ -718,7 +718,7 @@ export function buildItalianTown(
     return obj;
   };
   const centeredBox = (cx: number, baseY: number, cz: number, w: number, h: number, d: number): THREE.Box3 =>
-    makeBox(cx - w / 2, baseY, cz - d / 2, cx + w / 2, baseY + h, cz + d / 2);
+    makeBox(cx - w / 2, cx + w / 2, baseY, baseY + h, cz - d / 2, cz + d / 2);
 
   const addMesh = <T extends THREE.BufferGeometry>(
     geo: T,
@@ -878,10 +878,45 @@ export function buildItalianTown(
   // -------------------------------------------------------------------------
   // 2. Terrain, prefabricated concrete slab plaza, energy beacon basin, ramps
   // -------------------------------------------------------------------------
-  const outerTerrainTex = makeConcreteTexture('#77838b', 'rgba(30,38,44,0.35)', 43);
-  outerTerrainTex.repeat.set(8, 8);
+  const snowGroundTex = canvasTexture(
+    512,
+    512,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#dfe7ec';
+      ctx.fillRect(0, 0, w, h);
+      const srng = mulberry32(3141);
+      for (let i = 0; i < 26; i++) {
+        const x = srng() * w;
+        const y = srng() * h;
+        const r = 30 + srng() * 90;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, srng() > 0.5 ? 'rgba(255,255,255,0.45)' : 'rgba(130,152,168,0.24)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      for (let i = 0; i < 500; i++) {
+        ctx.fillStyle = srng() > 0.5 ? 'rgba(255,255,255,0.55)' : 'rgba(120,142,158,0.28)';
+        ctx.beginPath();
+        ctx.arc(srng() * w, srng() * h, 0.6 + srng() * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(145,166,182,0.24)';
+      for (let i = 0; i < 10; i++) {
+        ctx.lineWidth = 2 + srng() * 4;
+        const y = srng() * h;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(w * 0.3, y + 18, w * 0.7, y - 16, w, y + 6);
+        ctx.stroke();
+      }
+    },
+    { repeat: [10, 10], srgb: true, anisotropy: 4 },
+  );
+  snowGroundTex.wrapS = THREE.RepeatWrapping;
+  snowGroundTex.wrapT = THREE.RepeatWrapping;
   const outerTerrainMat = track(
-    standardMaterial('#a9b4bc', { map: outerTerrainTex, roughness: 0.96, metalness: 0.02, envMapIntensity: 0.3 }),
+    standardMaterial('#dce5eb', { map: snowGroundTex, roughness: 0.94, metalness: 0.02, envMapIntensity: 0.45 }),
   ) as THREE.MeshStandardMaterial;
   outerTerrainMat.userData.worldRealistic = true;
   const outerPlane = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), outerTerrainMat);
@@ -1177,14 +1212,14 @@ export function buildItalianTown(
 
       // Exposed steel truss / outrigger frame on one facade + roof catwalk grating.
       const trussSide = (idx % 2 === 0 ? -1 : 1) as 1 | -1;
-      const tx = def.x + trussSide * (def.w / 2 + 0.2);
+      const tx = def.x + trussSide * (def.w / 2 + 0.05);
       for (const dz of [-def.d * 0.3, def.d * 0.3]) {
-        bBox(m.anodized, 0.16, def.h + 0.5, 0.16, tx, baseY + (def.h + 0.5) / 2, def.z + dz);
+        bBox(m.anodized, 0.1, def.h + 0.5, 0.12, tx, baseY + (def.h + 0.5) / 2, def.z + dz);
       }
       for (let i = 0; i < 2; i++) {
         const y0 = baseY + def.h * (0.25 + i * 0.45);
-        bBox(m.anodized, 0.14, 0.14, def.d * 0.6, tx, y0, def.z);
-        bBox(m.anodized, 0.12, 0.12, Math.hypot(def.h * 0.45, def.d * 0.6) * 0.78, tx, y0 + def.h * 0.21, def.z, 'VisualOnly', 0.76 * (i === 0 ? 1 : -1), 0, 0);
+        bBox(m.anodized, 0.09, 0.11, def.d * 0.6, tx, y0, def.z);
+        bBox(m.anodized, 0.08, 0.1, Math.hypot(def.h * 0.45, def.d * 0.6) * 0.78, tx, y0 + def.h * 0.21, def.z, 'VisualOnly', 0.76 * (i === 0 ? 1 : -1), 0, 0);
       }
       // Catwalk strip on roof side (grate + railing posts).
       const catX = def.x + trussSide * (def.w * 0.5 - 0.42);
@@ -1197,16 +1232,16 @@ export function buildItalianTown(
       const pipeX = def.x - trussSide * (def.w / 2 - 0.38);
       for (let i = 0; i < 2; i++) {
         const off = i * 0.3 - 0.15;
-        const pipe = addMesh(new THREE.CylinderGeometry(0.09, 0.09, def.h - 0.4, 12), i === 0 ? m.anodized : m.metalDark, pipeX + off, baseY + def.h / 2 + 0.1, def.z + def.d / 2 + 0.11);
+        const pipe = addMesh(new THREE.CylinderGeometry(0.065, 0.065, def.h - 0.4, 12), i === 0 ? m.anodized : m.metalDark, pipeX + off, baseY + def.h / 2 + 0.1, def.z + def.d / 2 + 0.045);
         pipe.castShadow = true;
         // elbow to roof
-        bBox(m.anodized, 0.19, 0.19, 0.12, pipeX + off, baseY + 0.55, def.z + def.d / 2 + 0.12);
+        bBox(m.anodized, 0.15, 0.15, 0.07, pipeX + off, baseY + 0.55, def.z + def.d / 2 + 0.035);
       }
       for (let i = 0; i < 3; i++) {
-        bBox(m.carbon, 0.62, 0.1, 0.12, pipeX, baseY + 1.2 + i * 1.55, def.z + def.d / 2 + 0.08);
+        bBox(m.carbon, 0.54, 0.09, 0.07, pipeX, baseY + 1.2 + i * 1.55, def.z + def.d / 2 + 0.035);
       }
       // Horizontal roof-edge pipe.
-      addMesh(new THREE.CylinderGeometry(0.1, 0.1, def.d + 0.4, 12), m.metalDark, def.x - trussSide * (def.w / 2 - 0.35), baseY + def.h + 0.24, def.z, 'VisualOnly', Math.PI / 2, 0, 0);
+      addMesh(new THREE.CylinderGeometry(0.08, 0.08, def.d + 0.1, 12), m.metalDark, def.x - trussSide * (def.w / 2 - 0.35), baseY + def.h + 0.24, def.z, 'VisualOnly', Math.PI / 2, 0, 0);
 
       // Ribbon windows / glowing slit panels on facades.
       const faces: Array<'n' | 's' | 'e' | 'w'> = ['n', 's', 'e', 'w'];
@@ -1256,11 +1291,10 @@ export function buildItalianTown(
         }
         bBox(accent, alongX ? doorW + 0.16 : 0.12, 0.065, alongX ? 0.12 : doorW + 0.16, alongX ? fx : fx + sign * nOff, baseY + doorH + 0.06, alongX ? fz + sign * nOff : fz, 'VisualOnly', 0, 0, 0, false);
         // steel canopy over door
-        const canY = baseY + doorH + 0.45;
+        const canY = baseY + doorH + 0.95;
         const cw = alongX ? 2.3 : 1.15;
-        const cd = alongX ? 1.15 : 2.3;
-        bBox(m.grate, cw, 0.07, cd, alongX ? fx : fx + sign * 0.56, canY, alongX ? fz + sign * 0.56 : fz);
-        bBox(m.carbon, alongX ? 0.06 : 2.2, 0.07, alongX ? 2.2 : 0.06, alongX ? fx : fx + sign * 0.18, canY - 0.01, alongX ? fz + sign * 0.18 : fz);
+        bBox(m.grate, cw, 0.07, 0.78, alongX ? fx : fx + sign * 0.38, canY, alongX ? fz + sign * 0.38 : fz);
+        bBox(m.carbon, alongX ? 2.0 : 0.06, 0.07, alongX ? 0.06 : 2.0, alongX ? fx : fx + sign * 0.03, canY - 0.01, alongX ? fz + sign * 0.03 : fz);
         // threshold hazard mat
         const matMesh = tagLayer(new THREE.Mesh(new THREE.PlaneGeometry(alongX ? 1.9 : 0.7, alongX ? 0.7 : 1.9), m.hazardOrange), 'VisualOnly');
         matMesh.rotation.x = -Math.PI / 2;
@@ -1477,20 +1511,20 @@ export function buildItalianTown(
 
   // Concrete buttresses / truss fins along the north wall (visual rhythm).
   for (let x = -30; x <= 30; x += 10) {
-    bBox(m.carbonMid, 0.9, 5.6, 0.5, x, 2.8, -ITALIAN_HALF_Z + 0.3);
-    bBox(m.anodized, 0.7, 0.4, 0.7, x, 5.72, -ITALIAN_HALF_Z + 0.3);
+    bBox(m.carbonMid, 0.72, 5.2, 0.08, x, 2.6, -ITALIAN_HALF_Z + 0.04);
+    bBox(m.anodized, 0.8, 0.16, 0.1, x, 5.18, -ITALIAN_HALF_Z + 0.05);
   }
   for (let z = -18; z <= 18; z += 9) {
-    bBox(m.carbonMid, 0.5, 5.6, 0.9, ITALIAN_HALF_X - 0.3, 2.8, z);
-    bBox(m.anodized, 0.7, 0.4, 0.7, ITALIAN_HALF_X - 0.3, 5.72, z);
+    bBox(m.carbonMid, 0.08, 5.2, 0.72, ITALIAN_HALF_X - 0.04, 2.6, z);
+    bBox(m.anodized, 0.1, 0.16, 0.8, ITALIAN_HALF_X - 0.05, 5.18, z);
   }
 
   // Corner signal pylons (replacing Mediterranean watchtowers) — visual only outside play bounds.
   const towerCoords: Array<[number, number]> = [
-    [15.6, -25.4],
-    [37.4, -25.4],
-    [37.4, -9.6],
-    [-13.8, -25.4],
+    [15.6, -26.4],
+    [38.6, -26.4],
+    [38.6, -9.6],
+    [-13.8, -26.4],
   ];
   towerCoords.forEach(([tx, tz], index) => {
     const accent = index % 2 === 0 ? m.neonAcid : m.neonCyan;
@@ -1524,6 +1558,81 @@ export function buildItalianTown(
     }
   });
 
+  // Snow-capped alpine range surrounding the research campus (cold alien peaks in the fog).
+  const snowCapTex = canvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#edf3f7';
+      ctx.fillRect(0, 0, w, h);
+      const srng = mulberry32(2718);
+      for (let i = 0; i < 18; i++) {
+        const x = srng() * w;
+        const y = srng() * h;
+        const r = 16 + srng() * 38;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, srng() > 0.5 ? 'rgba(170,193,211,0.32)' : 'rgba(255,255,255,0.55)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+    },
+    { repeat: [2, 2], srgb: true },
+  );
+  snowCapTex.wrapS = THREE.RepeatWrapping;
+  snowCapTex.wrapT = THREE.RepeatWrapping;
+  const mountainRockMat = track(
+    standardMaterial('#8c99a5', { map: makeRockTexture(), roughness: 0.95, metalness: 0.02, envMapIntensity: 0.35 }),
+  ) as THREE.MeshStandardMaterial;
+  mountainRockMat.userData.worldRealistic = true;
+  const snowCapMat = track(
+    standardMaterial('#f0f5f8', {
+      map: snowCapTex,
+      roughness: 0.86,
+      metalness: 0.0,
+      envMapIntensity: 0.55,
+      emissive: new THREE.Color('#5d7388'),
+      emissiveIntensity: 0.12,
+    }),
+  ) as THREE.MeshStandardMaterial;
+  snowCapMat.userData.worldRealistic = true;
+  const addSnowMountain = (mx: number, mz: number, radius: number, height: number, seed: number) => {
+    const local = mulberry32(seed);
+    const group = new THREE.Group();
+    group.position.set(mx, -1.4, mz);
+    group.rotation.y = local() * Math.PI * 2;
+    const addPeak = (ox: number, oz: number, r: number, h: number, snow = true) => {
+      const sides = 6 + Math.floor(local() * 3);
+      const rock = new THREE.Mesh(new THREE.ConeGeometry(r, h, sides, 3), mountainRockMat);
+      rock.position.set(ox, h / 2, oz);
+      rock.scale.z = 0.78 + local() * 0.3;
+      rock.castShadow = false;
+      rock.receiveShadow = false;
+      group.add(rock);
+      if (snow) {
+        const capH = h * (0.34 + local() * 0.1);
+        const capR = r * (capH / h) * 1.08 + 0.5;
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(capR, capH, sides, 2), snowCapMat);
+        cap.position.set(ox, h - capH / 2 + 0.25, oz);
+        cap.scale.z = rock.scale.z;
+        cap.castShadow = false;
+        cap.receiveShadow = false;
+        group.add(cap);
+      }
+    };
+    addPeak(0, 0, radius, height, true);
+    addPeak(radius * 0.55, radius * 0.22, radius * 0.56, height * 0.62, true);
+    addPeak(-radius * 0.48, -radius * 0.18, radius * 0.48, height * 0.54, true);
+    scene.add(group);
+  };
+  const mountainSpecs: Array<[number, number, number, number]> = [
+    [-58, -52, 20, 27], [-24, -62, 25, 36], [12, -58, 21, 31], [44, -50, 18, 24],
+    [62, -22, 20, 30], [60, 12, 18, 26], [56, 40, 20, 29], [26, 56, 19, 27],
+    [-8, 62, 24, 34], [-40, 54, 19, 26], [-62, 26, 18, 25], [-64, -14, 21, 31],
+    [-82, -38, 28, 41], [78, -42, 26, 39], [76, 34, 25, 36], [-10, 84, 30, 43],
+  ];
+  mountainSpecs.forEach(([mx, mz, radius, height], i) => addSnowMountain(mx, mz, radius, height, 700 + i * 17));
+
   // Jagged cold alien rock formations + moss shelves outside the walls.
   const rng = mulberry32(9042);
   const rockPositions: Array<[number, number, number, number]> = [
@@ -1534,7 +1643,7 @@ export function buildItalianTown(
   rockPositions.forEach(([rx, rz, rw, rh], i) => {
     const rock = bBlock(i % 3 === 0 ? m.rock : m.rockDark, rw, rh, rw * (0.72 + (i % 4) * 0.08), rx, rh / 2 - 0.4, rz, 'VisualOnly', rng() * 1.4, rw * 0.22, (rng() - 0.5) * 0.18, (rng() - 0.5) * 0.16);
     rock.castShadow = false;
-    const cap = bBlock(m.moss, rw * 0.58, 0.22, rw * 0.44, rx + (rng() - 0.5) * 1.2, rh * 0.94 - 0.4, rz + (rng() - 0.5) * 1.2, 'VisualOnly', rng() * 1.2, 0.14);
+    const cap = bBlock(i % 2 === 0 ? snowCapMat : m.moss, rw * 0.58, 0.22, rw * 0.44, rx + (rng() - 0.5) * 1.2, rh * 0.94 - 0.4, rz + (rng() - 0.5) * 1.2, 'VisualOnly', rng() * 1.2, 0.14);
     cap.castShadow = false;
   });
 
