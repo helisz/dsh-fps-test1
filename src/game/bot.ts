@@ -29,7 +29,7 @@ import type {
   WeaponDef,
   WeaponId,
 } from './types';
-import type { BotRig } from './characterModel';
+import type { BotAnimEvent, BotRig } from './characterModel';
 import { createBotRig } from './characterModel';
 
 type BotMode = 'advance' | 'investigate' | 'chase' | 'strafe' | 'hold';
@@ -132,7 +132,9 @@ export class Bot implements Combatant {
   private airborne = false;
   private nextJumpAt = 0;
   private nextObstacleJumpAt = 0;
-  private stepDistance = 0;
+  private jumpWindupKind: 'obstacle' | 'tactical' | null = null;
+  private jumpWindupAt = 0;
+  private rigAccum = 0;
   private stuckTime = 0;
   private scanSeed: number;
 
@@ -172,12 +174,43 @@ export class Bot implements Combatant {
     this.scanSeed = Math.random() * 10;
     this.zigzagPhase = Math.random() * Math.PI * 2;
     this.rig = createBotRig(team, weaponId);
+    this.bindRigEvents();
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;
     game.world.scene.add(this.rig.root);
     this.nextThinkAt = game.time + 0.05 + Math.random() * 0.12;
     this.protectedUntil = game.time + SPAWN_PROTECTION_TIME;
     if (!destinyEnemy) this.scheduleClassAction(game.time);
+  }
+
+  private bindRigEvents(): void {
+    this.rig.onEvent = (event) => this.handleAnimEvent(event);
+  }
+
+  private handleAnimEvent(event: BotAnimEvent): void {
+    if (!this.alive) return;
+    if (event === 'footstep') {
+      this.game.audio.footstep(
+        false,
+        this.game.world.surfaceAt(this.x, this.z, this.y),
+        { x: this.x, y: this.y + 0.1, z: this.z },
+        0.9,
+      );
+      return;
+    }
+    const kind =
+      event === 'reloadOut'
+        ? 'magOut'
+        : event === 'reloadIn'
+          ? 'magIn'
+          : event === 'reloadRack'
+            ? 'rack'
+            : event;
+    this.game.audio.botMech(kind, this.weaponId, {
+      x: this.x,
+      y: this.y + 1.0,
+      z: this.z,
+    });
   }
 
   /** Destiny mode: red-side grunts have level-scaled health, no shield and no regeneration. */
@@ -238,6 +271,7 @@ export class Bot implements Combatant {
       if (mesh.geometry && !mesh.geometry.userData?.shared) mesh.geometry.dispose();
     });
     this.rig = createBotRig(this.team, weaponId);
+    this.bindRigEvents();
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;
     this.game.world.scene.add(this.rig.root);
@@ -286,7 +320,9 @@ export class Bot implements Combatant {
     this.airborne = false;
     this.nextJumpAt = this.game.time + 2.5 + Math.random() * 3.0;
     this.nextObstacleJumpAt = 0;
-    this.stepDistance = 0;
+    this.jumpWindupKind = null;
+    this.jumpWindupAt = 0;
+    this.rigAccum = 0;
     this.nextPathRefreshAt = 0;
     this.rig.reset();
     this.rig.root.visible = true;
@@ -315,6 +351,25 @@ export class Bot implements Combatant {
     this.rig.triggerFlinch(headshot, side, front, strength);
   }
 
+  /** Direction-aware shield hit reaction: white flash + shoulder shock + braces. */
+  shieldHit(fromDirection?: { x: number; z: number }): void {
+    if (!this.alive) return;
+    let side = 0;
+    let front = 1;
+    if (fromDirection) {
+      const len = Math.hypot(fromDirection.x, fromDirection.z) || 1;
+      const sx = -fromDirection.x / len;
+      const sz = -fromDirection.z / len;
+      const rightX = Math.cos(this.yaw);
+      const rightZ = -Math.sin(this.yaw);
+      const forwardX = -Math.sin(this.yaw);
+      const forwardZ = -Math.cos(this.yaw);
+      side = Math.max(-1, Math.min(1, sx * rightX + sz * rightZ));
+      front = Math.max(-1, Math.min(1, sx * forwardX + sz * forwardZ));
+    }
+    this.rig.triggerShieldHit(side, front);
+  }
+
   /** Brief full-body white flash when a protected spawn absorbs a hit. */
   flashProtected(): void {
     if (!this.alive) return;
@@ -330,6 +385,8 @@ export class Bot implements Combatant {
     this.blindUntil = 0;
     this.classActionKind = null;
     this.classActionAt = 0;
+    this.jumpWindupKind = null;
+    this.jumpWindupAt = 0;
     let sign = Math.random() > 0.5 ? 1 : -1;
     let side = (Math.random() * 2 - 1) * 0.5;
     let front = 0;
@@ -703,7 +760,7 @@ export class Bot implements Combatant {
 
   /** Hop onto/over low cover when forward movement is blocked by a jumpable obstacle. */
   private maybeJumpLowCover(ux: number, uz: number, moved: number, step: number): void {
-    if (this.airborne || this.game.time < this.nextObstacleJumpAt) return;
+    if (this.airborne || this.game.time < this.nextObstacleJumpAt || this.jumpWindupKind) return;
     if (moved >= step * 0.5) return;
     const probe = BOT_RADIUS + 0.22;
     const top = this.game.world.coverTopAt(
@@ -713,11 +770,25 @@ export class Bot implements Combatant {
       PLAYER_JUMP_HEIGHT,
     );
     if (top === null) return;
+    this.jumpWindupKind = 'obstacle';
+    this.jumpWindupAt = this.game.time + 0.13;
+    this.rig.triggerJumpWindup();
+    this.nextObstacleJumpAt = this.game.time + 1.03;
+    this.nextJumpAt = Math.max(this.nextJumpAt, this.game.time + 0.73);
+  }
+
+  /** Executes a queued jump after its brief crouch anticipation finishes. */
+  private launchPendingJump(now: number): void {
+    const kind = this.jumpWindupKind;
+    this.jumpWindupKind = null;
+    if (!kind || this.airborne || !this.alive) return;
     this.airborne = true;
     this.velY = PLAYER_JUMP_VELOCITY;
     this.game.audio.jump({ x: this.x, y: this.y + 0.1, z: this.z });
-    this.nextObstacleJumpAt = this.game.time + 0.9;
-    this.nextJumpAt = Math.max(this.nextJumpAt, this.game.time + 0.6);
+    if (kind === 'obstacle') {
+      this.nextObstacleJumpAt = Math.max(this.nextObstacleJumpAt, now + 0.9);
+      this.nextJumpAt = Math.max(this.nextJumpAt, now + 0.6);
+    }
   }
 
   private followPath(now: number, dt: number, speed: number): { moved: number; arrived: boolean } {
@@ -829,8 +900,15 @@ export class Bot implements Combatant {
   update(dt: number): void {
     const now = this.game.time;
     if (!this.alive) {
-      this.rig.updateDeath(dt);
       this.speedRatio = 0;
+      const pdx = this.x - this.game.player.x;
+      const pdz = this.z - this.game.player.z;
+      const far = pdx * pdx + pdz * pdz > 34 * 34;
+      this.rigAccum += dt;
+      if (!far || this.rigAccum >= 1 / 30 - 1e-4) {
+        this.rig.updateDeath(Math.min(0.1, this.rigAccum));
+        this.rigAccum = 0;
+      }
       return;
     }
     this.vitals.update(dt);
@@ -869,6 +947,9 @@ export class Bot implements Combatant {
     if (now >= this.nextThinkAt) {
       if (!blinded) this.think(now);
       this.nextThinkAt = now + diff.thinkMin + Math.random() * (diff.thinkMax - diff.thinkMin);
+    }
+    if (this.jumpWindupKind && now >= this.jumpWindupAt) {
+      this.launchPendingJump(now);
     }
 
     let speed = BOT_WALK_SPEED * diff.moveSpeedMult;
@@ -979,6 +1060,7 @@ export class Bot implements Combatant {
     // Tactical combat hops: Easy rarely jumps, Normal hops occasionally, Hard is agile during strafe/chase.
     if (
       !this.airborne &&
+      !this.jumpWindupKind &&
       !this.isSniper &&
       !blinded &&
       moved > 0.005 &&
@@ -989,9 +1071,9 @@ export class Bot implements Combatant {
       const hopChance = diff.erraticStrength > 0.7 ? 0.52 : diff.erraticStrength > 0.2 ? 0.24 : 0.06;
       const baseCd = diff.erraticStrength > 0.7 ? 2.5 : diff.erraticStrength > 0.2 ? 4.8 : 9.5;
       if (Math.random() < hopChance) {
-        this.airborne = true;
-        this.velY = PLAYER_JUMP_VELOCITY;
-        this.game.audio.jump({ x: this.x, y: this.y + 0.1, z: this.z });
+        this.jumpWindupKind = 'tactical';
+        this.jumpWindupAt = now + 0.13;
+        this.rig.triggerJumpWindup();
       }
       this.nextJumpAt = now + baseCd + Math.random() * 2.2;
     }
@@ -1062,9 +1144,29 @@ export class Bot implements Combatant {
       ? Math.max(0, Math.min(1, (now - this.reloadStart) / Math.max(0.1, this.reloadUntil - this.reloadStart)))
       : 0;
 
+    // Rig animation LOD: distant BOTs animate at ~30 Hz while physics/AI keep full rate.
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;
-    this.rig.update(dt, {
+    this.rigAccum += dt;
+    const pdx = this.x - this.game.player.x;
+    const pdz = this.z - this.game.player.z;
+    const farFromPlayer = pdx * pdx + pdz * pdz > 30 * 30;
+    if (farFromPlayer && this.rigAccum < 1 / 30 - 1e-4) return;
+    const rigDt = Math.min(0.1, farFromPlayer ? this.rigAccum : dt);
+    this.rigAccum = 0;
+
+    // Sample ground under each foot + ahead/behind for slope-aligned foot lock.
+    const world = this.game.world;
+    const sampleGround = (ox: number, oz: number) => {
+      const h = world.groundHeight(this.x + ox, this.z + oz, this.y) - this.y;
+      return Math.max(-0.45, Math.min(0.45, h));
+    };
+    const groundLeft = this.airborne ? 0 : sampleGround(-rightX * 0.18, -rightZ * 0.18);
+    const groundRight = this.airborne ? 0 : sampleGround(rightX * 0.18, rightZ * 0.18);
+    const groundFront = this.airborne ? 0 : sampleGround(forwardX * 0.3, forwardZ * 0.3);
+    const groundBack = this.airborne ? 0 : sampleGround(-forwardX * 0.3, -forwardZ * 0.3);
+
+    this.rig.update(rigDt, {
       speedRatio: this.speedRatio,
       speed: groundSpeed,
       forwardRatio,
@@ -1078,20 +1180,12 @@ export class Bot implements Combatant {
       reloading: this.reloading,
       reloadProgress,
       blinded: now < this.blindUntil,
+      classId: this.classId,
+      healthRatio: this.vitals.health / Math.max(1, this.vitals.maxHealth),
+      groundLeft,
+      groundRight,
+      groundFront,
+      groundBack,
     });
-    if (!this.airborne && moved > 0.002) {
-      this.stepDistance += moved;
-      if (this.stepDistance >= 2.3) {
-        this.stepDistance = 0;
-        this.game.audio.footstep(
-          false,
-          this.game.world.surfaceAt(this.x, this.z, this.y),
-          { x: this.x, y: this.y + 0.1, z: this.z },
-          0.9,
-        );
-      }
-    } else if (!this.airborne) {
-      this.stepDistance = Math.min(this.stepDistance, 1.4);
-    }
   }
 }

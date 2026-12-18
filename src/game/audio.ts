@@ -1139,6 +1139,36 @@ export class AudioManager {
     this.play2d('reload_done', { gain: 0.7, detune: (Math.random() - 0.5) * 40 });
   }
 
+  /** Spatial weapon-mechanism cue for BOT reloads, pump actions and bolt cycles. */
+  botMech(
+    kind: 'magOut' | 'magIn' | 'rack' | 'pump' | 'bolt',
+    _weaponId: WeaponId,
+    spatial?: Spatial,
+  ): void {
+    const spec =
+      kind === 'magOut'
+        ? { name: 'reload_mag', gain: 0.5, rate: 0.9 }
+        : kind === 'magIn'
+          ? { name: 'reload_mag', gain: 0.58, rate: 1.06 }
+          : kind === 'rack'
+            ? { name: 'reload_done', gain: 0.5, rate: 1 }
+            : kind === 'pump'
+              ? { name: 'reload_shotgun', gain: 0.55, rate: 1.02 }
+              : { name: 'switch_weapon', gain: 0.42, rate: 0.86 };
+    const detune = (Math.random() - 0.5) * 60;
+    if (spatial) {
+      this.play3d(spec.name, spatial, {
+        gain: spec.gain * 0.85,
+        rate: spec.rate,
+        detune,
+        refDistance: 3.2,
+        rolloff: 1.8,
+      });
+    } else {
+      this.play2d(spec.name, { gain: spec.gain, rate: spec.rate, detune });
+    }
+  }
+
   switchWeapon(): void {
     this.play2d('switch_weapon', { gain: 0.8, detune: (Math.random() - 0.5) * 50 });
   }

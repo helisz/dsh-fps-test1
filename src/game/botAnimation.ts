@@ -3,6 +3,8 @@
  * Kept pure so gait, leg IK and springs can be unit-tested without Three.js scenes.
  */
 
+import type { TdmClassId, WeaponId } from './types';
+
 export const BOT_THIGH_LEN = 0.4;
 export const BOT_SHIN_FOOT_LEN = 0.45;
 export const BOT_STRIDE_CYCLE_METERS = 1.65;
@@ -154,4 +156,77 @@ export function createBotPersonality(rng: () => number = Math.random): BotPerson
     aimLead: 0.88 + rng() * 0.24,
     deathVariant: rng(),
   };
+}
+
+export interface BotStanceSpec {
+  /** Locomotion stride/cadence multiplier for this weapon + class. */
+  strideScale: number;
+  /** Extra crouch (negative = taller) added to moving/idle stance. */
+  crouch: number;
+  /** Extra forward lean (positive) or upright posture (negative). */
+  lean: number;
+  /** Secondary-motion multiplier for idle/aim sway/tremble. */
+  sway: number;
+  /** Additional outward foot spacing in metres. */
+  stanceWidth: number;
+  /** How quickly torso/head lead the aim target. */
+  headLead: number;
+}
+
+/**
+ * Weapon- and class-specific procedural stance. Shared by the rig and its tests so
+ * heavy weapons feel planted while recon/assault classes read more agile.
+ */
+export function computeBotStance(
+  weaponId: WeaponId,
+  classId?: TdmClassId | null,
+): BotStanceSpec {
+  const spec: BotStanceSpec = {
+    strideScale: 1,
+    crouch: 0,
+    lean: 0,
+    sway: 1,
+    stanceWidth: 0.012,
+    headLead: 1,
+  };
+  if (weaponId === 'lmg') {
+    spec.strideScale *= 0.9;
+    spec.crouch += 0.025;
+    spec.lean += 0.015;
+    spec.stanceWidth = Math.max(spec.stanceWidth, 0.05);
+    spec.sway *= 0.8;
+    spec.headLead *= 0.9;
+  } else if (weaponId === 'sniper') {
+    spec.strideScale *= 0.86;
+    spec.crouch += 0.02;
+    spec.stanceWidth = Math.max(spec.stanceWidth, 0.04);
+    spec.sway *= 0.65;
+    spec.headLead *= 1.05;
+  } else if (weaponId === 'shotgun') {
+    spec.strideScale *= 0.96;
+    spec.crouch += 0.03;
+    spec.lean += 0.025;
+    spec.stanceWidth = Math.max(spec.stanceWidth, 0.035);
+    spec.sway *= 0.9;
+  } else if (weaponId === 'smg' || weaponId === 'pistol') {
+    spec.strideScale *= 1.06;
+    spec.crouch -= 0.01;
+    spec.sway *= 0.95;
+    spec.stanceWidth = 0.012;
+  }
+  if (classId === 'assault') {
+    spec.lean += 0.02;
+    spec.sway *= 1.05;
+  } else if (classId === 'support') {
+    spec.crouch += 0.015;
+    spec.stanceWidth += 0.02;
+    spec.sway *= 0.85;
+    spec.strideScale *= 0.95;
+  } else if (classId === 'recon') {
+    spec.crouch += 0.015;
+    spec.strideScale *= 1.03;
+    spec.sway *= 0.8;
+    spec.headLead *= 1.15;
+  }
+  return spec;
 }

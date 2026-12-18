@@ -102,6 +102,8 @@ interface ZombieActor {
   attack: ZombieAttack | null;
   nextAttackAt: number;
   staggerUntil: number;
+  hitSide: number;
+  hitFront: number;
   growlAt: number;
   deathAt: number;
   bossPhase: 'walk' | 'break' | 'enter' | null;
@@ -451,6 +453,8 @@ export class ZombieMode {
       attack: null,
       nextAttackAt: 0.8,
       staggerUntil: 0,
+      hitSide: 0,
+      hitFront: 0,
       growlAt: this.clock + 1.2 + Math.random() * 4.5,
       deathAt: 0,
       bossPhase,
@@ -592,7 +596,14 @@ export class ZombieMode {
       a.rig.root.position.set(a.x, a.y, a.z);
       a.rig.root.rotation.y = a.yaw;
       a.rig.root.rotation.x = 0;
-      a.rig.update(dt, 0, 'stagger', clamp((now - (a.staggerUntil - 0.22)) / 0.22, 0, 1));
+      a.rig.update(
+        dt,
+        0,
+        'stagger',
+        clamp((now - (a.staggerUntil - 0.22)) / 0.22, 0, 1),
+        a.hitSide,
+        a.hitFront,
+      );
       return;
     }
 
@@ -1027,6 +1038,15 @@ export class ZombieMode {
       }
       actor.hp -= damage;
       if (actor.kind !== 'brute') {
+        const len = Math.hypot(dir.x, dir.z) || 1;
+        const sx = -dir.x / len;
+        const sz = -dir.z / len;
+        const rx = Math.cos(actor.yaw);
+        const rz = -Math.sin(actor.yaw);
+        const fx = -Math.sin(actor.yaw);
+        const fz = -Math.cos(actor.yaw);
+        actor.hitSide = clamp(sx * rx + sz * rz, -1, 1);
+        actor.hitFront = clamp(sx * fx + sz * fz, -1, 1);
         actor.staggerUntil = Math.max(actor.staggerUntil, this.clock + (headshot ? 0.28 : 0.16));
       }
       if (gore && Math.random() < (headshot ? 0.4 : 0.16)) {

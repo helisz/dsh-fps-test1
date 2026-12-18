@@ -18,7 +18,7 @@ import {
   zToon,
 } from './zombieCharacterKit';
 import type { ZombieKind } from './zombieData';
-import { smoothStep01 } from './botAnimation';
+import { footGaitPose, smoothStep01, solveLegIK } from './botAnimation';
 
 interface ZombieBoneTemplates {
   torso: MergedMeshTemplate[];
@@ -60,7 +60,14 @@ export interface ZombieRig {
   readonly acidOrigin?: THREE.Object3D;
   /** Brute only: socket where the hip cleaver hangs. */
   readonly cleaverSocket?: THREE.Object3D;
-  update(dt: number, speedRatio: number, anim: ZombieAnim, animProgress: number): void;
+  update(
+    dt: number,
+    speedRatio: number,
+    anim: ZombieAnim,
+    animProgress: number,
+    hitSide?: number,
+    hitFront?: number,
+  ): void;
   die(): void;
   updateDeath(dt: number): void;
   dispose(): void;
@@ -68,6 +75,8 @@ export interface ZombieRig {
 
 interface AnimCfg {
   hipY: number;
+  thighLen: number;
+  nominalSpeed: number;
   forwardLean: number;
   armSpread: number;
   armRestX: number;
@@ -80,10 +89,10 @@ interface AnimCfg {
 }
 
 const CFG: Record<ZombieKind, AnimCfg> = {
-  walker: { hipY: 0.84, forwardLean: -0.22, armSpread: 0.16, armRestX: 1.05, bob: 0.028, legSwing: 0.95, armSwing: 0.44, kneeBend: 0.68, walkRate: 3.8, elbow: -0.34 },
-  runner: { hipY: 0.82, forwardLean: -0.36, armSpread: 0.18, armRestX: 0.65, bob: 0.044, legSwing: 1.12, armSwing: 0.72, kneeBend: 0.98, walkRate: 5.6, elbow: -0.48 },
-  spitter: { hipY: 0.86, forwardLean: -0.2, armSpread: 0.24, armRestX: 0.72, bob: 0.024, legSwing: 0.86, armSwing: 0.38, kneeBend: 0.56, walkRate: 3.4, elbow: -0.36 },
-  brute: { hipY: 1.14, forwardLean: -0.14, armSpread: 0.28, armRestX: 0.48, bob: 0.055, legSwing: 0.8, armSwing: 0.36, kneeBend: 0.52, walkRate: 2.6, elbow: -0.28 },
+  walker: { hipY: 0.84, thighLen: 0.39, nominalSpeed: 1.92, forwardLean: -0.22, armSpread: 0.16, armRestX: 1.05, bob: 0.028, legSwing: 0.95, armSwing: 0.44, kneeBend: 0.68, walkRate: 3.8, elbow: -0.34 },
+  runner: { hipY: 0.82, thighLen: 0.38, nominalSpeed: 3.36, forwardLean: -0.36, armSpread: 0.18, armRestX: 0.65, bob: 0.044, legSwing: 1.12, armSwing: 0.72, kneeBend: 0.98, walkRate: 5.6, elbow: -0.48 },
+  spitter: { hipY: 0.86, thighLen: 0.4, nominalSpeed: 1.6, forwardLean: -0.2, armSpread: 0.24, armRestX: 0.72, bob: 0.024, legSwing: 0.86, armSwing: 0.38, kneeBend: 0.56, walkRate: 3.4, elbow: -0.36 },
+  brute: { hipY: 1.14, thighLen: 0.54, nominalSpeed: 1.6, forwardLean: -0.14, armSpread: 0.28, armRestX: 0.48, bob: 0.055, legSwing: 0.8, armSwing: 0.36, kneeBend: 0.52, walkRate: 2.6, elbow: -0.28 },
 };
 
 class ProceduralZombieRig implements ZombieRig {
@@ -1295,7 +1304,14 @@ class ProceduralZombieRig implements ZombieRig {
   // Animation: species-specific walk / leap / attack / throw / slam / vault / stagger
   // -------------------------------------------------------------------------
 
-  update(dt: number, speedRatio: number, anim: ZombieAnim, animProgress: number): void {
+  update(
+    dt: number,
+    speedRatio: number,
+    anim: ZombieAnim,
+    animProgress: number,
+    hitSide = 0,
+    hitFront = 0,
+  ): void {
     if (this.dead) return;
     this.elapsed += dt;
     const c = this.cfg;
@@ -1303,9 +1319,11 @@ class ProceduralZombieRig implements ZombieRig {
     const sr = clamp(speedRatio, 0, 1.35);
     const p01 = clamp(animProgress, 0, 1);
     const moving = sr > 0.06;
-    // Speed-matched cadence: slow shamble at low speed, rapid lope at full chase.
-    this.walkPhase +=
-      dt * (moving ? (2.4 + sr * c.walkRate * 2.05) * this.gaitTempo : 1.15 * this.gaitTempo);
+    // Speed-matched cadence: one stride cycle advances exactly with ground distance.
+    const cycleTravel = c.hipY * 0.62;
+    const cycleMeters = cycleTravel / 0.58;
+    const gaitRate = moving ? (Math.PI * 2 * sr * c.nominalSpeed) / cycleMeters : 1.15;
+    this.walkPhase += dt * gaitRate * this.gaitTempo;
 
     // Per-species gait personality
     const isWalker = this.kind === 'walker';
@@ -1318,13 +1336,34 @@ class ProceduralZombieRig implements ZombieRig {
     const cosGait = Math.cos(gaitPhase);
     const sinGait = Math.sin(gaitPhase);
     const gaitAmp = (moving ? 0.25 + 0.62 * sr : 0.04) * (isRunner ? 1.12 : 1);
-    // Alternating stance/swing legs: knee folds only on the swing side, stance leg stays braced.
-    let legLx = cosGait * gaitAmp * c.legSwing * (1 + limpBias);
-    let legRx = -cosGait * gaitAmp * c.legSwing * (1 - limpBias * 0.45);
-    const liftL = Math.max(0, -sinGait) * (moving ? 0.35 + 0.65 * sr : 0.05);
-    const liftR = Math.max(0, sinGait) * (moving ? 0.35 + 0.65 * sr : 0.05);
-    let kneeL = -(0.06 + liftL * c.kneeBend);
-    let kneeR = -(0.06 + liftR * c.kneeBend);
+    const useFootIK = anim === 'walk';
+    const moveCrouch = useFootIK && moving ? 0.045 + 0.025 * sr : 0;
+    const hipEff = c.hipY - moveCrouch;
+    const strideAmount = moving ? Math.min(1, 0.35 + 0.65 * sr) : 0;
+    const poseL = footGaitPose(gaitPhase, 0.58, cycleTravel, 0.12);
+    const poseR = footGaitPose(gaitPhase + Math.PI, 0.58, cycleTravel, 0.12);
+    const legLen2 = c.hipY - c.thighLen;
+    const ikL = solveLegIK(
+      hipEff,
+      poseL.lift * strideAmount,
+      poseL.z * strideAmount * (isWalker ? 1 + limpBias * 0.3 : 1),
+      c.thighLen,
+      legLen2,
+    );
+    const ikR = solveLegIK(
+      hipEff,
+      poseR.lift * strideAmount,
+      poseR.z * strideAmount * (1 - limpBias * 0.15),
+      c.thighLen,
+      legLen2,
+    );
+    // Walk cycles use foot-lock leg IK; special attacks keep authored leg poses.
+    const legacyLiftL = Math.max(0, -sinGait) * (moving ? 0.35 + 0.65 * sr : 0.05);
+    const legacyLiftR = Math.max(0, sinGait) * (moving ? 0.35 + 0.65 * sr : 0.05);
+    let legLx = useFootIK ? ikL.hip : cosGait * gaitAmp * c.legSwing * (1 + limpBias);
+    let legRx = useFootIK ? ikR.hip : -cosGait * gaitAmp * c.legSwing * (1 - limpBias * 0.45);
+    let kneeL = useFootIK ? ikL.knee : -(0.06 + legacyLiftL * c.kneeBend);
+    let kneeR = useFootIK ? ikR.knee : -(0.06 + legacyLiftR * c.kneeBend);
     let legLStatic: number | null = null;
     let legRStatic: number | null = null;
 
@@ -1341,6 +1380,7 @@ class ProceduralZombieRig implements ZombieRig {
     let headZ = sinGait * (isWalker ? 0.14 : 0.05) * sr + idleTwitch * 0.9;
     let torsoZ = sinGait * (isBrute ? 0.1 : isWalker ? 0.09 : 0.045) * sr;
     let hipDip = 0;
+    let torsoShiftX = 0;
 
     if (anim === 'leap') {
       // Aggressive mid-air pounce: body dives forward, both claws outstretched, legs tucked behind
@@ -1427,16 +1467,20 @@ class ProceduralZombieRig implements ZombieRig {
       hipDip = -0.14 * land;
       torsoZ = 0;
     } else if (anim === 'stagger') {
-      // Snappy upper-body knockback flinch
+      // Snappy directional upper-body knockback flinch
       const k = Math.sin(p01 * Math.PI);
-      lean = c.forwardLean + 0.48 * k;
-      twist = 0.22 * k;
+      const side = Math.max(-1, Math.min(1, hitSide));
+      const front = hitFront === 0 ? 0.8 : Math.max(-1, Math.min(1, hitFront));
+      lean = c.forwardLean + 0.48 * k * front;
+      twist = 0.22 * k * side + 0.1 * k * front;
       armLx = c.armRestX - 0.25 + 0.55 * k;
       armRx = c.armRestX - 0.1 + 0.65 * k;
       armLz = -c.armSpread - 0.32 * k;
       armRz = c.armSpread + 0.32 * k;
-      headX = 0.44 * k;
-      torsoZ = 0.12 * k;
+      headX = 0.44 * k * front;
+      headZ = side * 0.3 * k + 0.1 * k * front;
+      torsoZ = side * 0.16 * k + 0.08 * k * front;
+      torsoShiftX = side * 0.06 * k;
       kneeL = kneeR = -0.24 * k;
     }
 
@@ -1448,8 +1492,8 @@ class ProceduralZombieRig implements ZombieRig {
     this.torso.position.x =
       moving && anim === 'walk'
         ? -sinGait * (isBrute ? 0.045 : 0.03) * sr * (isWalker ? 1.25 : 1)
-        : 0;
-    this.torso.position.y = c.hipY + strideBob + hipDip;
+        : torsoShiftX;
+    this.torso.position.y = c.hipY - moveCrouch + strideBob + hipDip;
     this.torso.rotation.set(lean, twist, torsoZ);
     this.head.rotation.set(headX, headY, headZ);
     this.armL.rotation.set(armLx, 0, armLz);
@@ -1459,8 +1503,10 @@ class ProceduralZombieRig implements ZombieRig {
     this.foreR.rotation.x = c.elbow + (anim === 'throw' ? -0.34 : activeArmBend);
     this.legL.rotation.x = legLx;
     this.legR.rotation.x = legRx;
-    this.legL.position.y = c.hipY + hipDip + (moving ? liftL * c.bob * 1.1 : 0);
-    this.legR.position.y = c.hipY + hipDip + (moving ? liftR * c.bob * 1.1 : 0);
+    this.legL.position.y =
+      c.hipY - moveCrouch + hipDip + (moving && !useFootIK ? legacyLiftL * c.bob * 1.1 : 0);
+    this.legR.position.y =
+      c.hipY - moveCrouch + hipDip + (moving && !useFootIK ? legacyLiftR * c.bob * 1.1 : 0);
     this.shinL.rotation.x = kneeL;
     this.shinR.rotation.x = kneeR;
 

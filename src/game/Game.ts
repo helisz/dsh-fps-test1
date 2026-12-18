@@ -3850,7 +3850,12 @@ export class Game implements ZombieHost, DestinyHost {
         this.recoilPitch += Math.min(0.035, 0.012 + damage * 0.0007);
         this.recoilYaw += (Math.random() - 0.5) * 0.025;
       } else {
-        (actor as Bot).flinch(headshot, dir);
+        const botActor = actor as Bot;
+        if (result.healthDamage === 0 && result.shieldDamage > 0) {
+          botActor.shieldHit(dir);
+        } else {
+          botActor.flinch(headshot, dir);
+        }
       }
       if (shooter.isPlayer) {
         const shieldOnlyHit = result.healthDamage === 0 && result.shieldDamage > 0;

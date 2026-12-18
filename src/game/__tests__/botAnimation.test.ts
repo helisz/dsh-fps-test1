@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BOT_SHIN_FOOT_LEN,
   BOT_THIGH_LEN,
+  computeBotStance,
   createBotPersonality,
   footGaitPose,
   smoothStep01,
@@ -71,5 +72,17 @@ describe('bot animation math', () => {
     expect(b.stride).toBeGreaterThan(a.stride);
     expect(smoothStep01(-1)).toBe(0);
     expect(smoothStep01(2)).toBe(1);
+  });
+
+  it('gives heavy weapons wider, steadier stances and recon faster aim lead', () => {
+    const lmg = computeBotStance('lmg', 'support');
+    const smg = computeBotStance('smg', 'assault');
+    const recon = computeBotStance('pistol', 'recon');
+    expect(lmg.stanceWidth).toBeGreaterThan(smg.stanceWidth);
+    expect(lmg.sway).toBeLessThan(smg.sway);
+    expect(lmg.strideScale).toBeLessThan(smg.strideScale);
+    expect(lmg.crouch).toBeGreaterThan(smg.crouch);
+    expect(recon.headLead).toBeGreaterThan(1);
+    expect(recon.strideScale).toBeGreaterThan(computeBotStance('pistol', 'support').strideScale);
   });
 });
