@@ -172,6 +172,9 @@ export interface DestinyBossRayHit {
   headshot: boolean;
 }
 
+/** Red-orange summon beacon, matching TDM's red respawn light. */
+const DESTINY_SUMMON_COLOR = '#ff8a5c';
+
 const BOSS_NAMES = {
   mini: 'Mini Abomination',
   big: 'Starfall Colossus',
@@ -539,6 +542,14 @@ export class DestinyMode {
       guard++;
       const entry = this.queue.shift()!;
       const spawn = this.pickSpawnPoint();
+      const spawnGroundY = this.host.world.groundHeight(spawn.x, spawn.z);
+      this.host.effects.spawnSummonBeacon(
+        spawn.x,
+        spawnGroundY,
+        spawn.z,
+        DESTINY_SUMMON_COLOR,
+        0.85,
+      );
       const hp = Math.round(
         100 * (1 + 0.2 * (this.levelValue - 1)) * DESTINY_DIFFICULTY[this.difficulty].enemyHpMult,
       );
@@ -769,6 +780,7 @@ export class DestinyMode {
     const y = this.host.world.groundHeight(x, z);
     rig.root.position.set(x, y, z);
     this.host.world.scene.add(rig.root);
+    this.host.effects.spawnSummonBeacon(x, y, z, DESTINY_SUMMON_COLOR, 1.7, 1.6, 1.2);
     const maxHp = isMini
       ? destinyMiniBossHealth(this.levelValue, this.difficulty)
       : destinyBigBossHealth(this.levelValue, this.difficulty);

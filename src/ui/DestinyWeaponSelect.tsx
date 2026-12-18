@@ -19,12 +19,9 @@ export function DestinyWeaponSelect({ snapshot, onChoose }: DestinyWeaponSelectP
     >
       <div className="ui-panel destiny-panel">
         <header className="destiny-panel-head">
-          <span className="destiny-eyebrow">DESTINY · LEVEL 1</span>
-          <h2 className="destiny-title">CHOOSE YOUR WEAPON</h2>
-          <p className="destiny-sub">
-            One weapon for the whole run. Reserve ammunition is infinite — every kill drops you deeper
-            into the sanctum.
-          </p>
+          <span className="destiny-eyebrow">DESTINY</span>
+          <h2 className="destiny-title">CHOOSE WEAPON</h2>
+          <p className="destiny-sub">Pick one. Ammo is infinite.</p>
         </header>
         <div className="destiny-weapon-grid">
           {choices.map((id) => {
@@ -41,8 +38,6 @@ export function DestinyWeaponSelect({ snapshot, onChoose }: DestinyWeaponSelectP
                   <WeaponIcon weapon={id} size={120} />
                 </span>
                 <strong className="destiny-card-name">{def.shortName}</strong>
-                <span className="destiny-card-sub">{def.name}</span>
-                <span className="destiny-weapon-blurb">{def.blurb}</span>
                 <span className="destiny-weapon-stats">
                   <span>
                     <b>{def.damage}</b>

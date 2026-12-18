@@ -18,10 +18,8 @@ export function DestinyUpgradeCards({ snapshot, onChoose }: DestinyUpgradeCardsP
       <div className="ui-panel destiny-panel">
         <header className="destiny-panel-head">
           <span className="destiny-eyebrow">{'LEVEL ' + destiny.level + ' CLEARED'}</span>
-          <h2 className="destiny-title">CHOOSE AN UPGRADE</h2>
-          <p className="destiny-sub">
-            One card for this run. Upgrades stack and carry through every level — choose wisely.
-          </p>
+          <h2 className="destiny-title">CHOOSE UPGRADE</h2>
+          <p className="destiny-sub">Pick one card.</p>
         </header>
         <div className="destiny-card-grid">
           {destiny.cards.map((card, index) => (

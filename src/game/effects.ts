@@ -40,6 +40,8 @@ interface RespawnBeaconSlot {
   beamMat: THREE.MeshBasicMaterial;
   life: number;
   maxLife: number;
+  ringSize: number;
+  heightSize: number;
   active: boolean;
 }
 
@@ -334,6 +336,8 @@ export class Effects {
         beamMat,
         life: 0,
         maxLife: 1,
+        ringSize: 1,
+        heightSize: 1,
         active: false,
       });
     }
@@ -881,6 +885,32 @@ export class Effects {
 
   /** Pooled TDM bot respawn beacon: team-coloured ground ring + bouncing light beam. */
   spawnRespawnBeacon(x: number, y: number, z: number, team: Team, duration = 1.0): void {
+    const color = team === 'blue' ? BEACON_BLUE : BEACON_RED;
+    this.spawnBeacon(x, y, z, color, duration, 1, 1);
+  }
+
+  /** Pooled Destiny monster summon beacon: custom-coloured ring + beam, optional boss scale. */
+  spawnSummonBeacon(
+    x: number,
+    y: number,
+    z: number,
+    color: string,
+    duration = 0.85,
+    ringSize = 1,
+    heightSize = 1,
+  ): void {
+    this.spawnBeacon(x, y, z, color, duration, ringSize, heightSize);
+  }
+
+  private spawnBeacon(
+    x: number,
+    y: number,
+    z: number,
+    color: string,
+    duration: number,
+    ringSize: number,
+    heightSize: number,
+  ): void {
     let slot: RespawnBeaconSlot | null = null;
     for (const beacon of this.beacons) {
       if (!beacon.active) {
@@ -899,18 +929,19 @@ export class Effects {
       }
     }
     if (!slot) return;
-    const color = team === 'blue' ? BEACON_BLUE : BEACON_RED;
     slot.active = true;
     slot.life = duration;
     slot.maxLife = duration;
+    slot.ringSize = ringSize;
+    slot.heightSize = heightSize;
     slot.group.visible = true;
     slot.group.position.set(x, y + 0.03, z);
     slot.ringMat.color.set(color);
     slot.beamMat.color.set(color);
     slot.ringMat.opacity = 0;
     slot.beamMat.opacity = 0;
-    slot.ring.scale.setScalar(1);
-    slot.beam.scale.set(1, BEACON_HEIGHT, 1);
+    slot.ring.scale.setScalar(ringSize);
+    slot.beam.scale.set(ringSize, BEACON_HEIGHT * heightSize, ringSize);
   }
 
   setGore(enabled: boolean): void {
@@ -1056,13 +1087,14 @@ export class Effects {
       const alpha = Math.min(1, age / 0.08) * Math.min(1, beacon.life / 0.22);
       const pulse = 0.5 + 0.5 * Math.sin(age * 16);
       const bounce = 0.5 + 0.5 * Math.abs(Math.sin(age * 9.5));
-      const ringScale = 1 + 0.18 * (1 - beacon.life / beacon.maxLife) + 0.08 * pulse;
+      const ringScale =
+        beacon.ringSize * (1 + 0.18 * (1 - beacon.life / beacon.maxLife) + 0.08 * pulse);
       beacon.ring.scale.setScalar(ringScale);
       beacon.ringMat.opacity = alpha * (0.55 + 0.35 * pulse);
       beacon.beam.scale.set(
-        0.9 + 0.1 * pulse,
-        BEACON_HEIGHT * (0.72 + 0.38 * bounce),
-        0.9 + 0.1 * pulse,
+        beacon.ringSize * (0.9 + 0.1 * pulse),
+        BEACON_HEIGHT * beacon.heightSize * (0.72 + 0.38 * bounce),
+        beacon.ringSize * (0.9 + 0.1 * pulse),
       );
       beacon.beamMat.opacity = alpha * (0.38 + 0.32 * bounce);
     }
