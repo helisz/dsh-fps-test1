@@ -104,7 +104,7 @@ const BASE_POSE: Record<WeaponType, { pos: [number, number, number]; rot: [numbe
 const WEAPON_HIP_OVERRIDES: Partial<
   Record<WeaponId, { pos?: [number, number, number]; scale?: number }>
 > = {
-  pistol: { pos: [0.191, -0.212, -0.62], scale: 0.529 },
+  pistol: { pos: [0.191, -0.212, -0.62], scale: 0.6877 },
   smg: { pos: [0.219, -0.275, -0.6889] },
   theLastWord: { pos: [0.243, -0.215, -0.62] },
   zhaloSupercell: { pos: [0.2625, -0.2284, -0.6], scale: 0.8325 },
@@ -146,7 +146,7 @@ const ADS_SUPPORT_OFFSET: Partial<Record<WeaponType, { x: number; y: number; z: 
 /** Per-weapon ADS overrides for models whose sight line differs from the procedural type pose. */
 const WEAPON_ADS_POSES: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
   // Per-model sight-line compensation for the larger hip scales above.
-  pistol: { pos: [0.0, -0.072, -0.56], rot: [0.012, 0.0, 0.0] },
+  pistol: { pos: [0.0, -0.091, -0.56], rot: [0.012, 0.0, 0.0] },
   // New imported SMG/HMG GLBs: optic lens sits at a different local height.
   smg: { pos: [0.0, -0.1773, -0.6089], rot: [0.015, 0.0, 0.0] },
   lmg: { pos: [0.0, -0.1551, -0.6862], rot: [0.02, 0.0, 0.0] },
@@ -265,7 +265,7 @@ const RELOAD_MOTION: Record<WeaponType, ReloadMotion> = {
     swingStart: [0, -0.26, 0.04],
     swingSpin: [0, 0, 0],
     reachOffset: [-0.03, -0.16, 0.08],
-    handOnMag: [0, -0.17, -0.02],
+    handOnMag: [-0.06, -0.02, 0.01],
     drop: [0.1, 0.34],
     insert: [0.42, 0.66],
     reach: [0.05, 0.17],

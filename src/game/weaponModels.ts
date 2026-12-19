@@ -432,12 +432,28 @@ function buildGlbGunGroup(
     if (weapon === 'smg' || weapon === 'lmg') {
       const opticWrap = new THREE.Group();
       const mountY = weapon === 'smg' ? 0.245 : 0.25;
-      // Keep the existing 3D holo lens/reticle geometry, seated on the new model's top rail.
-      opticWrap.position.set(0, meta.bounds.max.y - mountY, weapon === 'smg' ? 0.1275 : 0.1706);
-      opticWrap.scale.setScalar(weapon === 'smg' ? 0.92 : 0.92);
+      // SMG holo sight was 30% oversized; keep HMG optic unchanged.
+      const opticScale = weapon === 'smg' ? 0.92 * 0.7 : 0.92;
+      const wrapY =
+        weapon === 'smg'
+          ? meta.bounds.max.y - mountY * opticScale
+          : meta.bounds.max.y - mountY;
+      opticWrap.position.set(0, wrapY, weapon === 'smg' ? 0.1275 : 0.1706);
+      opticWrap.scale.setScalar(opticScale);
       attachFirstPersonOptic(opticWrap, weapon, m);
       group.add(opticWrap);
       group.userData.opticReticle = opticWrap.userData.opticReticle;
+    }
+    if (weapon === 'lmg') {
+      const magazine = model.getObjectByName('lmg_magazine');
+      if (magazine) {
+        parts.magazine = magazine;
+        const spare = magazine.clone(true);
+        spare.name = 'lmg_magazine_spare';
+        spare.visible = false;
+        group.add(spare);
+        parts.magazineSpare = spare;
+      }
     }
   }
   const muzzle = new THREE.Object3D();
@@ -452,7 +468,7 @@ function buildGlbGunGroup(
 export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE.Group {
   const fp = !!options.firstPerson;
   const team = options.team ?? 'blue';
-  const glb = createWeaponGlbModel(weapon);
+  const glb = createWeaponGlbModel(weapon, fp);
   if (glb) {
     return buildGlbGunGroup(weapon, glb.scene, glb.meta, fp, gunMaterials());
   }

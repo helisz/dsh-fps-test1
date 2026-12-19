@@ -5,6 +5,7 @@ import smgUrl from '../assets/models/weapons/smg.glb?url';
 import sniperUrl from '../assets/models/weapons/sniper.glb?url';
 import shotgunUrl from '../assets/models/weapons/shotgun.glb?url';
 import lmgUrl from '../assets/models/weapons/lmg.glb?url';
+import lmgLodUrl from '../assets/models/weapons/lmg_lod.glb?url';
 import type { WeaponId } from './types';
 
 export const WEAPON_GLB_IDS: WeaponId[] = ['pistol', 'smg', 'sniper', 'shotgun', 'lmg'];
@@ -14,6 +15,9 @@ const URLS: Partial<Record<WeaponId, string>> = {
   sniper: sniperUrl,
   shotgun: shotgunUrl,
   lmg: lmgUrl,
+};
+const LOD_URLS: Partial<Record<WeaponId, string>> = {
+  lmg: lmgLodUrl,
 };
 
 export interface WeaponGlbAnchors {
@@ -36,8 +40,16 @@ interface WeaponGlbTemplate {
 }
 
 const templates = new Map<WeaponId, WeaponGlbTemplate>();
-const loadPromises = new Map<WeaponId, Promise<void>>();
+const lodTemplates = new Map<WeaponId, WeaponGlbTemplate>();
+const loadPromises = new Map<string, Promise<void>>();
 const readyCallbacks = new Set<() => void>();
+
+function notifyModelsReady(): void {
+  if (!areWeaponGlbModelsReady()) return;
+  const callbacks = [...readyCallbacks];
+  readyCallbacks.clear();
+  for (const cb of callbacks) cb();
+}
 
 // FP arm targets (gun-local canonical space) calibrated against the normalized models.
 const ANCHORS: Record<WeaponId, WeaponGlbAnchors> = {
@@ -135,34 +147,32 @@ function prepareTemplate(weapon: WeaponId, scene: THREE.Group): WeaponGlbTemplat
 
 export function preloadWeaponGlbModels(): Promise<void> {
   const pending: Promise<void>[] = [];
-  for (const id of WEAPON_GLB_IDS) {
-    if (templates.has(id)) continue;
-    let p = loadPromises.get(id);
+  const start = (key: string, url: string, target: Map<WeaponId, WeaponGlbTemplate>, id: WeaponId) => {
+    let p = loadPromises.get(key);
     if (!p) {
-      const url = URLS[id]!;
       p = new GLTFLoader()
         .loadAsync(url)
         .then((gltf) => {
-          const scene = gltf.scene as THREE.Group;
-          templates.set(id, prepareTemplate(id, scene));
-          if (areWeaponGlbModelsReady()) {
-            const callbacks = [...readyCallbacks];
-            readyCallbacks.clear();
-            for (const cb of callbacks) cb();
-          }
+          target.set(id, prepareTemplate(id, gltf.scene as THREE.Group));
+          notifyModelsReady();
         })
         .catch((err) => {
-          console.warn(`Weapon GLB failed to load (${id}); keeping procedural fallback.`, err);
+          console.warn(`Weapon GLB failed to load (${key}); keeping fallback.`, err);
         });
-      loadPromises.set(id, p);
+      loadPromises.set(key, p);
     }
     pending.push(p);
+  };
+  for (const id of WEAPON_GLB_IDS) {
+    if (!templates.has(id)) start(`${id}:base`, URLS[id]!, templates, id);
+    const lodUrl = LOD_URLS[id];
+    if (lodUrl && !lodTemplates.has(id)) start(`${id}:lod`, lodUrl, lodTemplates, id);
   }
   return Promise.all(pending).then(() => undefined);
 }
 
 export function areWeaponGlbModelsReady(): boolean {
-  return WEAPON_GLB_IDS.every((id) => templates.has(id));
+  return WEAPON_GLB_IDS.every((id) => templates.has(id) && (!LOD_URLS[id] || lodTemplates.has(id)));
 }
 
 export function onWeaponGlbModelsReady(cb: () => void): void {
@@ -178,8 +188,8 @@ export function getWeaponGlbMeta(weapon: WeaponId): WeaponGlbMeta | null {
 }
 
 /** Clone one preloaded normalized weapon model (shares geometry/textures with the template). */
-export function createWeaponGlbModel(weapon: WeaponId): { scene: THREE.Group; meta: WeaponGlbMeta } | null {
-  const tpl = templates.get(weapon);
+export function createWeaponGlbModel(weapon: WeaponId, fp = true): { scene: THREE.Group; meta: WeaponGlbMeta } | null {
+  const tpl = (!fp ? lodTemplates.get(weapon) : undefined) ?? templates.get(weapon);
   if (!tpl) return null;
   return { scene: tpl.scene.clone(true) as THREE.Group, meta: tpl.meta };
 }
