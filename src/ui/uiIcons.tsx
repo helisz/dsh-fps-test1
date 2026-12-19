@@ -91,6 +91,15 @@ export function FlagIcon({ size, ...props }: IconProps) {
   );
 }
 
+export function RefreshIcon({ size, ...props }: IconProps) {
+  return (
+    <svg {...base(size, '0 0 24 24', props)} {...strokeProps}>
+      <path d="M20 11a8 8 0 0 0-14.5-4.3M4 13a8 8 0 0 0 14.5 4.3" />
+      <path d="M5 3v4h4M19 21v-4h-4" />
+    </svg>
+  );
+}
+
 export function ChevronIcon({ size, ...props }: IconProps) {
   return (
     <svg {...base(size, '0 0 24 24', props)} {...strokeProps}>

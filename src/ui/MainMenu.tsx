@@ -14,9 +14,10 @@ import { HowToPlay } from './HowToPlay';
 import { SettingsFields } from './SettingsFields';
 import { useFullscreen } from './fullscreen';
 import { CrownIcon, FullscreenIcon, SkullIcon, SnowflakeIcon } from './icons';
-import { BackIcon, CloseIcon, FlagIcon, QuestionIcon, SettingsIcon } from './uiIcons';
+import { BackIcon, CloseIcon, FlagIcon, QuestionIcon, RefreshIcon, SettingsIcon } from './uiIcons';
 import { APP_VERSION } from '../version';
 import { LOGO_MARK_URL } from './brand';
+import { hardRefreshWithCacheClear } from './hardRefresh';
 
 interface MainMenuProps {
   config: MatchConfig;
@@ -61,6 +62,7 @@ export function MainMenu({
 }: MainMenuProps) {
   const [view, setView] = useState<MenuView>(initialView);
   const [modal, setModal] = useState<MenuModal>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const fullscreen = useFullscreen();
   const activeMap = MAPS.find((m) => m.id === config.mapId) ?? MAPS[0];
   const activeMode = activeMap.mode;
@@ -78,6 +80,16 @@ export function MainMenu({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [modal]);
+
+  const handleCacheRefresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await hardRefreshWithCacheClear();
+    } catch {
+      setRefreshing(false);
+    }
+  };
 
   const setConfig = (patch: Partial<MatchConfig>) => onConfigChange({ ...config, ...patch });
   const setTeam = (team: 'blue' | 'red', value: number) => {
@@ -472,6 +484,16 @@ export function MainMenu({
 
   return (
     <div className="ui-menu ui-menu--title">
+      <button
+        type="button"
+        className={'ui-icon-btn ui-refresh-btn' + (refreshing ? ' is-busy' : '')}
+        aria-label={refreshing ? 'Refreshing and clearing cache' : 'Refresh and clear cache'}
+        title="REFRESH / CLEAR CACHE"
+        disabled={refreshing}
+        onClick={() => void handleCacheRefresh()}
+      >
+        <RefreshIcon size={18} />
+      </button>
       <div className="ui-toolbar">
         {fullscreenButton}
         {settingsButton}

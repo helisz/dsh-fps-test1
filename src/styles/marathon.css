@@ -4868,3 +4868,31 @@ kbd,
 .ui-layer .hud-root .death-overlay .respawn-row > span:first-child {
   color: #d5e2ec !important;
 }
+
+/* Title-screen refresh control: reload with a fresh cache-busting URL. */
+.ui-refresh-btn {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  left: calc(16px + env(safe-area-inset-left, 0px));
+  z-index: 2;
+}
+
+.ui-refresh-btn.is-busy,
+.ui-refresh-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.ui-refresh-btn.is-busy svg {
+  animation: ui-refresh-spin 0.7s linear infinite;
+}
+
+.ui-menu:has(.ui-modal-backdrop) > .ui-refresh-btn {
+  visibility: hidden;
+}
+
+@keyframes ui-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
