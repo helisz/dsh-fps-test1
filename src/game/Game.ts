@@ -1771,7 +1771,9 @@ export class Game implements ZombieHost, DestinyHost {
     // anti-aliasing still has a visible effect on PC web.
     const needsPostAALayer = next.antiAlias && !this.nativeMsaaActive;
     const needsPostNoAALayer = !next.antiAlias && this.nativeMsaaActive;
-    const postEnabled = next.postProcessing && next.tier !== 'low';
+    // Post-processing is an explicit player toggle; keep it active on every tier
+    // (auto default remains off on Low via resolveGraphicsOptions).
+    const postEnabled = next.postProcessing;
     this.usePostFX = postEnabled || needsPostAALayer || needsPostNoAALayer;
 
     if (this.usePostFX && !this.postFX) {

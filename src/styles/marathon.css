@@ -4896,3 +4896,201 @@ kbd,
     transform: rotate(360deg);
   }
 }
+
+/* --------------------------------------------------------------------------
+   Pause rails (all modes: TDM / Zombie / Destiny):
+   settings on the left (~9/10), status + actions in a compact right rail (~1/10).
+   Applies from tablet/desktop widths upward; very narrow phones stay stacked.
+   -------------------------------------------------------------------------- */
+@media (min-width: 761px) {
+  .ui-layer .ui-overlay--pause .ui-pause-panel {
+    grid-template-columns: minmax(0, 9fr) minmax(118px, 1fr) !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    width: min(1440px, calc(100vw - 24px)) !important;
+    max-width: none !important;
+    height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+    max-height: none !important;
+    gap: 12px !important;
+    padding: 14px !important;
+    align-items: stretch !important;
+    overflow: hidden !important;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-options {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    align-self: stretch;
+    min-width: 0;
+    min-height: 0;
+    padding: 0 14px 0 0 !important;
+    border-top: 0 !important;
+    border-right: 1px solid rgba(190, 205, 218, 0.16) !important;
+    overflow: hidden !important;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-options .ui-pause-settings {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    padding-right: 4px;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    align-self: stretch !important;
+    gap: 8px !important;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main > .ui-panel-title {
+    margin: 0 !important;
+    font-size: clamp(22px, 2.2vw, 30px) !important;
+    line-height: 0.9 !important;
+    letter-spacing: 0 !important;
+    white-space: normal !important;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-stats {
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    min-height: 0;
+    gap: 4px;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-score-blue,
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-score-red {
+    font-size: clamp(22px, 2.3vw, 28px) !important;
+    line-height: 1;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-score-dash {
+    font-size: 15px;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-stat-pill {
+    min-height: 24px;
+    padding: 0 6px;
+    gap: 3px;
+    font-size: 10px;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-class {
+    flex: none;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 4px;
+    min-width: 0;
+    max-width: none;
+    padding: 5px;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-class-info {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-class-name {
+    font-size: 15px;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-class-btn {
+    width: 100%;
+    min-height: 30px;
+    margin-left: 0;
+    padding: 0 6px;
+    font-size: 10px;
+    letter-spacing: 0;
+    line-height: 1.15;
+    white-space: normal;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-loadout {
+    gap: 4px;
+    padding: 5px;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-loadout-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-loadout-btn {
+    width: 100%;
+    min-height: 30px;
+    padding: 0 4px;
+    font-size: 9px;
+    letter-spacing: 0;
+    line-height: 1.15;
+    white-space: normal;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-loadout-slots {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 4px;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-loadout-slot {
+    gap: 4px;
+    padding: 3px 4px;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-loadout-slot img {
+    width: 34px !important;
+    height: 17px !important;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-loadout-slot-info strong {
+    font-size: 10px;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-loadout-slot-info em {
+    font-size: 7px;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-actions {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+    width: 100%;
+    margin-top: auto !important;
+    margin-left: 0 !important;
+    padding-top: 8px !important;
+    justify-content: stretch !important;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-actions .ui-btn {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    padding: 0 6px !important;
+    font-size: 11px !important;
+    letter-spacing: 0.02em;
+    white-space: normal;
+    line-height: 1.15;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-resume {
+    grid-column: auto;
+    margin-left: 0 !important;
+  }
+}
