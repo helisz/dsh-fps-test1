@@ -195,6 +195,14 @@ export function buildShipment(
   const amberStripMat = track(
     new THREE.MeshBasicMaterial({ color: '#ff9f38', toneMapped: false }),
   );
+  const facadeLampMat = track(
+    standardMaterial('#2b2118', {
+      roughness: 0.42,
+      metalness: 0.35,
+      emissive: new THREE.Color('#ffd6a3'),
+      emissiveIntensity: 1.45,
+    }),
+  );
 
   // -------------------------------------------------------------------------
   // Deck floor & hull walls
@@ -417,6 +425,65 @@ export function buildShipment(
     if (def.kind === 'closed') buildClosed(def);
     else if (def.kind === 'open') buildOpen(def);
     else buildHalfOpen(def);
+  }
+
+  // Small warm-white wall lamps on both outward-facing facades of each central 1/4 stack.
+  // 4 towers x 2 outer faces = 8 subtle, shadowless point lights.
+  const facadeLampSpots: Array<{ x: number; z: number; nx: number; nz: number }> = [
+    // NW tower: west + north faces
+    { x: -8.65, z: -5.0, nx: -1, nz: 0 },
+    { x: -5.0, z: -7.6, nx: 0, nz: -1 },
+    // NE tower: north + east faces (east lamp shifted south to clear the annex)
+    { x: 5.9, z: -7.5, nx: 0, nz: -1 },
+    { x: 9.4, z: -3.75, nx: 1, nz: 0 },
+    // SW tower: west + south faces
+    { x: -8.9, z: 4.5, nx: -1, nz: 0 },
+    { x: -5.2, z: 7.15, nx: 0, nz: 1 },
+    // SE tower: east + south faces
+    { x: 9.55, z: 4.8, nx: 1, nz: 0 },
+    { x: 5.9, z: 7.5, nx: 0, nz: 1 },
+  ];
+  for (const spot of facadeLampSpots) {
+    const alongX = spot.nx === 0;
+    const plateW = alongX ? 0.54 : 0.16;
+    const plateD = alongX ? 0.16 : 0.54;
+    const plateX = spot.x + spot.nx * 0.08;
+    const plateZ = spot.z + spot.nz * 0.08;
+    // Dark housing bracket mounted on the container facade.
+    addBox(scene, trimMat, plateW, 0.36, plateD, plateX, 3.55, plateZ, false);
+    // Warm-white glowing lens on the outer face.
+    const lensW = alongX ? 0.32 : 0.06;
+    const lensD = alongX ? 0.06 : 0.32;
+    addBox(
+      scene,
+      facadeLampMat,
+      lensW,
+      0.18,
+      lensD,
+      plateX + spot.nx * 0.1,
+      3.55,
+      plateZ + spot.nz * 0.1,
+      false,
+    );
+    // Small steel hood above the lens.
+    addBox(
+      scene,
+      trimMat,
+      alongX ? 0.4 : 0.12,
+      0.05,
+      alongX ? 0.12 : 0.4,
+      plateX + spot.nx * 0.09,
+      3.77,
+      plateZ + spot.nz * 0.09,
+      false,
+    );
+    const light = new THREE.PointLight('#ffd9b0', 6.0, 9.0, 2);
+    light.position.set(
+      spot.x + spot.nx * 0.62,
+      3.3,
+      spot.z + spot.nz * 0.62,
+    );
+    scene.add(light);
   }
 
   // Small dark annex attached to the east side of the NE half-open container.

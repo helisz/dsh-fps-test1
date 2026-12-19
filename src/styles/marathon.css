@@ -4436,12 +4436,22 @@ kbd,
   color: #ffe2a6;
 }
 
+.ui-layer .hud-root .death-overlay .death-card::before,
+.ui-layer .hud-root .death-overlay .death-card::after {
+  display: none !important;
+}
+
 .ui-layer .hud-root .death-overlay .death-class-row {
   justify-content: flex-start;
   padding: 0 !important;
   border: 0 !important;
   background: transparent !important;
-  color: var(--muted);
+  color: #c9d8e4 !important;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+.ui-layer .hud-root .death-overlay .death-class-row span {
+  color: #c9d8e4;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
 }
 
@@ -4776,4 +4786,85 @@ kbd,
 .ui-layer .touch-controls .touch-fire-label,
 .ui-layer .touch-layout-editor .touch-fire-label {
   color: #2a1607 !important;
+}
+
+/* --------------------------------------------------------------------------
+   TDM death screen: hide all combat HUD/touch UI, grayscale the 3D scene, and
+   stack CHANGE CLASS above RESPAWN NOW on the right.
+   -------------------------------------------------------------------------- */
+.app:has(.death-overlay) .game-canvas {
+  filter: grayscale(1) !important;
+}
+
+.app:has(.death-overlay) .hud-root > :not(.death-overlay) {
+  display: none !important;
+}
+
+.app:has(.death-overlay) .touch-controls,
+.app:has(.death-overlay) .tdm-touch-layer,
+.app:has(.death-overlay) .rotate-device {
+  display: none !important;
+}
+
+.ui-layer .hud-root .death-overlay .death-actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  width: clamp(150px, 17vw, 220px);
+  pointer-events: none;
+}
+
+.ui-layer .hud-root .death-overlay .death-actions .ui-btn {
+  width: 100%;
+  min-width: 0;
+  pointer-events: auto !important;
+}
+
+.ui-layer .hud-root .death-overlay .death-actions .death-class-btn {
+  min-height: 46px;
+  padding: 0 14px !important;
+  font-family: var(--display);
+  font-size: clamp(14px, 1.7vw, 18px);
+  letter-spacing: 0.04em;
+  border-color: rgba(0, 240, 255, 0.55) !important;
+  color: var(--cyan) !important;
+  background: rgba(10, 12, 15, 0.78) !important;
+  box-shadow: none !important;
+}
+
+.ui-layer .hud-root .death-overlay .death-actions .death-class-btn:hover {
+  border-color: var(--cyan) !important;
+  background: rgba(0, 240, 255, 0.14) !important;
+  color: #fff !important;
+}
+
+.ui-layer .hud-root .death-overlay .death-actions .death-respawn-btn {
+  min-width: 0;
+  min-height: 54px;
+  padding: 0 14px !important;
+}
+
+@media (max-width: 700px) {
+  .ui-layer .hud-root .death-overlay .death-actions {
+    gap: 8px;
+    width: min(150px, 34vw);
+  }
+
+  .ui-layer .hud-root .death-overlay .death-actions .death-class-btn {
+    min-height: 42px;
+    padding: 0 8px !important;
+    font-size: 13px;
+  }
+
+  .ui-layer .hud-root .death-overlay .death-actions .death-respawn-btn {
+    min-height: 46px;
+    padding: 0 8px !important;
+    font-size: 14px;
+  }
+}
+
+.ui-layer .hud-root .death-overlay .respawn-row > span:first-child {
+  color: #d5e2ec !important;
 }

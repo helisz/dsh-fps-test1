@@ -539,6 +539,10 @@ export default function App() {
     return true;
   }, [classMenu, phase, isZombie, isDestiny, zombieShopOpen, snapshot.countdown, pendingClassId, currentClassId, touchMode]);
 
+  const handleOpenClassFromHud = useCallback(() => {
+    openLiveClass();
+  }, [openLiveClass]);
+
   const handleClassSelect = useCallback((id: TdmClassId) => {
     setClassMenu((prev) => (prev ? { ...prev, selected: id } : prev));
   }, []);
@@ -738,6 +742,7 @@ export default function App() {
           touchMode={isTouchUi}
           gamepadMode={gamepadUiActive}
           onRespawnNow={handleRespawnNow}
+          onOpenClass={handleOpenClassFromHud}
         />
       )}
 

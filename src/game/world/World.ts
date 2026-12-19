@@ -372,11 +372,13 @@ export class World {
   }
 
   private setupLights(): void {
+    // Shipment's tall central stacks + dark hull need a touch more fill light.
+    const shipmentLift = this.mapId === 'shipment' ? 1.14 : 1;
     // Cool, slightly darker ambient fill keeps shadowed faces from floating.
-    const ambient = new THREE.AmbientLight('#9fb6cc', 0.42);
+    const ambient = new THREE.AmbientLight('#9fb6cc', 0.42 * shipmentLift);
     this.scene.add(ambient);
 
-    const hemi = new THREE.HemisphereLight('#8da9c4', '#46545f', 0.82);
+    const hemi = new THREE.HemisphereLight('#8da9c4', '#46545f', 0.82 * shipmentLift);
     this.scene.add(hemi);
 
     // Warm key light from a ~45 degree elevation for clear warm/cool contrast.

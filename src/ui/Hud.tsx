@@ -27,6 +27,7 @@ interface HudProps {
   touchMode?: boolean;
   gamepadMode?: boolean;
   onRespawnNow?: () => void;
+  onOpenClass?: () => void;
 }
 
 interface HitmarkerState {
@@ -229,6 +230,7 @@ export function Hud({
   touchMode = false,
   gamepadMode = false,
   onRespawnNow,
+  onOpenClass,
 }: HudProps) {
   const { player, blueScore, redScore, timeLeft, scoreLimit, feed, weapons, scoreRows, zombie, destiny } = snapshot;
   const zombieRun = !!zombie || !!destiny;
@@ -940,14 +942,27 @@ export function Hud({
                 <span style={{ width: respawnProgress * 100 + '%' }} />
               </div>
             </div>
-            {onRespawnNow && (
-              <button
-                type="button"
-                className="ui-btn ui-btn--primary death-respawn-btn"
-                onClick={onRespawnNow}
-              >
-                RESPAWN NOW
-              </button>
+            {(onOpenClass || onRespawnNow) && (
+              <div className="death-actions">
+                {onOpenClass && (
+                  <button
+                    type="button"
+                    className="ui-btn death-class-btn"
+                    onClick={onOpenClass}
+                  >
+                    CHANGE CLASS
+                  </button>
+                )}
+                {onRespawnNow && (
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--primary death-respawn-btn"
+                    onClick={onRespawnNow}
+                  >
+                    RESPAWN NOW
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
