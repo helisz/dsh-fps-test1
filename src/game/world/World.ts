@@ -372,8 +372,8 @@ export class World {
   }
 
   private setupLights(): void {
-    // Shipment's tall central stacks + dark hull need a touch more fill light.
-    const shipmentLift = this.mapId === 'shipment' ? 1.14 : 1;
+    // Shipment's tall central stacks + dark hull get extra fill so the deck stays readable.
+    const shipmentLift = this.mapId === 'shipment' ? 1.36 : 1;
     // Cool, slightly darker ambient fill keeps shadowed faces from floating.
     const ambient = new THREE.AmbientLight('#9fb6cc', 0.42 * shipmentLift);
     this.scene.add(ambient);

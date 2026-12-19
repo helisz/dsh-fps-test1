@@ -61,13 +61,13 @@ export function buildShipment(
   boundaryBoxes: THREE.Box3[],
   track: <T extends THREE.Material>(mat: T) => T,
 ): void {
-  scene.background = new THREE.Color('#586d82');
-  scene.fog = new THREE.FogExp2(0x586d82, 0.014);
+  scene.background = new THREE.Color('#6c8195');
+  scene.fog = new THREE.FogExp2(0x6c8195, 0.012);
 
   // -------------------------------------------------------------------------
   // Materials
   // -------------------------------------------------------------------------
-  const deckSet = createShipmentDeckTextures();
+  const deckSet = createShipmentDeckTextures(1.55);
   deckSet.map.repeat.set(6, 6);
   deckSet.roughnessMap.repeat.set(6, 6);
   deckSet.bumpMap.repeat.set(6, 6);
@@ -119,9 +119,9 @@ export function buildShipment(
       map: deckSet.map,
       roughnessMap: deckSet.roughnessMap,
       ...bumpParams('primary', deckSet.bumpMap, 0.035),
-      roughness: 0.7,
-      metalness: 0.65,
-      envMapIntensity: 1.15,
+      roughness: 0.78,
+      metalness: 0.35,
+      envMapIntensity: 0.9,
     }),
   );
   const hullMat = track(

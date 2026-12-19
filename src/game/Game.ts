@@ -3740,13 +3740,14 @@ export class Game implements ZombieHost, DestinyHost {
       const fwdZ = -Math.cos(killer.yaw);
       const rightX = Math.cos(killer.yaw);
       const rightZ = -Math.sin(killer.yaw);
+      // Death camera now faces the killer from the front instead of trailing behind them.
       const desired = new THREE.Vector3(
-        killer.x - fwdX * 3.8 + rightX * 0.9,
-        killer.y + 2.15,
-        killer.z - fwdZ * 3.8 + rightZ * 0.9,
+        killer.x + fwdX * 3.7 + rightX * 0.65,
+        killer.y + 2.0,
+        killer.z + fwdZ * 3.7 + rightZ * 0.65,
       );
 
-      // Keep the third-person camera out of cover behind the killer.
+      // Keep the front-facing camera out of walls in front of the killer.
       const rayOrigin = new THREE.Vector3(killer.x, killer.y + 1.45, killer.z);
       const toCamera = desired.clone().sub(rayOrigin);
       const distance = toCamera.length();
@@ -3773,11 +3774,11 @@ export class Game implements ZombieHost, DestinyHost {
         this.camera.position.copy(desired);
       }
 
-      // Look past the killer in the direction they are aiming, so they sit in the third-person frame.
+      // Frame the killer's front/upper body face-on.
       const lookTarget = new THREE.Vector3(
-        killer.x + fwdX * 2.4,
-        killer.y + 1.35,
-        killer.z + fwdZ * 2.4,
+        killer.x + rightX * 0.1,
+        killer.y + 1.3,
+        killer.z + rightZ * 0.1,
       );
       const targetQuat = new THREE.Quaternion().setFromRotationMatrix(
         new THREE.Matrix4().lookAt(this.camera.position, lookTarget, new THREE.Vector3(0, 1, 0)),

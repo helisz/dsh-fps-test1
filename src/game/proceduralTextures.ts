@@ -113,9 +113,10 @@ function drawBolt(ctx: CanvasRenderingContext2D, x: number, y: number, r = 4): v
   ctx.fill();
 }
 
-function drawDeckMap(ctx: CanvasRenderingContext2D): void {
+function drawDeckMap(ctx: CanvasRenderingContext2D, brightness = 1): void {
   const rng = mulberry32(9001);
-  ctx.fillStyle = '#252d36';
+  const lift = (value: number) => Math.min(255, Math.round(value * brightness));
+  ctx.fillStyle = `rgb(${lift(37)},${lift(45)},${lift(54)})`;
   ctx.fillRect(0, 0, 512, 512);
   const cells = 4;
   const size = 512 / cells;
@@ -124,10 +125,10 @@ function drawDeckMap(ctx: CanvasRenderingContext2D): void {
       const x = col * size;
       const y = row * size;
       const shade = (rng() - 0.5) * 10;
-      const c = 47 + shade;
+      const c = (47 + shade) * brightness;
       const grad = ctx.createLinearGradient(x, y, x + size, y + size);
-      grad.addColorStop(0, `rgb(${Math.round(c + 8)},${Math.round(c + 15)},${Math.round(c + 23)})`);
-      grad.addColorStop(1, `rgb(${Math.round(c - 4)},${Math.round(c + 3)},${Math.round(c + 9)})`);
+      grad.addColorStop(0, `rgb(${Math.min(255, Math.round(c + 8 * brightness))},${Math.min(255, Math.round(c + 15 * brightness))},${Math.min(255, Math.round(c + 23 * brightness))})`);
+      grad.addColorStop(1, `rgb(${Math.min(255, Math.round(c - 4 * brightness))},${Math.min(255, Math.round(c + 3 * brightness))},${Math.min(255, Math.round(c + 9 * brightness))})`);
       ctx.fillStyle = grad;
       const bevel = 7;
       ctx.beginPath();
@@ -607,9 +608,9 @@ function drawWallBump(ctx: CanvasRenderingContext2D): void {
   addNoise(ctx, 559, 0.1, 900);
 }
 
-export function createShipmentDeckTextures(): PbrTextureSet {
+export function createShipmentDeckTextures(brightness = 1): PbrTextureSet {
   const mapCanvas = newCanvas();
-  drawDeckMap(mapCanvas.ctx);
+  drawDeckMap(mapCanvas.ctx, brightness);
   const roughCanvas = newCanvas();
   drawDeckRoughness(roughCanvas.ctx);
   const bumpOn = bumpEnabled('primary');

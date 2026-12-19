@@ -4694,7 +4694,7 @@ kbd,
   right: auto !important;
   bottom: 20px !important;
   transform: translateX(-50%) !important;
-  width: min(250px, 46vw) !important;
+  width: min(125px, 23vw) !important;
   min-width: 0 !important;
   padding: 0 !important;
   border: 0 !important;
@@ -4771,13 +4771,13 @@ kbd,
 
 .app.is-touch .ui-layer .hud-root .hud-health {
   bottom: calc(66px + env(safe-area-inset-bottom, 0px)) !important;
-  width: min(300px, 48vw) !important;
+  width: min(150px, 24vw) !important;
 }
 
 @media (max-height: 360px) {
   .app.is-touch .ui-layer .hud-root .hud-health {
     bottom: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
-    width: min(260px, 48vw) !important;
+    width: min(130px, 24vw) !important;
   }
 }
 
