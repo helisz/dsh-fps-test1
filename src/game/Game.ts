@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { AudioManager, audioEngine } from './audio';
 import { Bot } from './bot';
-import { preloadExigentCharacter } from './exigentCharacter';
+import { EXIGENT_HIGHLIGHT_LAYER, preloadExigentCharacter } from './exigentCharacter';
+import { HoloOutlineRenderer } from './holoOutline';
 import { setGeometryDetail } from './geometryKit';
 import {
   DestinyMode,
@@ -232,6 +233,11 @@ function pickLanes(count: number): BotLane[] {
   return Array.from({ length: count }, (_, i) => lanes[(i + offset) % 3]);
 }
 
+const _holoForward = new THREE.Vector3();
+const _holoOrigin = new THREE.Vector3();
+const _holoTo = new THREE.Vector3();
+const _holoDir = new THREE.Vector3();
+
 export class Game implements ZombieHost, DestinyHost {
   readonly store: GameStore;
   readonly canvas: HTMLCanvasElement;
@@ -315,6 +321,8 @@ export class Game implements ZombieHost, DestinyHost {
   // Graphics quality, post-processing and environment lighting.
   private graphics: ResolvedGraphicsQuality = 'balanced';
   private postFX: PostFX | null = null;
+  private holoOutline: HoloOutlineRenderer | null = null;
+  private holoHighlightStrength = 0;
   private roomEnvironmentTarget: THREE.WebGLRenderTarget | null = null;
   private roomEnvironmentTexture: THREE.Texture | null = null;
   /** Recently built worlds are reused so switching back to a map is instant. */
@@ -512,6 +520,7 @@ export class Game implements ZombieHost, DestinyHost {
     };
 
     this.bindDom();
+    this.holoOutline = new HoloOutlineRenderer(this.renderer);
     this.refreshGraphics(true);
     this.syncEnvironment();
     this.enterMenu();
@@ -554,6 +563,8 @@ export class Game implements ZombieHost, DestinyHost {
     this.touchAimAssist.dispose();
     this.postFX?.dispose();
     this.postFX = null;
+    this.holoOutline?.dispose();
+    this.holoOutline = null;
     this.roomEnvironmentTarget?.dispose();
     this.roomEnvironmentTarget = null;
     this.roomEnvironmentTexture = null;
@@ -1506,6 +1517,8 @@ export class Game implements ZombieHost, DestinyHost {
     this.resumeRequested = false;
     this.aimAssist.reset();
     this.touchAimAssist.reset();
+    for (const bot of this.bots) bot.clearHoloHighlight();
+    this.holoHighlightStrength = 0;
     this.publishNow();
   }
 
@@ -1515,6 +1528,7 @@ export class Game implements ZombieHost, DestinyHost {
 
   private enterMenu(): void {
     this.clearBots();
+    this.holoHighlightStrength = 0;
     this.zombie?.dispose();
     this.zombie = null;
     this.zombieResult = null;
@@ -1750,6 +1764,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.viewModel.setAspect(width / height);
     this.viewModel.setViewHeight(height);
     this.postFX?.setSize(width, height, pixelRatio);
+    this.holoOutline?.resize(width, height);
   }
 
   private refreshGraphics(force = false): void {
@@ -2118,6 +2133,49 @@ export class Game implements ZombieHost, DestinyHost {
     };
   }
 
+  /** Holo/optic ADS highlights hostile bot silhouettes inside the central aim cone. */
+  private updateHoloSightHighlight(dt: number): void {
+    const def = WEAPONS[this.activeWeapon];
+    const type = def?.weaponType;
+    const opticWeapon = type === 'smg' || type === 'lmg';
+    const active =
+      this.player.alive &&
+      this.phase === 'playing' &&
+      this.matchRunning &&
+      opticWeapon &&
+      this.scoped &&
+      this.adsProgress >= 0.65;
+    if (!active) {
+      this.holoHighlightStrength = 0;
+      for (const bot of this.bots) bot.updateHoloHighlight(false, 0, dt);
+      return;
+    }
+    const strength = clamp((this.adsProgress - 0.6) / 0.35, 0, 1);
+    this.holoHighlightStrength = strength;
+    const coneCos = Math.cos(THREE.MathUtils.degToRad(16));
+    const maxDistance = Math.max(20, def.range);
+    this.camera.getWorldDirection(_holoForward);
+    _holoOrigin.copy(this.camera.position);
+    const camX = _holoOrigin.x;
+    const camY = _holoOrigin.y;
+    const camZ = _holoOrigin.z;
+    for (const bot of this.bots) {
+      let inSight = false;
+      if (bot.alive && bot.team !== this.player.team) {
+        _holoTo.set(bot.x - camX, bot.y + 1.1 - camY, bot.z - camZ);
+        const dist = _holoTo.length();
+        if (dist > 0.2 && dist <= maxDistance) {
+          _holoDir.copy(_holoTo).multiplyScalar(1 / dist);
+          if (_holoDir.dot(_holoForward) >= coneCos) {
+            const blocked = this.world.raycast(_holoOrigin, _holoDir, Math.max(0.05, dist - 0.35));
+            if (!blocked) inSight = true;
+          }
+        }
+      }
+      bot.updateHoloHighlight(inSight, strength, dt);
+    }
+  }
+
   private endMatch(reason: EndReason): void {
     if (this.phase !== 'playing' || !this.matchRunning) return;
     this.matchResult = this.computeResult(reason);
@@ -2132,6 +2190,8 @@ export class Game implements ZombieHost, DestinyHost {
     this.adsProgress = 0;
     this.hadPointerLock = false;
     this.pointerLocked = false;
+    for (const bot of this.bots) bot.clearHoloHighlight();
+    this.holoHighlightStrength = 0;
     this.releasePointerLock();
     this.audio.matchEnd(this.matchResult.outcome === 'victory');
     this.publishNow();
@@ -2245,6 +2305,7 @@ export class Game implements ZombieHost, DestinyHost {
       // A bot may have ended the player's life this frame; settle the death camera before rendering.
       this.updateDeathCamera(dt);
     }
+    if (this.phase === 'playing') this.updateHoloSightHighlight(dt);
 
     if (this.phase === 'playing' && this.time >= this.matchConfig.timeLimit) {
       this.endMatch('time');
@@ -2456,13 +2517,21 @@ export class Game implements ZombieHost, DestinyHost {
       !this.isDestinyOverlayOpen();
     if (this.usePostFX && this.postFX) {
       this.postFX.render(showViewModel);
-      return;
+    } else {
+      this.renderer.clear();
+      this.renderer.render(this.world.scene, this.camera);
+      if (showViewModel) {
+        this.renderer.clearDepth();
+        this.renderer.render(this.viewModel.scene, this.viewModel.camera);
+      }
     }
-    this.renderer.clear();
-    this.renderer.render(this.world.scene, this.camera);
-    if (showViewModel) {
-      this.renderer.clearDepth();
-      this.renderer.render(this.viewModel.scene, this.viewModel.camera);
+    if (this.holoHighlightStrength > 0.01 && this.holoOutline) {
+      this.holoOutline.render(
+        this.world.scene,
+        this.camera,
+        this.holoHighlightStrength,
+        EXIGENT_HIGHLIGHT_LAYER,
+      );
     }
   }
 

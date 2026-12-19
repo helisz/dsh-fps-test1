@@ -83,6 +83,7 @@ export class Bot implements Combatant {
   }
 
   alive = true;
+  private holoHighlight = 0;
   respawnAt = 0;
   /** TDM spawn protection: hits are absorbed without damage while `game.time < protectedUntil`. */
   protectedUntil = 0;
@@ -191,6 +192,20 @@ export class Bot implements Combatant {
     return !!this.rig.root.getObjectByProperty('isSkinnedMesh', true);
   }
 
+  /** Smoothly enable/disable the holosight edge highlight on this bot. */
+  updateHoloHighlight(active: boolean, strength: number, dt: number): void {
+    const target = active ? Math.max(0, Math.min(1, strength)) : 0;
+    const rate = target > this.holoHighlight ? 16 : 10;
+    this.holoHighlight += (target - this.holoHighlight) * (1 - Math.exp(-rate * dt));
+    if (!active && this.holoHighlight < 0.004) this.holoHighlight = 0;
+    this.rig.setHoloHighlight(this.holoHighlight);
+  }
+
+  clearHoloHighlight(): void {
+    this.holoHighlight = 0;
+    this.rig.setHoloHighlight(0);
+  }
+
   /** Swap a procedural fallback rig for the Exigent GLB once it finishes loading. */
   refreshExigentVisual(): void {
     if (this.destinyEnemy || this.rigHasExigentVisual()) return;
@@ -200,6 +215,7 @@ export class Bot implements Combatant {
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;
     this.game.world.scene.add(this.rig.root);
+    this.rig.setHoloHighlight(this.holoHighlight);
   }
 
   private handleAnimEvent(event: BotAnimEvent): void {
@@ -290,6 +306,7 @@ export class Bot implements Combatant {
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;
     this.game.world.scene.add(this.rig.root);
+    this.rig.setHoloHighlight(this.holoHighlight);
   }
 
   /** Called by the game on respawn; a new random class is chosen by Game. */

@@ -30,6 +30,7 @@ export interface ExigentPoseSource {
 export interface ExigentCharacterInstance {
   root: THREE.Group;
   applyPose(source: ExigentPoseSource): void;
+  setHighlight(strength: number): void;
 }
 
 type BoneKey =
@@ -80,6 +81,7 @@ const BONE_KEYS = Object.keys(BONE_TOKENS) as BoneKey[];
 const SPINE_KEYS: readonly BoneKey[] = ['spine', 'spine1', 'spine2', 'spine4'];
 
 const TEAM_HIGHLIGHT: Record<Team, string> = { blue: '#3aa8ff', red: '#ff3549' };
+export const EXIGENT_HIGHLIGHT_LAYER = 4;
 const TARGET_HEIGHT = 1.82;
 const TARGET_HIP_Y = 0.85;
 const TARGET_TORSO_PIVOT_Y = 0.87;
@@ -246,14 +248,16 @@ function buildEmissiveMask(source: THREE.Texture): THREE.CanvasTexture | null {
 
 /** Fresnel team-coloured rim glow so dark armour stays readable in shadowed maps. */
 function applyTeamRim(mat: THREE.MeshStandardMaterial, team: Team, color: THREE.Color): void {
+  const rimUniform = { value: color.clone() };
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uRimColor = { value: color.clone() };
+    shader.uniforms.uRimColor = rimUniform;
     shader.fragmentShader =
       'uniform vec3 uRimColor;\n' +
       shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-         float exigentRim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.3);
+         float exigentNdv = clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0);
+         float exigentRim = pow(1.0 - exigentNdv, 2.3);
          totalEmissiveRadiance += uRimColor * exigentRim * 0.42;`,
       );
   };
@@ -445,6 +449,7 @@ export function createExigentCharacter(team: Team): ExigentCharacterInstance | n
   root.scale.set(1, 1, 1);
 
   const materials = tpl.teamMaterials[team];
+  const sourceMeshes: THREE.SkinnedMesh[] = [];
   root.traverse((obj) => {
     const mesh = obj as THREE.SkinnedMesh;
     if (!mesh.isSkinnedMesh) return;
@@ -455,21 +460,22 @@ export function createExigentCharacter(team: Team): ExigentCharacterInstance | n
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     if (mesh.geometry) mesh.geometry.userData.shared = true;
+    sourceMeshes.push(mesh);
   });
 
+  const highlightMeshes = sourceMeshes;
+
   let skeleton: THREE.Skeleton | null = null;
-  const bones: THREE.Bone[] = [];
   root.traverse((obj) => {
     if (!skeleton && (obj as THREE.SkinnedMesh).isSkinnedMesh) {
       skeleton = (obj as THREE.SkinnedMesh).skeleton;
     }
   });
-  if (skeleton) bones.push(...(skeleton as THREE.Skeleton).bones);
+  const bones: THREE.Bone[] = skeleton ? [...(skeleton as THREE.Skeleton).bones] : [];
   const restLocal = bones.map((bone) => tpl.restLocalByName.get(bone.name) ?? bone.matrix.clone());
   const restWorldFallback = bones.map(
     (bone) => tpl.restWorldByName.get(bone.name) ?? new THREE.Matrix4(),
   );
-
   const scaleVec = new THREE.Vector3(tpl.scale, tpl.scale, tpl.scale);
   const tmpMat = new THREE.Matrix4();
   const tmpPos = new THREE.Vector3();
@@ -674,7 +680,17 @@ export function createExigentCharacter(team: Team): ExigentCharacterInstance | n
     }
   };
 
-  return { root, applyPose };
+  return {
+    root,
+    applyPose,
+    setHighlight(strength: number) {
+      const enabled = strength > 0.01;
+      for (const mesh of highlightMeshes) {
+        if (enabled) mesh.layers.enable(EXIGENT_HIGHLIGHT_LAYER);
+        else mesh.layers.disable(EXIGENT_HIGHLIGHT_LAYER);
+      }
+    },
+  };
 }
 
 

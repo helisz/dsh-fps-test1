@@ -108,6 +108,8 @@ export interface BotRig {
   startDeath(sign?: number, side?: number, front?: number): void;
   updateDeath(dt: number): void;
   reset(): void;
+  /** Holosight edge highlight strength (0..1). */
+  setHoloHighlight(strength: number): void;
 }
 
 // ---------------------------------------------------------------------------
@@ -785,7 +787,7 @@ export function createBotRig(team: Team, weaponId: WeaponId, useExigentVisual = 
   const shieldOriginals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   (exigentVisual ? exigentVisual.root : body).traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh || shieldExclude.has(mesh)) return;
+    if (!mesh.isMesh || shieldExclude.has(mesh) || obj.userData.exigentOutline) return;
     shieldMeshes.push(mesh);
     shieldOriginals.set(mesh, mesh.material);
   });
@@ -1520,6 +1522,10 @@ export function createBotRig(team: Team, weaponId: WeaponId, useExigentVisual = 
         }
       }
       applyExigentPose();
+    },
+
+    setHoloHighlight(strength: number) {
+      exigentVisual?.setHighlight(strength);
     },
 
     startDeath(sign = 1, side = 0, front = 0) {
