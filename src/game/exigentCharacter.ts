@@ -722,6 +722,7 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
   const materials = tpl.teamMaterials[team];
 
   const visibleMeshes: THREE.SkinnedMesh[] = [];
+  const armMaterialClones: THREE.MeshStandardMaterial[] = [];
   root.traverse((obj) => {
     const mesh = obj as THREE.SkinnedMesh;
     if (!mesh.isSkinnedMesh) return;
@@ -730,7 +731,19 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
     const keep = matName === 'arms' || matName === 'hands';
     mesh.visible = keep;
     if (!keep) return;
-    if (materials.has(matName)) mesh.material = materials.get(matName)!;
+    if (materials.has(matName)) {
+      const baseMat = materials.get(matName) as THREE.MeshStandardMaterial;
+      const fpMat = baseMat.clone() as THREE.MeshStandardMaterial;
+      fpMat.onBeforeCompile = baseMat.onBeforeCompile;
+      fpMat.customProgramCacheKey = baseMat.customProgramCacheKey;
+      fpMat.envMapIntensity = 0.28;
+      fpMat.roughness = 0.82;
+      fpMat.metalness = 0.2;
+      fpMat.emissiveIntensity = 0.75;
+      fpMat.color.multiplyScalar(0.38);
+      armMaterialClones.push(fpMat);
+      mesh.material = fpMat;
+    }
     mesh.frustumCulled = false;
     mesh.castShadow = false;
     mesh.receiveShadow = false;
@@ -923,6 +936,8 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
       out.copy(shoulder);
     }
   };
+  const fpRightPole = new THREE.Vector3(0.85, -0.75, 0.1);
+  const fpLeftPole = new THREE.Vector3(-0.85, -0.75, 0.1);
   let lastVisible = true;
   const api: ExigentFirstPersonArms = {
     root,
@@ -934,7 +949,7 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
       if (!lastVisible && !root.visible) return;
       const distR = pose.rightHand.distanceTo(pose.rightShoulder);
       // Size arms from the trigger-hand distance so reload/throw poses never inflate them.
-      const scale = Math.max(0.42, Math.min(0.82, (Math.max(0.06, distR) * 1.2) / Math.max(0.05, maxSourceLen)));
+      const scale = Math.max(0.36, Math.min(0.66, (Math.max(0.06, distR) * 1.08) / Math.max(0.05, maxSourceLen)));
       const maxArm = maxSourceLen * scale;
       adjustShoulder(pose.rightHand, pose.rightShoulder, maxArm, adjRightShoulder);
       adjustShoulder(pose.leftHand, pose.leftShoulder, maxArm, adjLeftShoulder);
@@ -950,8 +965,8 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
       tmpG.decompose(root.position, root.quaternion, root.scale);
       root.updateMatrix();
 
-      const rightPole = new THREE.Vector3(0.85, -0.75, 0.1);
-      const leftPole = new THREE.Vector3(-0.85, -0.75, 0.1);
+      const rightPole = fpRightPole;
+      const leftPole = fpLeftPole;
       applyArmChain(
         'r',
         adjRightShoulder,
@@ -978,8 +993,40 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
     dispose() {
       root.parent?.remove(root);
       visibleMeshes.length = 0;
+      for (const mat of armMaterialClones) mat.dispose();
+      armMaterialClones.length = 0;
     },
   };
   root.visible = true;
   return api;
+}
+
+/** Pre-compile Exigent materials/textures while still in the menu so matches do not hitch. */
+export function warmupExigentRenderer(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void {
+  if (!template) return;
+  const scene = new THREE.Scene();
+  const blue = createExigentCharacter('blue');
+  const red = createExigentCharacter('red');
+  if (!blue) return;
+  scene.add(blue.root);
+  if (red) scene.add(red.root);
+  try {
+    renderer.compile(scene, camera);
+    const seen = new Set<THREE.Texture>();
+    scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.material) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        for (const value of Object.values(mat)) {
+          const tex = value as THREE.Texture | null;
+          if (!tex || !tex.isTexture || !tex.image || seen.has(tex)) continue;
+          seen.add(tex);
+          renderer.initTexture(tex);
+        }
+      }
+    });
+  } catch {
+    // Warm-up is best-effort; normal rendering compiles lazily if needed.
+  }
 }

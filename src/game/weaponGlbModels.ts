@@ -1,0 +1,185 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import pistolUrl from '../assets/models/weapons/pistol.glb?url';
+import smgUrl from '../assets/models/weapons/smg.glb?url';
+import sniperUrl from '../assets/models/weapons/sniper.glb?url';
+import shotgunUrl from '../assets/models/weapons/shotgun.glb?url';
+import lmgUrl from '../assets/models/weapons/lmg.glb?url';
+import type { WeaponId } from './types';
+
+export const WEAPON_GLB_IDS: WeaponId[] = ['pistol', 'smg', 'sniper', 'shotgun', 'lmg'];
+const URLS: Partial<Record<WeaponId, string>> = {
+  pistol: pistolUrl,
+  smg: smgUrl,
+  sniper: sniperUrl,
+  shotgun: shotgunUrl,
+  lmg: lmgUrl,
+};
+
+export interface WeaponGlbAnchors {
+  rightHand: [number, number, number];
+  rightBack: [number, number, number];
+  leftHand: [number, number, number];
+  leftBack: [number, number, number];
+}
+
+export interface WeaponGlbMeta {
+  bounds: THREE.Box3;
+  size: THREE.Vector3;
+  muzzle: THREE.Vector3;
+  anchors: WeaponGlbAnchors;
+}
+
+interface WeaponGlbTemplate {
+  scene: THREE.Group;
+  meta: WeaponGlbMeta;
+}
+
+const templates = new Map<WeaponId, WeaponGlbTemplate>();
+const loadPromises = new Map<WeaponId, Promise<void>>();
+const readyCallbacks = new Set<() => void>();
+
+// FP arm targets (gun-local canonical space) calibrated against the normalized models.
+const ANCHORS: Record<WeaponId, WeaponGlbAnchors> = {
+  pistol: {
+    rightHand: [0.01, -0.085, 0.135],
+    rightBack: [0.2, -0.29, 0.32],
+    leftHand: [-0.05, -0.07, 0.08],
+    leftBack: [-0.17, -0.3, 0.27],
+  },
+  smg: {
+    rightHand: [0.01, -0.1, 0.2375],
+    rightBack: [0.21, -0.32, 0.4675],
+    leftHand: [-0.015, -0.105, -0.2575],
+    leftBack: [-0.18, -0.33, 0.2875],
+  },
+  sniper: {
+    rightHand: [0.01, -0.1, 0.3965],
+    rightBack: [0.22, -0.3, 0.5765],
+    leftHand: [-0.015, 0.02, -0.1135],
+    leftBack: [-0.2, -0.3, 0.3265],
+  },
+  shotgun: {
+    rightHand: [0.01, -0.1, 0.253],
+    rightBack: [0.22, -0.32, 0.473],
+    leftHand: [-0.005, 0.03, -0.357],
+    leftBack: [-0.2, -0.28, 0.243],
+  },
+  lmg: {
+    rightHand: [0.02, -0.11, 0.377],
+    rightBack: [0.23, -0.33, 0.567],
+    leftHand: [-0.005, -0.02, -0.143],
+    leftBack: [-0.2, -0.3, 0.257],
+  },
+  // Destiny fallback anchors (not used by GLB path).
+  theLastWord: { rightHand: [0.01, -0.08, 0.12], rightBack: [0.2, -0.29, 0.32], leftHand: [-0.04, -0.07, 0.09], leftBack: [-0.17, -0.3, 0.27] },
+  hawkmoon: { rightHand: [0.01, -0.08, 0.12], rightBack: [0.2, -0.29, 0.32], leftHand: [-0.04, -0.07, 0.09], leftBack: [-0.17, -0.3, 0.27] },
+  surosRegime: { rightHand: [0.01, -0.1, 0.11], rightBack: [0.21, -0.32, 0.34], leftHand: [-0.015, -0.105, -0.385], leftBack: [-0.18, -0.33, 0.16] },
+  necrochasm: { rightHand: [0.01, -0.1, 0.11], rightBack: [0.21, -0.32, 0.34], leftHand: [-0.015, -0.105, -0.385], leftBack: [-0.18, -0.33, 0.16] },
+  iceBreaker: { rightHand: [0.01, -0.1, 0.17], rightBack: [0.22, -0.3, 0.35], leftHand: [-0.015, 0.02, -0.34], leftBack: [-0.2, -0.3, 0.1] },
+  blackSpindle: { rightHand: [0.01, -0.1, 0.17], rightBack: [0.22, -0.3, 0.35], leftHand: [-0.015, 0.02, -0.34], leftBack: [-0.2, -0.3, 0.1] },
+  fourthHorseman: { rightHand: [0.01, -0.1, 0.13], rightBack: [0.22, -0.32, 0.35], leftHand: [-0.005, 0.03, -0.48], leftBack: [-0.2, -0.28, 0.12] },
+  universalRemote: { rightHand: [0.01, -0.1, 0.13], rightBack: [0.22, -0.32, 0.35], leftHand: [-0.005, 0.03, -0.48], leftBack: [-0.2, -0.28, 0.12] },
+  thunderlord: { rightHand: [0.02, -0.11, 0.2], rightBack: [0.23, -0.33, 0.39], leftHand: [-0.005, -0.02, -0.32], leftBack: [-0.2, -0.3, 0.08] },
+  zhaloSupercell: { rightHand: [0.01, -0.1, 0.11], rightBack: [0.21, -0.32, 0.34], leftHand: [-0.015, -0.105, -0.385], leftBack: [-0.18, -0.33, 0.16] },
+};
+
+function prepareTemplate(weapon: WeaponId, scene: THREE.Group): WeaponGlbTemplate {
+  scene.updateMatrixWorld(true);
+  const darken = weapon === 'smg' ? 1.0 : weapon === 'pistol' ? 0.76 : weapon === 'shotgun' ? 0.64 : 0.8;
+  scene.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.geometry) mesh.geometry.userData.shared = true;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const raw of mats) {
+      const mat = raw as THREE.MeshStandardMaterial;
+      if (!mat || !mat.isMeshStandardMaterial) continue;
+      mat.envMapIntensity = 0.9;
+      mat.metalness = Math.min(0.7, mat.metalness ?? 0.5);
+      mat.roughness = Math.min(0.78, Math.max(0.45, mat.roughness ?? 0.5));
+      mat.color.multiplyScalar(darken);
+    }
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+  });
+  const bounds = new THREE.Box3().setFromObject(scene);
+  const size = bounds.getSize(new THREE.Vector3());
+  const meta: WeaponGlbMeta = {
+    bounds,
+    size,
+    muzzle: new THREE.Vector3(0, bounds.min.y + size.y * 0.55, bounds.min.z),
+    anchors: ANCHORS[weapon],
+  };
+  // Muzzle = centroid of the frontmost vertices (barrel tip rather than bbox corner).
+  let sumX = 0, sumY = 0, sumZ = 0, count = 0;
+  const frontZ = bounds.min.z + Math.max(0.01, size.z * 0.06);
+  const v = new THREE.Vector3();
+  scene.updateMatrixWorld(true);
+  scene.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const pos = mesh.geometry.getAttribute('position');
+    if (!pos) return;
+    mesh.updateWorldMatrix(true, false);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+      if (v.z <= frontZ) {
+        sumX += v.x; sumY += v.y; sumZ += v.z; count++;
+      }
+    }
+  });
+  if (count > 0) meta.muzzle.set(sumX / count, sumY / count, sumZ / count);
+  return { scene, meta };
+}
+
+export function preloadWeaponGlbModels(): Promise<void> {
+  const pending: Promise<void>[] = [];
+  for (const id of WEAPON_GLB_IDS) {
+    if (templates.has(id)) continue;
+    let p = loadPromises.get(id);
+    if (!p) {
+      const url = URLS[id]!;
+      p = new GLTFLoader()
+        .loadAsync(url)
+        .then((gltf) => {
+          const scene = gltf.scene as THREE.Group;
+          templates.set(id, prepareTemplate(id, scene));
+          if (areWeaponGlbModelsReady()) {
+            const callbacks = [...readyCallbacks];
+            readyCallbacks.clear();
+            for (const cb of callbacks) cb();
+          }
+        })
+        .catch((err) => {
+          console.warn(`Weapon GLB failed to load (${id}); keeping procedural fallback.`, err);
+        });
+      loadPromises.set(id, p);
+    }
+    pending.push(p);
+  }
+  return Promise.all(pending).then(() => undefined);
+}
+
+export function areWeaponGlbModelsReady(): boolean {
+  return WEAPON_GLB_IDS.every((id) => templates.has(id));
+}
+
+export function onWeaponGlbModelsReady(cb: () => void): void {
+  if (areWeaponGlbModelsReady()) {
+    cb();
+    return;
+  }
+  readyCallbacks.add(cb);
+}
+
+export function getWeaponGlbMeta(weapon: WeaponId): WeaponGlbMeta | null {
+  return templates.get(weapon)?.meta ?? null;
+}
+
+/** Clone one preloaded normalized weapon model (shares geometry/textures with the template). */
+export function createWeaponGlbModel(weapon: WeaponId): { scene: THREE.Group; meta: WeaponGlbMeta } | null {
+  const tpl = templates.get(weapon);
+  if (!tpl) return null;
+  return { scene: tpl.scene.clone(true) as THREE.Group, meta: tpl.meta };
+}

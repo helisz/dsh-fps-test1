@@ -10,6 +10,7 @@ import {
 } from './realisticGunsSet';
 import { instantiateTemplates, mergeGroupByMaterial, type MergedMeshTemplate } from './meshBatch';
 import { createDestinyGunModel } from './destinyGunModels';
+import { createWeaponGlbModel, type WeaponGlbMeta } from './weaponGlbModels';
 import { WEAPONS } from './config';
 import type { Team, WeaponId } from './types';
 
@@ -200,11 +201,11 @@ function attachFirstPersonOptic(
 function gunMaterials(): GunMaterials {
   if (!mats) {
     mats = {
-      dark: metalMaterial('#1c2a38', { roughness: 0.3, metalness: 0.78, envMapIntensity: 1.0 }),
-      metal: metalMaterial('#2f455d', { roughness: 0.28, metalness: 0.78, envMapIntensity: 1.1 }),
-      light: metalMaterial('#56728e', { roughness: 0.26, metalness: 0.78, envMapIntensity: 1.1 }),
-      grip: toonMaterial('#22303e', { roughness: 0.82, metalness: 0.05 }),
-      wood: toonMaterial('#5b6470', { roughness: 0.82, metalness: 0.05 }),
+      dark: metalMaterial('#2d4156', { roughness: 0.38, metalness: 0.62, envMapIntensity: 1.35 }),
+      metal: metalMaterial('#48627c', { roughness: 0.36, metalness: 0.62, envMapIntensity: 1.4 }),
+      light: metalMaterial('#7b9ab5', { roughness: 0.34, metalness: 0.58, envMapIntensity: 1.45 }),
+      grip: toonMaterial('#374a5c', { roughness: 0.82, metalness: 0.05 }),
+      wood: toonMaterial('#727d89', { roughness: 0.82, metalness: 0.05 }),
       accentBlue: toonMaterial('#00F0FF', { roughness: 0.55, metalness: 0.1, vibrant: true }),
       accentRed: toonMaterial('#FF2A85', { roughness: 0.55, metalness: 0.1, vibrant: true }),
       glow: new THREE.MeshBasicMaterial({ color: new THREE.Color('#00F0FF').multiplyScalar(1.35) }),
@@ -402,8 +403,59 @@ function attachMagazine(group: THREE.Group, parts: GunParts, magazine: THREE.Obj
  * Builds any weapon with its barrel pointing down -Z.
  * The returned group carries userData.muzzle and userData.parts.
  */
+
+function addArmAnchor(
+  group: THREE.Group,
+  hand: [number, number, number],
+  back: [number, number, number],
+): THREE.Group {
+  const arm = new THREE.Group();
+  arm.userData.handPos = new THREE.Vector3(...hand);
+  arm.userData.backPos = new THREE.Vector3(...back);
+  group.add(arm);
+  return arm;
+}
+
+function buildGlbGunGroup(
+  weapon: WeaponId,
+  model: THREE.Group,
+  meta: WeaponGlbMeta,
+  fp: boolean,
+  m: GunMaterials,
+): THREE.Group {
+  const group = new THREE.Group();
+  group.add(model);
+  const parts: GunParts = {};
+  if (fp) {
+    parts.rightArm = addArmAnchor(group, meta.anchors.rightHand, meta.anchors.rightBack);
+    parts.leftArm = addArmAnchor(group, meta.anchors.leftHand, meta.anchors.leftBack);
+    if (weapon === 'smg' || weapon === 'lmg') {
+      const opticWrap = new THREE.Group();
+      const mountY = weapon === 'smg' ? 0.245 : 0.25;
+      // Keep the existing 3D holo lens/reticle geometry, seated on the new model's top rail.
+      opticWrap.position.set(0, meta.bounds.max.y - mountY, weapon === 'smg' ? 0.1275 : 0.1706);
+      opticWrap.scale.setScalar(weapon === 'smg' ? 0.92 : 0.92);
+      attachFirstPersonOptic(opticWrap, weapon, m);
+      group.add(opticWrap);
+      group.userData.opticReticle = opticWrap.userData.opticReticle;
+    }
+  }
+  const muzzle = new THREE.Object3D();
+  muzzle.position.copy(meta.muzzle);
+  group.add(muzzle);
+  group.userData.muzzle = muzzle;
+  group.userData.parts = parts;
+  group.userData.glbModel = true;
+  return group;
+}
+
 export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE.Group {
   const fp = !!options.firstPerson;
+  const team = options.team ?? 'blue';
+  const glb = createWeaponGlbModel(weapon);
+  if (glb) {
+    return buildGlbGunGroup(weapon, glb.scene, glb.meta, fp, gunMaterials());
+  }
 
   if (!fp) {
     const cached = thirdPersonGunCache.get(weapon);
@@ -415,7 +467,6 @@ export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE
   const m = gunMaterials();
   const group = new THREE.Group();
   const parts: GunParts = {};
-  const team = options.team ?? 'blue';
   const outline = fp ? 1.055 : 1.04;
 
   const destinyModel = createDestinyGunModel(weapon, outline);

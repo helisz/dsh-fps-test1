@@ -10,6 +10,9 @@ import {
 import { DEFAULT_PREFERENCES, GAME_TITLE, MAPS, sanitizeConfig, sanitizePreferences, sanitizeSettings } from './game/config';
 import { DEFAULT_TDM_CLASS } from './game/classes';
 import { Game } from './game/Game';
+import { preloadExigentCharacter } from './game/exigentCharacter';
+import { preloadHawkmoonModel } from './game/hawkmoonModel';
+import { preloadWeaponGlbModels } from './game/weaponGlbModels';
 import { audioEngine } from './game/audio';
 import { GameStore } from './game/store';
 import type { AppPreferences, GameSettings, MatchConfig, TdmClassId, WeaponId, ZombieStage } from './game/types';
@@ -180,6 +183,30 @@ export default function App() {
     config: MatchConfig;
     reason: 'new' | 'again' | 'restart';
   } | null>(null);
+  const assetsReadyRef = useRef(false);
+  const assetsPromiseRef = useRef<Promise<void> | null>(null);
+  const ensureAssets = useCallback(() => {
+    if (!assetsPromiseRef.current) {
+      const waiters: Promise<unknown>[] = [
+        preloadWeaponGlbModels(),
+        new Promise<void>((resolve) => preloadExigentCharacter(() => resolve())),
+        new Promise<void>((resolve) => preloadHawkmoonModel(() => resolve())),
+      ];
+      // Never hang match launch indefinitely if an optional asset fails on the network.
+      assetsPromiseRef.current = Promise.race([
+        Promise.all(waiters),
+        new Promise<void>((resolve) => {
+          window.setTimeout(resolve, 6000);
+        }),
+      ]).then(() => {
+        assetsReadyRef.current = true;
+      });
+    }
+    return assetsPromiseRef.current;
+  }, []);
+  useEffect(() => {
+    void ensureAssets();
+  }, [ensureAssets]);
   // Landing screen when the next MainMenu mounts; MAP SELECT on results opens 'deploy'.
   const [menuLandingView, setMenuLandingView] = useState<'home' | 'deploy'>('home');
   // 1.5s wave curtain: complete fades to dark before the shop, start fades back in.
@@ -417,7 +444,7 @@ export default function App() {
       // Launching always dismisses the deploy/class overlay, including the
       // immediate-restart path where the map is already loaded.
       setClassMenu(null);
-      if (!game.needsMapLoad(config.mapId)) {
+      if (!game.needsMapLoad(config.mapId) && assetsReadyRef.current) {
         game.startMatch(config, reason);
         return;
       }
@@ -431,23 +458,33 @@ export default function App() {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           window.setTimeout(() => {
-            try {
-              if (needsGesture) {
-                gameRef.current?.prepareMap(config.mapId);
-                setMapLoading({ name, ready: true });
-              } else {
-                gameRef.current?.startMatch(config, reason);
+            const proceed = () => {
+              try {
+                const g = gameRef.current;
+                if (!g) return;
+                if (needsGesture) {
+                  if (g.needsMapLoad(config.mapId)) g.prepareMap(config.mapId);
+                  setMapLoading({ name, ready: true });
+                } else {
+                  if (g.needsMapLoad(config.mapId)) g.prepareMap(config.mapId);
+                  g.startMatch(config, reason);
+                  setMapLoading(null);
+                }
+              } catch {
+                pendingMatchRef.current = null;
                 setMapLoading(null);
               }
-            } catch {
-              pendingMatchRef.current = null;
-              setMapLoading(null);
+            };
+            if (assetsReadyRef.current) {
+              proceed();
+            } else {
+              void ensureAssets().then(proceed);
             }
           }, 0);
         });
       });
     },
-    [touchMode],
+    [touchMode, ensureAssets],
   );
 
   const handleEnterPendingMatch = useCallback(() => {

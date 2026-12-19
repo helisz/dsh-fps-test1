@@ -5,6 +5,7 @@ import { createFlashbang, createFragGrenade, type ThrowableModel } from './throw
 import type { ThrowableId, WeaponId, WeaponType } from './types';
 import { buildGunModel, type GunParts } from './weaponModels';
 import { preloadHawkmoonModel } from './hawkmoonModel';
+import { onWeaponGlbModelsReady, preloadWeaponGlbModels, WEAPON_GLB_IDS } from './weaponGlbModels';
 import {
   createExigentFirstPersonArms,
   preloadExigentCharacter,
@@ -104,12 +105,14 @@ const WEAPON_HIP_OVERRIDES: Partial<
   Record<WeaponId, { pos?: [number, number, number]; scale?: number }>
 > = {
   pistol: { pos: [0.191, -0.212, -0.62], scale: 0.529 },
+  smg: { pos: [0.219, -0.275, -0.6889] },
   theLastWord: { pos: [0.243, -0.215, -0.62] },
   zhaloSupercell: { pos: [0.2625, -0.2284, -0.6], scale: 0.8325 },
   necrochasm: { pos: [0.197, -0.252, -0.59] },
-  sniper: { pos: [0.278, -0.24, -0.54] },
+  sniper: { pos: [0.278, -0.24, -0.7085] },
   blackSpindle: { pos: [0.265, -0.204, -0.54] },
-  shotgun: { pos: [0.237, -0.195, -0.62] },
+  shotgun: { pos: [0.237, -0.195, -0.7115] },
+  lmg: { pos: [0.267, -0.28, -0.7662] },
   thunderlord: { pos: [0.28, -0.225, -0.64], scale: 0.82 },
 };
 
@@ -143,6 +146,10 @@ const ADS_SUPPORT_OFFSET: Partial<Record<WeaponType, { x: number; y: number; z: 
 const WEAPON_ADS_POSES: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
   // Per-model sight-line compensation for the larger hip scales above.
   pistol: { pos: [0.0, -0.0897, -0.56], rot: [0.012, 0.0, 0.0] },
+  // New imported SMG/HMG GLBs: optic lens sits at a different local height.
+  smg: { pos: [0.0, -0.1773, -0.6089], rot: [0.015, 0.0, 0.0] },
+  lmg: { pos: [0.0, -0.1551, -0.6862], rot: [0.02, 0.0, 0.0] },
+  shotgun: { pos: [0.0, -0.2, -0.6315], rot: [0.02, 0.0, 0.0] },
   // Imported Hawkmoon GLB: leveled iron sights stay aligned with the crosshair.
   hawkmoon: { pos: [0.0, -0.1044, -0.56], rot: [0.012, 0.0, 0.0] },
   zhaloSupercell: { pos: [0.0, -0.2666, -0.52], rot: [0.015, 0.0, 0.0] },
@@ -321,6 +328,7 @@ export class ViewModel {
   private readonly tmpOpticPos = new THREE.Vector3();
   private readonly tmpOpticScale = new THREE.Vector3();
   private firstPersonArms: ExigentFirstPersonArms | null = null;
+  private assetsRebuiltHandler: (() => void) | null = null;
   private readonly fpLeftHand = new THREE.Vector3();
   private readonly fpLeftShoulder = new THREE.Vector3();
   private readonly fpRightHand = new THREE.Vector3();
@@ -328,12 +336,12 @@ export class ViewModel {
 
   constructor(initialTeam: 'blue' | 'red' = 'blue') {
     this.team = initialTeam;
-    this.scene.add(new THREE.AmbientLight('#9fb6cc', 0.24));
-    this.scene.add(new THREE.HemisphereLight('#9db9d4', '#303a45', 0.68));
-    const key = new THREE.DirectionalLight('#fff2dc', 2.35);
+    this.scene.add(new THREE.AmbientLight('#9fb6cc', 0.27));
+    this.scene.add(new THREE.HemisphereLight('#a8c4df', '#3a4652', 0.72));
+    const key = new THREE.DirectionalLight('#fff2dc', 2.4);
     key.position.set(1.2, 2.4, 1.8);
     this.scene.add(key);
-    const rim = new THREE.DirectionalLight('#9fe9ff', 0.85);
+    const rim = new THREE.DirectionalLight('#9fe9ff', 0.92);
     rim.position.set(-1.4, 0.4, -1.2);
     this.scene.add(rim);
     this.camera.position.set(0, 0, 0);
@@ -363,11 +371,44 @@ export class ViewModel {
 
     this.rebuildWeapons(initialTeam);
     preloadHawkmoonModel(() => {
-      this.rebuildWeapons(this.team);
+      if (this.weapons.has('hawkmoon')) this.rebuildWeapon('hawkmoon');
     });
     preloadExigentCharacter(() => {
-      this.rebuildWeapons(this.team);
+      this.syncFirstPersonArms();
     });
+    preloadWeaponGlbModels();
+    onWeaponGlbModelsReady(() => {
+      for (const id of WEAPON_GLB_IDS) {
+        if (this.weapons.has(id)) this.rebuildWeapon(id);
+      }
+    });
+  }
+
+  setAssetsRebuiltHandler(handler: (() => void) | null): void {
+    this.assetsRebuiltHandler = handler;
+  }
+
+  /** Best-effort shader/texture warm-up while the player is still in menus. */
+  prewarm(renderer: THREE.WebGLRenderer): void {
+    try {
+      renderer.compile(this.scene, this.camera);
+      const seen = new Set<THREE.Texture>();
+      this.scene.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.material) return;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) {
+          for (const value of Object.values(mat)) {
+            const tex = value as THREE.Texture | null;
+            if (!tex || !tex.isTexture || !tex.image || seen.has(tex)) continue;
+            seen.add(tex);
+            renderer.initTexture(tex);
+          }
+        }
+      });
+    } catch {
+      // Warm-up is best-effort only.
+    }
   }
 
   setScopeFlashHandler(handler: ((info: { color: string; duration: number }) => void) | null): void {
@@ -379,92 +420,117 @@ export class ViewModel {
   }
 
   private clearWeapons(): void {
-    for (const w of this.weapons.values()) {
-      w.muzzleFlash.dispose();
-      this.scene.remove(w.group);
-      w.group.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (mesh.geometry && !mesh.geometry.userData?.shared) mesh.geometry.dispose();
-      });
-    }
+    for (const w of this.weapons.values()) this.disposeWeaponView(w);
     this.weapons.clear();
+  }
+
+  private createWeaponView(id: WeaponId, team: 'blue' | 'red'): WeaponView {
+    const type = weaponTypeOf(id);
+    const group = buildGunModel(id, { firstPerson: true, team });
+    const pose = BASE_POSE[type];
+    const hip = WEAPON_HIP_OVERRIDES[id];
+    const hipPos = hip?.pos ?? pose.pos;
+    const hipScale = hip?.scale ?? VM_SCALE[type];
+    group.position.set(hipPos[0], hipPos[1], hipPos[2]);
+    group.rotation.set(pose.rot[0], pose.rot[1], pose.rot[2]);
+    group.scale.setScalar(hipScale);
+    group.visible = false;
+
+    const muzzleLocal = new THREE.Vector3();
+    const muzzle = group.userData.muzzle as THREE.Object3D | undefined;
+    if (muzzle) {
+      group.updateMatrixWorld(true);
+      muzzle.getWorldPosition(muzzleLocal);
+      group.worldToLocal(muzzleLocal);
+    } else {
+      muzzleLocal.set(0, 0.06, -0.4);
+    }
+
+    const muzzleFlash = createMuzzleFlash(type === 'autoRifle' ? 'smg' : type, {
+      withLight: true,
+      renderOrder: 20,
+      onScopeFlash: (info) => this.onScopeFlash?.(info),
+    });
+    muzzleFlash.group.position.copy(muzzleLocal);
+    group.add(muzzleFlash.group);
+
+    const parts = (group.userData.parts ?? {}) as GunParts;
+    const rest: PartRest = {
+      magazine: storeRest(parts.magazine),
+      magazineSpare: storeRest(parts.magazineSpare),
+      slide: storeRest(parts.slide),
+      bolt: storeRest(parts.bolt),
+      leftArm: parts.leftArm ? parts.leftArm.position.clone() : undefined,
+    };
+
+    this.scene.add(group);
+    const opticReticle = (group.userData.opticReticle as THREE.Object3D | undefined) ?? null;
+    return {
+      group,
+      basePos: new THREE.Vector3(...hipPos),
+      baseRot: new THREE.Euler(...pose.rot),
+      muzzleFlash,
+      kick: 0,
+      kickYaw: 0,
+      pumpTimer: 0,
+      idleSeed: Math.random() * 10,
+      parts,
+      rest,
+      opticReticle,
+      opticType: id === 'smg' || id === 'lmg' ? (id as 'smg' | 'lmg') : null,
+    };
+  }
+
+  private disposeWeaponView(view: WeaponView): void {
+    view.muzzleFlash.dispose();
+    this.scene.remove(view.group);
+    view.group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry && !mesh.geometry.userData?.shared) mesh.geometry.dispose();
+    });
   }
 
   private rebuildWeapons(team: 'blue' | 'red'): void {
     this.clearWeapons();
-    const muzzleLocal = new THREE.Vector3();
     for (const id of MODEL_WEAPON_ORDER) {
-      const type = weaponTypeOf(id);
-      const group = buildGunModel(id, { firstPerson: true, team });
-      const pose = BASE_POSE[type];
-      const hip = WEAPON_HIP_OVERRIDES[id];
-      const hipPos = hip?.pos ?? pose.pos;
-      const hipScale = hip?.scale ?? VM_SCALE[type];
-      group.position.set(hipPos[0], hipPos[1], hipPos[2]);
-      group.rotation.set(pose.rot[0], pose.rot[1], pose.rot[2]);
-      group.scale.setScalar(hipScale);
-      group.visible = false;
-
-      const muzzle = group.userData.muzzle as THREE.Object3D | undefined;
-      if (muzzle) {
-        group.updateMatrixWorld(true);
-        muzzle.getWorldPosition(muzzleLocal);
-        group.worldToLocal(muzzleLocal);
-      } else {
-        muzzleLocal.set(0, 0.06, -0.4);
-      }
-
-      const muzzleFlash = createMuzzleFlash(type === 'autoRifle' ? 'smg' : type, {
-        withLight: true,
-        renderOrder: 20,
-        onScopeFlash: (info) => this.onScopeFlash?.(info),
-      });
-      muzzleFlash.group.position.copy(muzzleLocal);
-      group.add(muzzleFlash.group);
-
-      const parts = (group.userData.parts ?? {}) as GunParts;
-      const rest: PartRest = {
-        magazine: storeRest(parts.magazine),
-        magazineSpare: storeRest(parts.magazineSpare),
-        slide: storeRest(parts.slide),
-        bolt: storeRest(parts.bolt),
-        leftArm: parts.leftArm ? parts.leftArm.position.clone() : undefined,
-      };
-
-      this.scene.add(group);
-      const opticReticle = (group.userData.opticReticle as THREE.Object3D | undefined) ?? null;
-      this.weapons.set(id, {
-        group,
-        basePos: new THREE.Vector3(...hipPos),
-        baseRot: new THREE.Euler(...pose.rot),
-        muzzleFlash,
-        kick: 0,
-        kickYaw: 0,
-        pumpTimer: 0,
-        idleSeed: Math.random() * 10,
-        parts,
-        rest,
-        opticReticle,
-        opticType: id === 'smg' || id === 'lmg' ? (id as 'smg' | 'lmg') : null,
-      });
+      this.weapons.set(id, this.createWeaponView(id, team));
     }
-
     const activeView = this.weapons.get(this.active);
     if (activeView) activeView.group.visible = false;
+    this.syncFirstPersonArms(team);
+  }
 
+  /** Rebuild only one weapon (used when its optional GLB asset finishes loading). */
+  private rebuildWeapon(id: WeaponId): void {
+    const old = this.weapons.get(id);
+    if (old) {
+      this.disposeWeaponView(old);
+      this.weapons.delete(id);
+    }
+    const view = this.createWeaponView(id, this.team);
+    this.weapons.set(id, view);
+    if (this.firstPersonArms) {
+      hideProceduralArmMeshes(view.parts.leftArm);
+      hideProceduralArmMeshes(view.parts.rightArm);
+    }
+    this.assetsRebuiltHandler?.();
+  }
+
+  /** Attach or refresh only the Exigent first-person arms without rebuilding all guns. */
+  private syncFirstPersonArms(team: 'blue' | 'red' = this.team): void {
     if (this.firstPersonArms) {
       this.firstPersonArms.dispose();
       this.firstPersonArms = null;
     }
     const firstPersonArms = createExigentFirstPersonArms(team);
-    if (firstPersonArms) {
-      this.firstPersonArms = firstPersonArms;
-      this.scene.add(firstPersonArms.root);
-      for (const w of this.weapons.values()) {
-        hideProceduralArmMeshes(w.parts.leftArm);
-        hideProceduralArmMeshes(w.parts.rightArm);
-      }
+    if (!firstPersonArms) return;
+    this.firstPersonArms = firstPersonArms;
+    this.scene.add(firstPersonArms.root);
+    for (const w of this.weapons.values()) {
+      hideProceduralArmMeshes(w.parts.leftArm);
+      hideProceduralArmMeshes(w.parts.rightArm);
     }
+    this.assetsRebuiltHandler?.();
   }
 
   /** Switch first-person arm/glove visuals between Blue (TDM Spec-Ops) and Red (Zombie Desert Ranger). */

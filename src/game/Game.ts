@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AudioManager, audioEngine } from './audio';
 import { Bot } from './bot';
-import { EXIGENT_HIGHLIGHT_LAYER, preloadExigentCharacter } from './exigentCharacter';
+import { EXIGENT_HIGHLIGHT_LAYER, preloadExigentCharacter, warmupExigentRenderer } from './exigentCharacter';
 import { HoloOutlineRenderer } from './holoOutline';
 import { gateFrame } from './frameLimit';
 import { setGeometryDetail } from './geometryKit';
@@ -526,11 +526,20 @@ export class Game implements ZombieHost, DestinyHost {
     this.bindDom();
     this.holoOutline = new HoloOutlineRenderer(this.renderer);
     this.refreshGraphics(true);
+    this.holoOutline.warmup(this.camera);
+    this.viewModel.setAssetsRebuiltHandler(() => {
+      if (this.phase !== 'playing') this.viewModel.prewarm(this.renderer);
+    });
+    this.viewModel.prewarm(this.renderer);
     this.syncEnvironment();
     this.enterMenu();
     preloadExigentCharacter(() => {
-      for (const bot of this.bots) {
-        if (bot.alive) bot.refreshExigentVisual();
+      // Compile/upload character materials in the menu, never mid-firefight.
+      if (this.phase !== 'playing') {
+        warmupExigentRenderer(this.renderer, this.camera);
+        for (const bot of this.bots) {
+          if (bot.alive) bot.refreshExigentVisual();
+        }
       }
     });
     this.lastFrame = performance.now();
@@ -1856,19 +1865,20 @@ export class Game implements ZombieHost, DestinyHost {
 
   private syncEnvironment(): void {
     const scene = this.world.scene;
+    // The first-person viewmodel always receives the tiny studio environment map:
+    // metallic gun surfaces otherwise go nearly black on Low tier / mobile GPUs.
+    if (this.roomEnvironmentTexture) {
+      this.viewModel.scene.environment = this.roomEnvironmentTexture;
+      this.viewModel.scene.environmentIntensity = this.graphics === 'low' ? 0.26 : 0.34;
+    }
     if (this.graphics === 'low' || !this.roomEnvironmentTexture) {
-      // Low tier skips IBL sampling to keep mobile frame rate stable.
       scene.environment = null;
       scene.environmentIntensity = 1;
-      this.viewModel.scene.environment = null;
-      this.viewModel.scene.environmentIntensity = 1;
       this.world.setLowTierLighting(true);
       return;
     }
     scene.environment = this.roomEnvironmentTexture;
     scene.environmentIntensity = 0.9;
-    this.viewModel.scene.environment = this.roomEnvironmentTexture;
-    this.viewModel.scene.environmentIntensity = 0.95;
     this.world.setLowTierLighting(false);
   }
 
