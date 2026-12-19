@@ -1,0 +1,631 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
+import exigentUrl from '../assets/models/exigentdestiny_2.glb?url';
+import type { Team } from './types';
+
+/**
+ * Imported Exigent/Destiny 2 character (CC-BY-4.0, Elite Big Speakerman / Sketchfab).
+ * Retargets the ValveBiped skeleton onto the game's character proportions and
+ * recolours the authored accent regions for Blue / Red teams.
+ */
+
+export interface ExigentPoseSource {
+  root: THREE.Object3D;
+  body: THREE.Object3D;
+  torso: THREE.Object3D;
+  head: THREE.Object3D;
+  legL: THREE.Object3D;
+  shinL: THREE.Object3D;
+  footL: THREE.Object3D;
+  legR: THREE.Object3D;
+  shinR: THREE.Object3D;
+  footR: THREE.Object3D;
+  armRUpper: THREE.Object3D;
+  armRFore: THREE.Object3D;
+  armLUpper: THREE.Object3D;
+  armLFore: THREE.Object3D;
+}
+
+export interface ExigentCharacterInstance {
+  root: THREE.Group;
+  applyPose(source: ExigentPoseSource): void;
+}
+
+type BoneKey =
+  | 'pelvis'
+  | 'spine'
+  | 'spine1'
+  | 'spine2'
+  | 'spine4'
+  | 'neck'
+  | 'head'
+  | 'rUpper'
+  | 'rFore'
+  | 'rHand'
+  | 'lUpper'
+  | 'lFore'
+  | 'lHand'
+  | 'rThigh'
+  | 'rCalf'
+  | 'rFoot'
+  | 'lThigh'
+  | 'lCalf'
+  | 'lFoot';
+
+const BONE_TOKENS: Record<BoneKey, string> = {
+  pelvis: 'Bip01_Pelvis_',
+  spine: 'Bip01_Spine_44',
+  spine1: 'Bip01_Spine1_',
+  spine2: 'Bip01_Spine2_',
+  spine4: 'Bip01_Spine4_',
+  neck: 'Bip01_Neck1_',
+  head: 'Bip01_Head1_',
+  rUpper: 'Bip01_R_UpperArm_',
+  rFore: 'Bip01_R_Forearm_',
+  rHand: 'Bip01_R_Hand_',
+  lUpper: 'Bip01_L_UpperArm_',
+  lFore: 'Bip01_L_Forearm_',
+  lHand: 'Bip01_L_Hand_',
+  rThigh: 'Bip01_R_Thigh_',
+  rCalf: 'Bip01_R_Calf_',
+  rFoot: 'Bip01_R_Foot_',
+  lThigh: 'Bip01_L_Thigh_',
+  lCalf: 'Bip01_L_Calf_',
+  lFoot: 'Bip01_L_Foot_',
+  // Aliases are not in the union; keep lookup tokens only for driven bones above.
+} as Record<BoneKey, string>;
+
+const BONE_KEYS = Object.keys(BONE_TOKENS) as BoneKey[];
+const SPINE_KEYS: readonly BoneKey[] = ['spine', 'spine1', 'spine2', 'spine4'];
+
+const TEAM_HIGHLIGHT: Record<Team, string> = { blue: '#3aa8ff', red: '#ff3549' };
+const TARGET_HEIGHT = 1.82;
+const TARGET_HIP_Y = 0.85;
+const TARGET_TORSO_PIVOT_Y = 0.87;
+const TARGET_CHEST_Y = 1.36;
+const TARGET_HEAD_Y = 1.6;
+const PROC_FORE_ARM_LEN = 0.245;
+const PROC_HIP_Y = 0.85;
+
+interface AdaptedBone {
+  pos: THREE.Vector3;
+  quat: THREE.Quaternion;
+  torsoLocal?: THREE.Vector3;
+  headLocal?: THREE.Vector3;
+}
+
+interface TemplateData {
+  scene: THREE.Group;
+  scale: number;
+  boneNameByKey: Record<BoneKey, string>;
+  restLocalByName: Map<string, THREE.Matrix4>;
+  restWorldByName: Map<string, THREE.Matrix4>;
+  adapted: Record<BoneKey, AdaptedBone>;
+  teamMaterials: Record<Team, Map<string, THREE.Material>>;
+  armLengths: { r: [number, number]; l: [number, number] };
+}
+
+let template: TemplateData | null = null;
+let loadStarted = false;
+let loadFailed = false;
+const readyCallbacks = new Set<() => void>();
+
+function findBone(scene: THREE.Object3D, token: string): THREE.Bone | null {
+  let found: THREE.Bone | null = null;
+  scene.traverse((obj) => {
+    if (!found && (obj as THREE.Bone).isBone && obj.name.includes(token)) {
+      found = obj as THREE.Bone;
+    }
+  });
+  return found;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const value = parseInt(hex.replace('#', ''), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+function makeCanvasTexture(
+  canvas: HTMLCanvasElement,
+  source: THREE.Texture | null,
+  colorSpace: THREE.ColorSpace,
+): THREE.CanvasTexture {
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.flipY = source ? source.flipY : false;
+  texture.wrapS = source ? source.wrapS : THREE.ClampToEdgeWrapping;
+  texture.wrapT = source ? source.wrapT : THREE.ClampToEdgeWrapping;
+  texture.colorSpace = colorSpace;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function drawSourceToCanvas(source: THREE.Texture, size?: number): HTMLCanvasElement | null {
+  const image = source.image as (CanvasImageSource & { width?: number; height?: number }) | undefined;
+  if (!image) return null;
+  const width = size ?? (image.width as number) ?? 1024;
+  const height = size ?? (image.height as number) ?? width;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(image, 0, 0, width, height);
+  return canvas;
+}
+
+/** Detects the authored yellow/gold and green/teal trim pixels in the base colour atlas. */
+function accentInfo(r: number, g: number, b: number): { accent: boolean; luma: number } {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (max < 64) return { accent: false, luma };
+  const delta = max - min;
+  if (delta < 1) return { accent: false, luma };
+  const saturation = delta / max;
+  if (saturation < 0.3 || max / 255 < 0.22) return { accent: false, luma };
+  let hue: number;
+  if (max === r) hue = ((g - b) / delta) % 6;
+  else if (max === g) hue = (b - r) / delta + 2;
+  else hue = (r - g) / delta + 4;
+  hue *= 60;
+  if (hue < 0) hue += 360;
+  const accent = (hue >= 20 && hue <= 78) || (hue > 78 && hue <= 190);
+  return { accent, luma };
+}
+
+function recolourAccentMap(source: THREE.Texture, team: Team): THREE.CanvasTexture | null {
+  const canvas = drawSourceToCanvas(source);
+  if (!canvas) return null;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = img.data;
+  const [tr, tg, tb] = hexToRgb(TEAM_HIGHLIGHT[team]);
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 8) continue;
+    const info = accentInfo(data[i], data[i + 1], data[i + 2]);
+    if (!info.accent) continue;
+    const brightness = Math.max(0.28, Math.min(1.12, 0.24 + info.luma * 1.34));
+    data[i] = Math.min(255, Math.round(tr * brightness));
+    data[i + 1] = Math.min(255, Math.round(tg * brightness));
+    data[i + 2] = Math.min(255, Math.round(tb * brightness));
+  }
+  ctx.putImageData(img, 0, 0);
+  return makeCanvasTexture(canvas, source, THREE.SRGBColorSpace);
+}
+
+function buildEmissiveMask(source: THREE.Texture): THREE.CanvasTexture | null {
+  const canvas = drawSourceToCanvas(source, 512);
+  if (!canvas) return null;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = img.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const info = accentInfo(data[i], data[i + 1], data[i + 2]);
+    const v = info.accent ? Math.round(Math.min(1, 0.35 + info.luma * 0.85) * 255) : 0;
+    data[i] = v;
+    data[i + 1] = v;
+    data[i + 2] = v;
+    data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return makeCanvasTexture(canvas, source, THREE.SRGBColorSpace);
+}
+
+function convertMaterials(root: THREE.Object3D): Record<Team, Map<string, THREE.Material>> {
+  const teamMaterials: Record<Team, Map<string, THREE.Material>> = {
+    blue: new Map(),
+    red: new Map(),
+  };
+  const seen = new Set<THREE.Material>();
+  root.traverse((obj) => {
+    const mesh = obj as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    if (mesh.geometry) mesh.geometry.userData.shared = true;
+    const sourceMat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
+    if (!sourceMat) return;
+    const matName = sourceMat.name || `mat_${teamMaterials.blue.size}`;
+    mesh.userData.exigentMatName = matName;
+    if (seen.has(sourceMat)) return;
+    seen.add(sourceMat);
+    const baseMap = sourceMat.map ?? null;
+    const mask = baseMap ? buildEmissiveMask(baseMap) : null;
+    const normalMap = sourceMat.normalMap ?? null;
+    for (const team of ['blue', 'red'] as const) {
+      const recoloured = baseMap ? recolourAccentMap(baseMap, team) : null;
+      const color = new THREE.Color(TEAM_HIGHLIGHT[team]);
+      const mat = new THREE.MeshStandardMaterial({
+        name: `${matName}_${team}`,
+        map: recoloured,
+        normalMap,
+        normalScale: sourceMat.normalScale ? sourceMat.normalScale.clone() : new THREE.Vector2(1, 1),
+        roughness: Math.min(1, Math.max(0.35, sourceMat.roughness ?? 0.55)),
+        metalness: Math.max(0.2, sourceMat.metalness ?? 0.5),
+        envMapIntensity: 1.05,
+        emissive: color,
+        emissiveMap: mask,
+        emissiveIntensity: 1.7,
+        side: THREE.FrontSide,
+      });
+      teamMaterials[team].set(matName, mat);
+    }
+  });
+  return teamMaterials;
+}
+
+function buildTemplate(gltfScene: THREE.Group): TemplateData {
+  gltfScene.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(gltfScene);
+  const minY = Number.isFinite(bounds.min.y) ? bounds.min.y : 0;
+  const sourceHeight = Math.max(0.1, bounds.max.y - minY);
+  const scale = TARGET_HEIGHT / sourceHeight;
+
+  const boneNameByKey = {} as Record<BoneKey, string>;
+  const boneObjects = {} as Record<BoneKey, THREE.Bone>;
+  for (const key of BONE_KEYS) {
+    const bone = findBone(gltfScene, BONE_TOKENS[key]);
+    if (!bone) throw new Error(`Exigent character missing bone ${BONE_TOKENS[key]}`);
+    boneNameByKey[key] = bone.name;
+    boneObjects[key] = bone;
+  }
+
+  const restLocalByName = new Map<string, THREE.Matrix4>();
+  const restWorldByName = new Map<string, THREE.Matrix4>();
+  gltfScene.traverse((obj) => {
+    if ((obj as THREE.Bone).isBone) {
+      restLocalByName.set(obj.name, obj.matrix.clone());
+      restWorldByName.set(obj.name, obj.matrixWorld.clone());
+    }
+  });
+
+  const flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+  const rawPos = (key: BoneKey) =>
+    new THREE.Vector3().setFromMatrixPosition(boneObjects[key].matrixWorld);
+  const scaled = (pos: THREE.Vector3) =>
+    new THREE.Vector3(-pos.x * scale, (pos.y - minY) * scale, -pos.z * scale);
+  const pelvisRaw = scaled(rawPos('pelvis'));
+  const chestRaw = scaled(rawPos('spine4'));
+  const headRaw = scaled(rawPos('head'));
+  const rawHip = pelvisRaw.y;
+  const rawChest = chestRaw.y;
+  const rawHead = headRaw.y;
+  const mapHeight = (y: number): number => {
+    const pts: Array<[number, number]> = [
+      [0, 0],
+      [rawHip, TARGET_HIP_Y],
+      [rawChest, TARGET_CHEST_Y],
+      [rawHead, TARGET_HEAD_Y],
+      [TARGET_HEIGHT, TARGET_HEIGHT],
+    ];
+    if (y <= 0) return y;
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1];
+      const [x1, y1] = pts[i];
+      if (y <= x1 || i === pts.length - 1) {
+        if (x1 - x0 < 1e-5) return y1;
+        const t = Math.min(1, Math.max(0, (y - x0) / (x1 - x0)));
+        return y0 + (y1 - y0) * t;
+      }
+    }
+    return y;
+  };
+
+  const adapted = {} as Record<BoneKey, AdaptedBone>;
+  const torsoRestPivot = new THREE.Vector3(0, TARGET_TORSO_PIVOT_Y, 0);
+  const headRestPivot = new THREE.Vector3(0, TARGET_HEAD_Y, 0);
+  for (const key of BONE_KEYS) {
+    const source = boneObjects[key];
+    const sPos = scaled(new THREE.Vector3().setFromMatrixPosition(source.matrixWorld));
+    const pos = new THREE.Vector3(sPos.x, mapHeight(sPos.y), sPos.z);
+    const sourceQuat = new THREE.Quaternion();
+    source.matrixWorld.decompose(new THREE.Vector3(), sourceQuat, new THREE.Vector3());
+    const quat = flip.clone().multiply(sourceQuat);
+    const entry: AdaptedBone = { pos, quat };
+    if (SPINE_KEYS.includes(key)) {
+      entry.torsoLocal = pos.clone().sub(torsoRestPivot);
+    }
+    if (key === 'neck' || key === 'head') {
+      entry.headLocal = pos.clone().sub(headRestPivot);
+    }
+    adapted[key] = entry;
+  }
+  const dist = (a: BoneKey, b: BoneKey) => adapted[a].pos.distanceTo(adapted[b].pos);
+  const armLengths = {
+    r: [dist('rUpper', 'rFore'), dist('rFore', 'rHand')] as [number, number],
+    l: [dist('lUpper', 'lFore'), dist('lFore', 'lHand')] as [number, number],
+  };
+
+  const teamMaterials = convertMaterials(gltfScene);
+
+  return {
+    scene: gltfScene,
+    scale,
+    boneNameByKey,
+    restLocalByName,
+    restWorldByName,
+    adapted,
+    teamMaterials,
+    armLengths,
+  };
+}
+
+export function preloadExigentCharacter(onReady?: () => void): void {
+  if (onReady) {
+    if (template) {
+      onReady();
+      return;
+    }
+    if (!loadFailed) readyCallbacks.add(onReady);
+  }
+  if (loadStarted || loadFailed || typeof window === 'undefined' || !document.createElement) return;
+  loadStarted = true;
+  const loader = new GLTFLoader();
+  loader.load(
+    exigentUrl,
+    (gltf) => {
+      try {
+        template = buildTemplate(gltf.scene);
+        const callbacks = [...readyCallbacks];
+        readyCallbacks.clear();
+        for (const cb of callbacks) cb();
+      } catch (error) {
+        console.error('Failed to prepare Exigent character model', error);
+        loadFailed = true;
+        readyCallbacks.clear();
+      }
+    },
+    undefined,
+    (error) => {
+      console.error('Failed to load Exigent character model', error);
+      loadFailed = true;
+      readyCallbacks.clear();
+    },
+  );
+}
+
+export function isExigentCharacterReady(): boolean {
+  return !!template;
+}
+
+export function createExigentCharacter(team: Team): ExigentCharacterInstance | null {
+  if (!template) return null;
+  const tpl = template;
+  const root = cloneSkeleton(tpl.scene) as THREE.Group;
+  root.position.set(0, 0, 0);
+  root.rotation.set(0, 0, 0);
+  root.scale.set(1, 1, 1);
+
+  const materials = tpl.teamMaterials[team];
+  root.traverse((obj) => {
+    const mesh = obj as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    const currentMat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.Material | undefined;
+    const matName = (mesh.userData.exigentMatName as string | undefined) ?? currentMat?.name;
+    if (matName && materials.has(matName)) mesh.material = materials.get(matName)!;
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    if (mesh.geometry) mesh.geometry.userData.shared = true;
+  });
+
+  let skeleton: THREE.Skeleton | null = null;
+  const bones: THREE.Bone[] = [];
+  root.traverse((obj) => {
+    if (!skeleton && (obj as THREE.SkinnedMesh).isSkinnedMesh) {
+      skeleton = (obj as THREE.SkinnedMesh).skeleton;
+    }
+  });
+  if (skeleton) bones.push(...(skeleton as THREE.Skeleton).bones);
+  const restLocal = bones.map((bone) => tpl.restLocalByName.get(bone.name) ?? bone.matrix.clone());
+  const restWorldFallback = bones.map(
+    (bone) => tpl.restWorldByName.get(bone.name) ?? new THREE.Matrix4(),
+  );
+
+  const scaleVec = new THREE.Vector3(tpl.scale, tpl.scale, tpl.scale);
+  const tmpMat = new THREE.Matrix4();
+  const tmpPos = new THREE.Vector3();
+  const tmpPos2 = new THREE.Vector3();
+  const tmpQuat = new THREE.Quaternion();
+  const tmpQuat2 = new THREE.Quaternion();
+  const tmpQuat3 = new THREE.Quaternion();
+  const tmpScale = new THREE.Vector3();
+  const tmpDir = new THREE.Vector3();
+  const tmpDir2 = new THREE.Vector3();
+  const tmpVec = new THREE.Vector3();
+  const tmpVec2 = new THREE.Vector3();
+  const tmpBend = new THREE.Vector3();
+  const tmpElbow = new THREE.Vector3();
+  const tmpHand = new THREE.Vector3();
+
+  // Pre-allocated root-local pose matrices for the groups in characterModel.
+  const mBody = new THREE.Matrix4();
+  const mTorso = new THREE.Matrix4();
+  const mHead = new THREE.Matrix4();
+  const mLegL = new THREE.Matrix4();
+  const mShinL = new THREE.Matrix4();
+  const mFootL = new THREE.Matrix4();
+  const mLegR = new THREE.Matrix4();
+  const mShinR = new THREE.Matrix4();
+  const mFootR = new THREE.Matrix4();
+  const mArmRU = new THREE.Matrix4();
+  const mArmRF = new THREE.Matrix4();
+  const mArmLU = new THREE.Matrix4();
+  const mArmLF = new THREE.Matrix4();
+
+  const boneIndexByBone = new Map<THREE.Bone, number>();
+  const parentIndex: number[] = [];
+  bones.forEach((bone, index) => boneIndexByBone.set(bone, index));
+  for (const bone of bones) {
+    const parent = bone.parent as THREE.Bone | null;
+    const index = parent ? boneIndexByBone.get(parent) : undefined;
+    parentIndex.push(index ?? -1);
+  }
+  const desiredWorld = bones.map(() => new THREE.Matrix4());
+  const targetMats = new Map<string, THREE.Matrix4>();
+  for (const key of BONE_KEYS) targetMats.set(tpl.boneNameByKey[key], new THREE.Matrix4());
+
+  const setTarget = (key: BoneKey, pos: THREE.Vector3, quat: THREE.Quaternion) => {
+    targetMats.get(tpl.boneNameByKey[key])!.compose(pos, quat, scaleVec);
+  };
+  const poseDelta = (key: BoneKey, pos: THREE.Vector3, deltaQuat: THREE.Quaternion) => {
+    tmpQuat2.copy(deltaQuat).multiply(tpl.adapted[key].quat);
+    setTarget(key, pos, tmpQuat2);
+  };
+
+  const restArmDir = {
+    r: {
+      upper: tpl.adapted.rFore.pos.clone().sub(tpl.adapted.rUpper.pos).normalize(),
+      fore: tpl.adapted.rHand.pos.clone().sub(tpl.adapted.rFore.pos).normalize(),
+    },
+    l: {
+      upper: tpl.adapted.lFore.pos.clone().sub(tpl.adapted.lUpper.pos).normalize(),
+      fore: tpl.adapted.lHand.pos.clone().sub(tpl.adapted.lFore.pos).normalize(),
+    },
+  };
+
+  const solveArm = (
+    side: 'r' | 'l',
+    shoulder: THREE.Vector3,
+    handTarget: THREE.Vector3,
+    poleDir: THREE.Vector3,
+  ) => {
+    const lengths = tpl.armLengths[side];
+    const l1 = lengths[0];
+    const l2 = lengths[1];
+    tmpVec.subVectors(handTarget, shoulder);
+    const rawDist = tmpVec.length();
+    const maxReach = l1 + l2 - 0.004;
+    const dist = Math.max(0.05, Math.min(maxReach, rawDist));
+    if (rawDist > 1e-5) tmpDir.copy(tmpVec).multiplyScalar(1 / rawDist);
+    else tmpDir.set(0, -1, 0);
+    const minDist = Math.abs(l1 - l2) + 0.01;
+    const reach = Math.max(minDist, dist);
+    const cosA = Math.max(
+      -1,
+      Math.min(1, (l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach)),
+    );
+    const along = l1 * cosA;
+    const perp = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+    tmpBend.copy(poleDir).addScaledVector(tmpDir, -poleDir.dot(tmpDir));
+    if (tmpBend.lengthSq() < 1e-6) tmpBend.set(0, -1, 0.2);
+    tmpBend.normalize();
+    tmpElbow.copy(shoulder).addScaledVector(tmpDir, along).addScaledVector(tmpBend, perp);
+    tmpHand.copy(shoulder).addScaledVector(tmpDir, reach);
+    tmpDir2.subVectors(tmpElbow, shoulder).normalize();
+    tmpVec2.subVectors(tmpHand, tmpElbow).normalize();
+
+    const upperKey: BoneKey = side === 'r' ? 'rUpper' : 'lUpper';
+    const foreKey: BoneKey = side === 'r' ? 'rFore' : 'lFore';
+    const handKey: BoneKey = side === 'r' ? 'rHand' : 'lHand';
+    tmpQuat.setFromUnitVectors(restArmDir[side].upper, tmpDir2);
+    tmpQuat3.copy(tmpQuat).multiply(tpl.adapted[upperKey].quat);
+    setTarget(upperKey, shoulder, tmpQuat3);
+    tmpQuat.setFromUnitVectors(restArmDir[side].fore, tmpVec2);
+    tmpQuat3.copy(tmpQuat).multiply(tpl.adapted[foreKey].quat);
+    setTarget(foreKey, tmpElbow, tmpQuat3);
+    tmpQuat3.copy(tmpQuat).multiply(tpl.adapted[handKey].quat);
+    setTarget(handKey, tmpHand, tmpQuat3);
+  };
+
+  const applyPose = (src: ExigentPoseSource): void => {
+    // Compose root-local transforms directly from the pose proxy groups.
+    src.body.updateMatrix();
+    src.torso.updateMatrix();
+    src.head.updateMatrix();
+    src.legL.updateMatrix();
+    src.shinL.updateMatrix();
+    src.footL.updateMatrix();
+    src.legR.updateMatrix();
+    src.shinR.updateMatrix();
+    src.footR.updateMatrix();
+    src.armRUpper.updateMatrix();
+    src.armRFore.updateMatrix();
+    src.armLUpper.updateMatrix();
+    src.armLFore.updateMatrix();
+
+    mBody.copy(src.body.matrix);
+    mTorso.multiplyMatrices(mBody, src.torso.matrix);
+    mHead.multiplyMatrices(mTorso, src.head.matrix);
+    mLegL.multiplyMatrices(mBody, src.legL.matrix);
+    mShinL.multiplyMatrices(mLegL, src.shinL.matrix);
+    mFootL.multiplyMatrices(mShinL, src.footL.matrix);
+    mLegR.multiplyMatrices(mBody, src.legR.matrix);
+    mShinR.multiplyMatrices(mLegR, src.shinR.matrix);
+    mFootR.multiplyMatrices(mShinR, src.footR.matrix);
+    mArmRU.multiplyMatrices(mTorso, src.armRUpper.matrix);
+    mArmRF.multiplyMatrices(mTorso, src.armRFore.matrix);
+    mArmLU.multiplyMatrices(mTorso, src.armLUpper.matrix);
+    mArmLF.multiplyMatrices(mTorso, src.armLFore.matrix);
+
+    // Pelvis follows the procedural body plus the target hip height.
+    mBody.decompose(tmpPos, tmpQuat, tmpScale);
+    tmpPos2.set(0, PROC_HIP_Y, 0).applyMatrix4(mBody);
+    poseDelta('pelvis', tmpPos2, tmpQuat);
+
+    // Spine chain + neck + head follow torso/head pivots.
+    mTorso.decompose(tmpPos, tmpQuat, tmpScale);
+    for (const key of SPINE_KEYS) {
+      tmpPos2.copy(tpl.adapted[key].torsoLocal!).applyMatrix4(mTorso);
+      poseDelta(key, tmpPos2, tmpQuat);
+    }
+    mHead.decompose(tmpPos, tmpQuat2, tmpScale);
+    tmpPos2.copy(tpl.adapted.neck.headLocal!).applyMatrix4(mHead);
+    poseDelta('neck', tmpPos2, tmpQuat2);
+    tmpPos2.copy(tpl.adapted.head.headLocal!).applyMatrix4(mHead);
+    poseDelta('head', tmpPos2, tmpQuat2);
+
+    // Legs follow the procedural IK leg pivots and rotations.
+    const legPart = (key: BoneKey, mat: THREE.Matrix4) => {
+      mat.decompose(tmpPos, tmpQuat, tmpScale);
+      poseDelta(key, tmpPos, tmpQuat);
+    };
+    legPart('lThigh', mLegL);
+    legPart('lCalf', mShinL);
+    legPart('lFoot', mFootL);
+    legPart('rThigh', mLegR);
+    legPart('rCalf', mShinR);
+    legPart('rFoot', mFootR);
+
+    // Arms: IK from adapted model shoulders onto the procedural hand targets.
+    mTorso.decompose(tmpPos, tmpQuat, tmpScale);
+    const shoulder = (key: BoneKey, out: THREE.Vector3) => {
+      out.copy(tpl.adapted[key].pos);
+      out.y -= TARGET_TORSO_PIVOT_Y;
+      return out.applyMatrix4(mTorso);
+    };
+    shoulder('rUpper', tmpVec);
+    tmpPos2.set(0, -PROC_FORE_ARM_LEN, 0).applyMatrix4(mArmRF);
+    tmpVec2.set(0.75, -0.55, 0.35).applyQuaternion(tmpQuat).normalize();
+    solveArm('r', tmpVec, tmpPos2, tmpVec2);
+
+    shoulder('lUpper', tmpVec);
+    tmpPos2.set(0, -PROC_FORE_ARM_LEN, 0).applyMatrix4(mArmLF);
+    tmpVec2.set(-0.75, -0.55, 0.35).applyQuaternion(tmpQuat).normalize();
+    solveArm('l', tmpVec, tmpPos2, tmpVec2);
+
+    // Apply targets to the cloned ValveBiped skeleton in hierarchy order.
+    for (let i = 0; i < bones.length; i++) {
+      const bone = bones[i];
+      const target = targetMats.get(bone.name);
+      const pIdx = parentIndex[i];
+      const parentWorld = pIdx >= 0 ? desiredWorld[pIdx] : null;
+      if (target) {
+        if (parentWorld) {
+          tmpMat.copy(parentWorld).invert().multiply(target);
+          tmpMat.decompose(bone.position, bone.quaternion, bone.scale);
+        }
+        desiredWorld[i].copy(target);
+      } else if (parentWorld) {
+        desiredWorld[i].multiplyMatrices(parentWorld, restLocal[i]);
+      } else {
+        desiredWorld[i].copy(restWorldFallback[i]);
+      }
+    }
+  };
+
+  return { root, applyPose };
+}
+

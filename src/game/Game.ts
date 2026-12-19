@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AudioManager, audioEngine } from './audio';
 import { Bot } from './bot';
+import { preloadExigentCharacter } from './exigentCharacter';
 import { setGeometryDetail } from './geometryKit';
 import {
   DestinyMode,
@@ -514,6 +515,11 @@ export class Game implements ZombieHost, DestinyHost {
     this.refreshGraphics(true);
     this.syncEnvironment();
     this.enterMenu();
+    preloadExigentCharacter(() => {
+      for (const bot of this.bots) {
+        if (bot.alive) bot.refreshExigentVisual();
+      }
+    });
     this.lastFrame = performance.now();
     this.raf = requestAnimationFrame(this.loop);
   }

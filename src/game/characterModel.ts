@@ -8,6 +8,11 @@ import {
   type MergedMeshTemplate,
 } from './meshBatch';
 import type { SkillId, TdmClassId, Team, WeaponId } from './types';
+import {
+  createExigentCharacter,
+  preloadExigentCharacter,
+  type ExigentCharacterInstance,
+} from './exigentCharacter';
 import { buildGunModel, type GunParts } from './weaponModels';
 import {
   buildRealisticBotArm,
@@ -379,9 +384,11 @@ function createStunStars(): { group: THREE.Group; stars: THREE.Mesh[] } {
   return { group, stars };
 }
 
+preloadExigentCharacter();
+
 const botBoneTemplateCache = new Map<Team, BotBoneTemplates>();
 
-export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
+export function createBotRig(team: Team, weaponId: WeaponId, useExigentVisual = false): BotRig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -404,9 +411,43 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
   let tail: THREE.Group | null = null;
   let armRight: ArticulatedArm;
   let armLeft: ArticulatedArm;
+  const exigentVisual: ExigentCharacterInstance | null = useExigentVisual
+    ? createExigentCharacter(team)
+    : null;
 
   const cached = botBoneTemplateCache.get(team);
-  if (cached) {
+  if (exigentVisual) {
+    // Lightweight pose proxy hierarchy: all gameplay gun/IK logic still drives these groups,
+    // while the Exigent skinned model is retargeted from their transforms.
+    legL = new THREE.Group();
+    legL.position.set(-0.145, HIP_Y, 0);
+    shinL = new THREE.Group();
+    shinL.position.set(0, -BOT_THIGH_LEN, 0);
+    legL.add(shinL);
+    footL = new THREE.Group();
+    footL.position.set(0, -0.34, 0);
+    shinL.add(footL);
+
+    legR = new THREE.Group();
+    legR.position.set(0.145, HIP_Y, 0);
+    shinR = new THREE.Group();
+    shinR.position.set(0, -BOT_THIGH_LEN, 0);
+    legR.add(shinR);
+    footR = new THREE.Group();
+    footR.position.set(0, -0.34, 0);
+    shinR.add(footR);
+
+    body.add(legL, legR);
+    const rUpper = new THREE.Group();
+    const rFore = new THREE.Group();
+    torso.add(rUpper, rFore);
+    armRight = { upper: rUpper, fore: rFore, meshes: [] };
+    const lUpper = new THREE.Group();
+    const lFore = new THREE.Group();
+    torso.add(lUpper, lFore);
+    armLeft = { upper: lUpper, fore: lFore, meshes: [] };
+    root.add(exigentVisual.root);
+  } else if (cached) {
     legL = new THREE.Group();
     legL.position.copy(cached.legLPos);
     shinL = new THREE.Group();
@@ -742,7 +783,7 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
   stun.group.traverse((obj) => shieldExclude.add(obj));
   const shieldMeshes: THREE.Mesh[] = [];
   const shieldOriginals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
-  body.traverse((obj) => {
+  (exigentVisual ? exigentVisual.root : body).traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh || shieldExclude.has(mesh)) return;
     shieldMeshes.push(mesh);
@@ -763,8 +804,29 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
     }
   };
 
+  const poseSource = {
+    root,
+    body,
+    torso,
+    head,
+    legL,
+    shinL,
+    footL,
+    legR,
+    shinR,
+    footR,
+    armRUpper: armRight.upper,
+    armRFore: armRight.fore,
+    armLUpper: armLeft.upper,
+    armLFore: armLeft.fore,
+  };
+  const applyExigentPose = () => {
+    if (exigentVisual) exigentVisual.applyPose(poseSource);
+  };
+
   // Initial pose
   updateHandsIK(false, 0);
+  applyExigentPose();
   applyTierToObject(root);
 
   const ejectShell = () => {
@@ -1457,6 +1519,7 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
           s.rotation.y = -stun.group.rotation.y + elapsed * 3.0;
         }
       }
+      applyExigentPose();
     },
 
     startDeath(sign = 1, side = 0, front = 0) {
@@ -1595,6 +1658,7 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       if (raw >= 1) {
         rig.falling = false;
       }
+      applyExigentPose();
     },
 
     reset() {
@@ -1687,6 +1751,7 @@ export function createBotRig(team: Team, weaponId: WeaponId): BotRig {
       gun.visible = true;
       if (tail) tail.rotation.set(0, 0, 0);
       updateHandsIK(false, 0);
+      applyExigentPose();
     },
   };
 

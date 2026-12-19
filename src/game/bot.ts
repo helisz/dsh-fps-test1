@@ -173,7 +173,7 @@ export class Bot implements Combatant {
     this.yaw = yaw;
     this.scanSeed = Math.random() * 10;
     this.zigzagPhase = Math.random() * Math.PI * 2;
-    this.rig = createBotRig(team, weaponId);
+    this.rig = createBotRig(team, weaponId, !destinyEnemy);
     this.bindRigEvents();
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;
@@ -185,6 +185,21 @@ export class Bot implements Combatant {
 
   private bindRigEvents(): void {
     this.rig.onEvent = (event) => this.handleAnimEvent(event);
+  }
+
+  private rigHasExigentVisual(): boolean {
+    return !!this.rig.root.getObjectByProperty('isSkinnedMesh', true);
+  }
+
+  /** Swap a procedural fallback rig for the Exigent GLB once it finishes loading. */
+  refreshExigentVisual(): void {
+    if (this.destinyEnemy || this.rigHasExigentVisual()) return;
+    this.rig.root.parent?.remove(this.rig.root);
+    this.rig = createBotRig(this.team, this.weaponId, true);
+    this.bindRigEvents();
+    this.rig.root.position.set(this.x, this.y, this.z);
+    this.rig.root.rotation.y = this.yaw;
+    this.game.world.scene.add(this.rig.root);
   }
 
   private handleAnimEvent(event: BotAnimEvent): void {
@@ -270,7 +285,7 @@ export class Bot implements Combatant {
       const mesh = obj as THREE.Mesh;
       if (mesh.geometry && !mesh.geometry.userData?.shared) mesh.geometry.dispose();
     });
-    this.rig = createBotRig(this.team, weaponId);
+    this.rig = createBotRig(this.team, weaponId, !this.destinyEnemy);
     this.bindRigEvents();
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;
@@ -288,6 +303,7 @@ export class Bot implements Combatant {
     this.applyClass(classId);
     this.vitals.resetFull();
     this.alive = true;
+    if (!this.destinyEnemy && !this.rigHasExigentVisual()) this.refreshExigentVisual();
     this.respawnAt = 0;
     this.protectedUntil = this.game.time + SPAWN_PROTECTION_TIME;
     this.throwableCount = TDM_CLASSES[this.classId].throwableCount;
