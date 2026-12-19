@@ -37,9 +37,12 @@ describe('touch button layout preferences', () => {
       expect(pos.right).toBeGreaterThanOrEqual(viewport.safe.right + 4);
       expect(pos.bottom).toBeGreaterThanOrEqual(viewport.safe.bottom + 4);
     }
-    // Big aim button sits bottom-right; fire sits above it; reload top-left of cluster.
-    expect(positions.aim.right).toBe(12 + 44);
+    // Action cluster is shifted left by 1/2 and up by 1/4 of the FIRE button size.
+    const attackSize = 390 * 0.145;
+    expect(positions.aim.right).toBe(Math.round(12 + 44 + attackSize * 0.5));
+    expect(positions.aim.bottom).toBe(Math.round(14 + 21 + attackSize * 0.25));
     expect(positions.fire.bottom).toBeGreaterThan(positions.aim.bottom);
+    expect(positions.fire.right).toBe(positions.aim.right);
     expect(positions.reload.right).toBeGreaterThan(positions.aim.right);
   });
 
@@ -58,8 +61,10 @@ describe('touch button layout preferences', () => {
     const clamped = clampTouchControlPosition('aim', { right: 9999, bottom: -30 }, viewport);
     expect(clamped.right).toBeLessThan(viewport.width);
     expect(clamped.bottom).toBe(viewport.safe.bottom + 4);
+    const attackSize = 390 * 0.145;
     const def = defaultTouchControlPosition('aim', viewport);
-    expect(def.right).toBe(12 + viewport.safe.right);
+    expect(def.right).toBeCloseTo(12 + viewport.safe.right + attackSize * 0.5, 5);
+    expect(def.bottom).toBeCloseTo(14 + viewport.safe.bottom + attackSize * 0.25, 5);
   });
 
   it('sanitizes invalid persisted data', () => {

@@ -103,11 +103,14 @@ export function defaultTouchControlPosition(
 ): TouchControlPosition {
   const vmin = Math.min(viewport.width, viewport.height);
   const fireSize = clamp(vmin * 0.25, 88, 118);
+  const attackSize = clamp(vmin * 0.145, 54, 76);
   const gap = clamp(vmin * 0.016, 6, 12);
   const compact = viewport.height <= 360 || viewport.width <= 640;
   const safe = viewport.safe;
-  const baseRight = 12 + safe.right;
-  const baseBottom = (compact ? 10 : 14) + safe.bottom;
+  // Cluster custom-layout defaults mirror the CSS shift: left by 1/2 FIRE size,
+  // up by 1/4 FIRE size.
+  const baseRight = 12 + safe.right + attackSize * 0.5;
+  const baseBottom = 14 + safe.bottom + attackSize * 0.25;
   if (id === 'aim') return { right: baseRight, bottom: baseBottom };
   if (id === 'fire') return { right: baseRight, bottom: baseBottom + fireSize + gap };
   if (id === 'jump') return { right: baseRight + fireSize + gap, bottom: baseBottom };

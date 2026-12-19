@@ -89,8 +89,9 @@
 
 .touch-action-cluster {
   position: absolute;
-  right: calc(12px + var(--safe-right));
-  bottom: calc(14px + var(--safe-bottom));
+  /* Shift the whole cluster left by 1/2 and up by 1/4 of the FIRE button size. */
+  right: calc(12px + var(--safe-right) + var(--btn-size) * 0.5);
+  bottom: calc(14px + var(--safe-bottom) + var(--btn-size) * 0.25);
   z-index: 3;
   display: grid;
   grid-template-columns: var(--btn-size) var(--fire-size);
