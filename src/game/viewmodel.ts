@@ -80,13 +80,32 @@ interface ReloadMotion {
   slapImpulse: number;
 }
 
+/**
+ * Hip-fire framing benchmarked against the Marathon reference screenshot:
+ * weapons sit large in the lower-right, with the muzzle/upper silhouette
+ * reaching roughly screen-center height while the stock runs off the corner.
+ */
 const BASE_POSE: Record<WeaponType, { pos: [number, number, number]; rot: [number, number, number] }> = {
-  pistol: { pos: [0.25, -0.245, -0.62], rot: [0.015, 0.08, 0.03] },
-  smg: { pos: [0.26, -0.255, -0.6], rot: [0.012, 0.095, 0.035] },
-  autoRifle: { pos: [0.255, -0.265, -0.59], rot: [0.012, 0.09, 0.032] },
-  sniper: { pos: [0.27, -0.26, -0.54], rot: [0.01, 0.08, 0.03] },
-  shotgun: { pos: [0.26, -0.285, -0.62], rot: [0.012, 0.08, 0.03] },
-  lmg: { pos: [0.28, -0.31, -0.64], rot: [0.015, 0.07, 0.025] },
+  pistol: { pos: [0.247, -0.249, -0.62], rot: [0.015, 0.08, 0.03] },
+  smg: { pos: [0.219, -0.275, -0.6], rot: [0.012, 0.095, 0.035] },
+  autoRifle: { pos: [0.193, -0.197, -0.59], rot: [0.012, 0.09, 0.032] },
+  sniper: { pos: [0.266, -0.204, -0.54], rot: [0.01, 0.08, 0.03] },
+  shotgun: { pos: [0.236, -0.184, -0.62], rot: [0.012, 0.08, 0.03] },
+  lmg: { pos: [0.267, -0.28, -0.64], rot: [0.015, 0.07, 0.025] },
+};
+
+/** Per-model hip framing refinements for silhouettes that differ from their type pose. */
+const WEAPON_HIP_OVERRIDES: Partial<
+  Record<WeaponId, { pos?: [number, number, number]; scale?: number }>
+> = {
+  pistol: { pos: [0.191, -0.212, -0.62], scale: 1.058 },
+  theLastWord: { pos: [0.243, -0.215, -0.62] },
+  zhaloSupercell: { pos: [0.2625, -0.2284, -0.6], scale: 0.8325 },
+  necrochasm: { pos: [0.197, -0.252, -0.59] },
+  sniper: { pos: [0.278, -0.24, -0.54] },
+  blackSpindle: { pos: [0.265, -0.204, -0.54] },
+  shotgun: { pos: [0.237, -0.195, -0.62] },
+  thunderlord: { pos: [0.28, -0.225, -0.64], scale: 0.82 },
 };
 
 /**
@@ -96,12 +115,14 @@ const BASE_POSE: Record<WeaponType, { pos: [number, number, number]; rot: [numbe
  */
 const ADS_POSE: Partial<Record<WeaponType, { pos: [number, number, number]; rot: [number, number, number] }>> = {
   // The top of these guns/sights sits on or just below the crosshair line, never above it.
-  pistol: { pos: [0.0, -0.078, -0.56], rot: [0.012, 0.0, 0.0] },
+  // Y offsets scale up with the larger Marathon-benchmarked hip model scale so
+  // iron sights and mounted optics still land on screen center while aiming.
+  pistol: { pos: [0.0, -0.1404, -0.56], rot: [0.012, 0.0, 0.0] },
   // SMG / HMG are lowered slightly so the mounted optic glass sits at screen center.
-  smg: { pos: [0.0, -0.1441, -0.52], rot: [0.015, 0.0, 0.0] },
-  autoRifle: { pos: [0.0, -0.112, -0.455], rot: [0.015, 0.0, 0.0] },
-  shotgun: { pos: [0.0, -0.129, -0.54], rot: [0.02, 0.0, 0.0] },
-  lmg: { pos: [0.0, -0.1548, -0.56], rot: [0.02, 0.0, 0.0] },
+  smg: { pos: [0.0, -0.2234, -0.52], rot: [0.015, 0.0, 0.0] },
+  autoRifle: { pos: [0.0, -0.1736, -0.455], rot: [0.015, 0.0, 0.0] },
+  shotgun: { pos: [0.0, -0.2, -0.54], rot: [0.02, 0.0, 0.0] },
+  lmg: { pos: [0.0, -0.2399, -0.56], rot: [0.02, 0.0, 0.0] },
 };
 
 /** ADS support-hand offsets from the hip pose: pistol wraps the magazine, SMG stays on the foregrip. */
@@ -115,8 +136,12 @@ const ADS_SUPPORT_OFFSET: Partial<Record<WeaponType, { x: number; y: number; z: 
 
 /** Per-weapon ADS overrides for models whose sight line differs from the procedural type pose. */
 const WEAPON_ADS_POSES: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
-  // Imported Hawkmoon GLB: sit ~3cm lower so the leveled iron sights line up with the crosshair.
-  hawkmoon: { pos: [0.0, -0.116, -0.56], rot: [0.012, 0.0, 0.0] },
+  // Per-model sight-line compensation for the larger hip scales above.
+  pistol: { pos: [0.0, -0.1794, -0.56], rot: [0.012, 0.0, 0.0] },
+  // Imported Hawkmoon GLB: leveled iron sights stay aligned with the crosshair.
+  hawkmoon: { pos: [0.0, -0.2088, -0.56], rot: [0.012, 0.0, 0.0] },
+  zhaloSupercell: { pos: [0.0, -0.2666, -0.52], rot: [0.015, 0.0, 0.0] },
+  thunderlord: { pos: [0.0, -0.276, -0.56], rot: [0.02, 0.0, 0.0] },
 };
 
 const WEAPON_ADS_SUPPORT_OFFSETS: Partial<Record<WeaponId, { x: number; y: number; z: number }>> = {
@@ -240,7 +265,7 @@ const RELOAD_MOTION: Record<WeaponType, ReloadMotion> = {
 };
 
 const KICK_STRENGTH: Record<WeaponType, number> = { pistol: 0.78, smg: 0.4, autoRifle: 0.62, sniper: 1.35, shotgun: 1.5, lmg: 0.85 };
-const VM_SCALE: Record<WeaponType, number> = { pistol: 0.46, smg: 0.45, autoRifle: 0.45, sniper: 0.48, shotgun: 0.48, lmg: 0.46 };
+const VM_SCALE: Record<WeaponType, number> = { pistol: 0.828, smg: 0.6975, autoRifle: 0.6975, sniper: 0.744, shotgun: 0.744, lmg: 0.713 };
 /** Target screen-pixel sizes for the 3D optic reticles (length for HMG, diameter for SMG). */
 const OPTIC_PIXEL_TARGET: Record<'smg' | 'lmg', { targetPx: number; baseLocal: number }> = {
   smg: { targetPx: 4, baseLocal: 0.0032 },
@@ -352,9 +377,12 @@ export class ViewModel {
       const type = weaponTypeOf(id);
       const group = buildGunModel(id, { firstPerson: true, team });
       const pose = BASE_POSE[type];
-      group.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
+      const hip = WEAPON_HIP_OVERRIDES[id];
+      const hipPos = hip?.pos ?? pose.pos;
+      const hipScale = hip?.scale ?? VM_SCALE[type];
+      group.position.set(hipPos[0], hipPos[1], hipPos[2]);
       group.rotation.set(pose.rot[0], pose.rot[1], pose.rot[2]);
-      group.scale.setScalar(VM_SCALE[type]);
+      group.scale.setScalar(hipScale);
       group.visible = false;
 
       const muzzle = group.userData.muzzle as THREE.Object3D | undefined;
@@ -387,7 +415,7 @@ export class ViewModel {
       const opticReticle = (group.userData.opticReticle as THREE.Object3D | undefined) ?? null;
       this.weapons.set(id, {
         group,
-        basePos: new THREE.Vector3(...pose.pos),
+        basePos: new THREE.Vector3(...hipPos),
         baseRot: new THREE.Euler(...pose.rot),
         muzzleFlash,
         kick: 0,
