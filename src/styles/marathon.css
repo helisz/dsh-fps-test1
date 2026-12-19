@@ -263,7 +263,15 @@ kbd,
   content: '// SECTOR 04 // DEPLOYMENT TERMINAL // FROSTBITE';
   position: absolute;
   top: 24px;
-  left: 24px;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translateX(-50%);
+  text-align: center;
+  white-space: nowrap;
+  /* Do not inherit the full-screen scanline/radial pseudo background from .ui-menu::before:
+     keeping right/bottom:0 there left an uncovered 24px dark strip along the left/top edge. */
+  background: none;
   z-index: 2;
   color: var(--cyan);
   font-family: var(--body);
