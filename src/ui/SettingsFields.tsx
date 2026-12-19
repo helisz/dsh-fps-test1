@@ -1,7 +1,7 @@
 import { useId, useState, type CSSProperties } from 'react';
 import { resolveGraphicsOptions } from '../game/config';
 import { pulseHapticPreview } from '../game/haptics';
-import type { GameSettings, GraphicsQuality, ResolvedShadowQuality } from '../game/types';
+import type { FpsLimit, GameSettings, GraphicsQuality, ResolvedShadowQuality } from '../game/types';
 import type { TouchAimAssistPreset } from '../systems/AimAssistSystem';
 import { DropIcon, TargetIcon } from './icons';
 import { AudioSettingsFields } from './AudioSettingsFields';
@@ -63,6 +63,12 @@ export function SettingsFields({
     { id: 'high', label: 'High' },
   ];
   const scalePresets = [0.75, 1, 1.25];
+  const fpsLimitPresets: ReadonlyArray<{ id: FpsLimit; label: string }> = [
+    { id: 60, label: '60' },
+    { id: 90, label: '90' },
+    { id: 120, label: '120' },
+    { id: 0, label: 'Unlimited' },
+  ];
   const scalePct = Math.round(resolved.resolutionScale * 100);
   const touchAimOptions: ReadonlyArray<{ id: TouchAimAssistPreset; label: string; hint: string }> = [
     { id: 'off', label: 'Off', hint: 'No touch aim assist.' },
@@ -190,6 +196,23 @@ export function SettingsFields({
               </button>
             ))}
           </div>
+        </div>
+      </div>
+
+      <div className="setting-row">
+        <span className="setting-label">FPS limit</span>
+        <div className="fov-presets quality-presets" role="group" aria-label="FPS limit">
+          {fpsLimitPresets.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              aria-pressed={settings.fpsLimit === preset.id}
+              className={settings.fpsLimit === preset.id ? 'is-active' : ''}
+              onClick={() => set('fpsLimit', preset.id)}
+            >
+              {preset.label}
+            </button>
+          ))}
         </div>
       </div>
 

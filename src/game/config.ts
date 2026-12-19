@@ -151,6 +151,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   shadows: 'auto',
   resolutionScale: 0,
   postProcessing: 'auto',
+  fpsLimit: 60,
   showFps: false,
   vibration: 0.7,
   godMode: false,
@@ -1007,6 +1008,10 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     shadows,
     resolutionScale,
     postProcessing: tri(raw.postProcessing, DEFAULT_SETTINGS.postProcessing),
+    fpsLimit:
+      raw.fpsLimit === 0 || raw.fpsLimit === 60 || raw.fpsLimit === 90 || raw.fpsLimit === 120
+        ? raw.fpsLimit
+        : DEFAULT_SETTINGS.fpsLimit,
     showFps: typeof raw.showFps === 'boolean' ? raw.showFps : DEFAULT_SETTINGS.showFps,
     vibration: Math.round(clamp(num(raw.vibration, DEFAULT_SETTINGS.vibration), 0, 1) * 20) / 20,
     godMode: typeof raw.godMode === 'boolean' ? raw.godMode : DEFAULT_SETTINGS.godMode,

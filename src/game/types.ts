@@ -36,6 +36,7 @@ export type ResolvedGraphicsQuality = Exclude<GraphicsQuality, 'auto'>;
 export type ShadowQuality = 'auto' | 'off' | 'low' | 'high';
 export type ResolvedShadowQuality = Exclude<ShadowQuality, 'auto'>;
 export type TriToggle = 'auto' | 'on' | 'off';
+export type FpsLimit = 0 | 60 | 90 | 120;
 export type AudioSpatialMode = 'hrtf' | 'equalpower';
 export type SoundSurface = 'ice' | 'snow' | 'wood' | 'stone';
 
@@ -62,6 +63,8 @@ export interface GameSettings {
   /** 0 = auto (preset default), otherwise 0.6..1.5 explicit pixelRatio multiplier. */
   resolutionScale: number;
   postProcessing: TriToggle;
+  /** 0 = unlocked, otherwise target frame rate cap (default 60). */
+  fpsLimit: FpsLimit;
   showFps: boolean;
   /** Mobile haptic vibration intensity (0 = off, 0..1). */
   vibration: number;

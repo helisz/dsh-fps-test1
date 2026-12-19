@@ -3,6 +3,7 @@ import { AudioManager, audioEngine } from './audio';
 import { Bot } from './bot';
 import { EXIGENT_HIGHLIGHT_LAYER, preloadExigentCharacter } from './exigentCharacter';
 import { HoloOutlineRenderer } from './holoOutline';
+import { gateFrame } from './frameLimit';
 import { setGeometryDetail } from './geometryKit';
 import {
   DestinyMode,
@@ -314,6 +315,8 @@ export class Game implements ZombieHost, DestinyHost {
   private raf = 0;
   private resizeRaf = 0;
   private lastFrame = 0;
+  private fpsLimit = 60;
+  private nextFrameTimestamp = 0;
   private lastPublish = -999;
   private destroyed = false;
   private menuTime = 0;
@@ -423,6 +426,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.canvas = canvas;
     this.store = store;
     this.settings = sanitizeSettings(initialSettings);
+    this.fpsLimit = this.settings.fpsLimit;
     this.touchMode = initialTouchMode;
     this.gfx = resolveGraphicsOptions(this.settings, this.touchMode);
     setGeometryDetail(this.gfx.tier);
@@ -575,7 +579,13 @@ export class Game implements ZombieHost, DestinyHost {
   }
 
   setSettings(settings: GameSettings): void {
-    this.settings = sanitizeSettings(settings);
+    const prevFpsLimit = this.fpsLimit;
+    const nextSettings = sanitizeSettings(settings);
+    this.settings = nextSettings;
+    if (nextSettings.fpsLimit !== prevFpsLimit) {
+      this.fpsLimit = nextSettings.fpsLimit;
+      this.nextFrameTimestamp = 0;
+    }
     this.audio.applySettings(this.settings);
     this.haptics.setIntensity(this.settings.vibration);
     this.haptics.setGamepadEnabled(this.settings.gamepadEnabled);
@@ -2204,6 +2214,9 @@ export class Game implements ZombieHost, DestinyHost {
   private loop = (timestamp: number): void => {
     if (this.destroyed) return;
     this.raf = requestAnimationFrame(this.loop);
+    const gate = gateFrame(timestamp, this.fpsLimit, this.nextFrameTimestamp);
+    this.nextFrameTimestamp = gate.nextFrameTimestamp;
+    if (!gate.allowed) return;
     const rawDt = Math.max(0, (timestamp - this.lastFrame) / 1000);
     const dt = Math.min(0.05, rawDt);
     this.lastFrame = timestamp;
