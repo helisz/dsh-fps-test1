@@ -155,27 +155,35 @@ function drawSourceToCanvas(source: THREE.Texture, size?: number): HTMLCanvasEle
   return canvas;
 }
 
-/** Detects the authored yellow/gold and green/teal trim pixels in the base colour atlas. */
-function accentInfo(r: number, g: number, b: number): { accent: boolean; luma: number } {
+/** Detects authored trim pixels, plus neutral armour plates for team-colour tinting. */
+function accentInfo(
+  r: number,
+  g: number,
+  b: number,
+): { accent: boolean; plate: number; luma: number } {
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);
   const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  if (max < 64) return { accent: false, luma };
   const delta = max - min;
-  if (delta < 1) return { accent: false, luma };
-  const saturation = delta / max;
-  if (saturation < 0.3 || max / 255 < 0.22) return { accent: false, luma };
-  let hue: number;
-  if (max === r) hue = ((g - b) / delta) % 6;
-  else if (max === g) hue = (b - r) / delta + 2;
-  else hue = (r - g) / delta + 4;
-  hue *= 60;
-  if (hue < 0) hue += 360;
-  const accent = (hue >= 20 && hue <= 78) || (hue > 78 && hue <= 190);
-  return { accent, luma };
+  const saturation = max > 0 ? delta / max : 0;
+  let accent = false;
+  if (max >= 64 && delta >= 1 && saturation >= 0.3 && max / 255 >= 0.22) {
+    let hue: number;
+    if (max === r) hue = ((g - b) / delta) % 6;
+    else if (max === g) hue = (b - r) / delta + 2;
+    else hue = (r - g) / delta + 4;
+    hue *= 60;
+    if (hue < 0) hue += 360;
+    accent = (hue >= 20 && hue <= 78) || (hue > 78 && hue <= 190);
+  }
+  // Neutral mid/light armour plates: shoulder pads, bracers, chest plates, greaves.
+  const plate = !accent && max >= 46 && saturation <= 0.46
+    ? Math.max(0, Math.min(1, (max - 46) / 140))
+    : 0;
+  return { accent, plate, luma };
 }
 
-function recolourAccentMap(source: THREE.Texture, team: Team): THREE.CanvasTexture | null {
+function recolourAccentMap(source: THREE.Texture, team: Team, matName: string): THREE.CanvasTexture | null {
   const canvas = drawSourceToCanvas(source);
   if (!canvas) return null;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -183,14 +191,33 @@ function recolourAccentMap(source: THREE.Texture, team: Team): THREE.CanvasTextu
   const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const data = img.data;
   const [tr, tg, tb] = hexToRgb(TEAM_HIGHLIGHT[team]);
+  const plateAllow = /^(hands|neck)/i.test(matName) ? 0.4 : 1;
   for (let i = 0; i < data.length; i += 4) {
     if (data[i + 3] < 8) continue;
-    const info = accentInfo(data[i], data[i + 1], data[i + 2]);
-    if (!info.accent) continue;
-    const brightness = Math.max(0.28, Math.min(1.12, 0.24 + info.luma * 1.34));
-    data[i] = Math.min(255, Math.round(tr * brightness));
-    data[i + 1] = Math.min(255, Math.round(tg * brightness));
-    data[i + 2] = Math.min(255, Math.round(tb * brightness));
+    const r0 = data[i];
+    const g0 = data[i + 1];
+    const b0 = data[i + 2];
+    const info = accentInfo(r0, g0, b0);
+    let r = r0;
+    let g = g0;
+    let b = b0;
+    if (info.accent) {
+      const brightness = Math.max(0.34, Math.min(1.16, 0.3 + info.luma * 1.32));
+      r = tr * brightness;
+      g = tg * brightness;
+      b = tb * brightness;
+    } else if (info.plate > 0) {
+      // Blend broad armour plates toward team colour while retaining shading detail.
+      const mix = Math.min(0.34, info.plate * 0.42 * plateAllow);
+      const plateBrightness = Math.max(0.4, Math.min(1.0, 0.36 + info.luma * 1.02));
+      r = r * (1 - mix) + tr * plateBrightness * mix;
+      g = g * (1 - mix) + tg * plateBrightness * mix;
+      b = b * (1 - mix) + tb * plateBrightness * mix;
+    }
+    // Gentle global armour lift so black carbon still reads in shadowed maps.
+    data[i] = Math.min(255, Math.round(r * 1.14 + 6));
+    data[i + 1] = Math.min(255, Math.round(g * 1.14 + 6));
+    data[i + 2] = Math.min(255, Math.round(b * 1.14 + 6));
   }
   ctx.putImageData(img, 0, 0);
   return makeCanvasTexture(canvas, source, THREE.SRGBColorSpace);
@@ -205,7 +232,9 @@ function buildEmissiveMask(source: THREE.Texture): THREE.CanvasTexture | null {
   const data = img.data;
   for (let i = 0; i < data.length; i += 4) {
     const info = accentInfo(data[i], data[i + 1], data[i + 2]);
-    const v = info.accent ? Math.round(Math.min(1, 0.35 + info.luma * 0.85) * 255) : 0;
+    const v = info.accent
+      ? Math.round(Math.min(1, 0.45 + info.luma * 0.8) * 255)
+      : Math.round(Math.min(1, info.plate * 0.12) * 255);
     data[i] = v;
     data[i + 1] = v;
     data[i + 2] = v;
@@ -213,6 +242,22 @@ function buildEmissiveMask(source: THREE.Texture): THREE.CanvasTexture | null {
   }
   ctx.putImageData(img, 0, 0);
   return makeCanvasTexture(canvas, source, THREE.SRGBColorSpace);
+}
+
+/** Fresnel team-coloured rim glow so dark armour stays readable in shadowed maps. */
+function applyTeamRim(mat: THREE.MeshStandardMaterial, team: Team, color: THREE.Color): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uRimColor = { value: color.clone() };
+    shader.fragmentShader =
+      'uniform vec3 uRimColor;\n' +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+         float exigentRim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.3);
+         totalEmissiveRadiance += uRimColor * exigentRim * 0.42;`,
+      );
+  };
+  mat.customProgramCacheKey = () => `exigent-team-rim-${team}`;
 }
 
 function convertMaterials(root: THREE.Object3D): Record<Team, Map<string, THREE.Material>> {
@@ -235,21 +280,22 @@ function convertMaterials(root: THREE.Object3D): Record<Team, Map<string, THREE.
     const mask = baseMap ? buildEmissiveMask(baseMap) : null;
     const normalMap = sourceMat.normalMap ?? null;
     for (const team of ['blue', 'red'] as const) {
-      const recoloured = baseMap ? recolourAccentMap(baseMap, team) : null;
+      const recoloured = baseMap ? recolourAccentMap(baseMap, team, matName) : null;
       const color = new THREE.Color(TEAM_HIGHLIGHT[team]);
       const mat = new THREE.MeshStandardMaterial({
         name: `${matName}_${team}`,
         map: recoloured,
         normalMap,
         normalScale: sourceMat.normalScale ? sourceMat.normalScale.clone() : new THREE.Vector2(1, 1),
-        roughness: Math.min(1, Math.max(0.35, sourceMat.roughness ?? 0.55)),
-        metalness: Math.max(0.2, sourceMat.metalness ?? 0.5),
-        envMapIntensity: 1.05,
+        roughness: 0.62,
+        metalness: 0.36,
+        envMapIntensity: 1.12,
         emissive: color,
         emissiveMap: mask,
-        emissiveIntensity: 1.7,
+        emissiveIntensity: 1.65,
         side: THREE.FrontSide,
       });
+      applyTeamRim(mat, team, color);
       teamMaterials[team].set(matName, mat);
     }
   });
@@ -631,3 +677,293 @@ export function createExigentCharacter(team: Team): ExigentCharacterInstance | n
   return { root, applyPose };
 }
 
+
+// ---------------------------------------------------------------------------
+// First-person arms variant (arms + hands meshes only, viewmodel-space IK)
+// ---------------------------------------------------------------------------
+
+export interface ExigentFirstPersonPose {
+  leftHand: THREE.Vector3;
+  leftShoulder: THREE.Vector3;
+  rightHand: THREE.Vector3;
+  rightShoulder: THREE.Vector3;
+}
+
+export interface ExigentFirstPersonArms {
+  root: THREE.Group;
+  setVisible(visible: boolean): void;
+  applyPose(pose: ExigentFirstPersonPose): void;
+  dispose(): void;
+}
+
+const FP_ARM_TOKEN_KEYS = ['rUpper', 'rFore', 'rHand', 'lUpper', 'lFore', 'lHand'] as const;
+type FpArmKey = (typeof FP_ARM_TOKEN_KEYS)[number];
+
+export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms | null {
+  if (!template) return null;
+  const tpl = template;
+  const root = cloneSkeleton(tpl.scene) as THREE.Group;
+  const materials = tpl.teamMaterials[team];
+
+  const visibleMeshes: THREE.SkinnedMesh[] = [];
+  root.traverse((obj) => {
+    const mesh = obj as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    const currentMat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.Material | undefined;
+    const matName = (mesh.userData.exigentMatName as string | undefined) ?? currentMat?.name ?? '';
+    const keep = matName === 'arms' || matName === 'hands';
+    mesh.visible = keep;
+    if (!keep) return;
+    if (materials.has(matName)) mesh.material = materials.get(matName)!;
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    if (mesh.geometry) mesh.geometry.userData.shared = true;
+    visibleMeshes.push(mesh);
+  });
+
+  const boneByName = new Map<string, THREE.Bone>();
+  root.traverse((obj) => {
+    if ((obj as THREE.Bone).isBone) boneByName.set(obj.name, obj as THREE.Bone);
+  });
+  const boneFor = (key: FpArmKey) => boneByName.get(tpl.boneNameByKey[key])!;
+  const rUpper = boneFor('rUpper');
+  const rFore = boneFor('rFore');
+  const rHand = boneFor('rHand');
+  const lUpper = boneFor('lUpper');
+  const lFore = boneFor('lFore');
+  const lHand = boneFor('lHand');
+  if (!rUpper || !rFore || !rHand || !lUpper || !lFore || !lHand) return null;
+
+  const findParentBone = (bone: THREE.Bone, token: string): THREE.Bone | null => {
+    let found: THREE.Bone | null = null;
+    root.traverse((obj) => {
+      if (!found && (obj as THREE.Bone).isBone && obj.name.includes(token)) found = obj as THREE.Bone;
+    });
+    void bone;
+    return found;
+  };
+  const rClav = findParentBone(rUpper, 'Bip01_R_Clavicle_');
+  const lClav = findParentBone(lUpper, 'Bip01_L_Clavicle_');
+
+  const rawPos = (name: string) => {
+    const mat = tpl.restWorldByName.get(name);
+    return mat ? new THREE.Vector3().setFromMatrixPosition(mat) : new THREE.Vector3();
+  };
+  const rawQuat = (name: string, out: THREE.Quaternion) => {
+    const mat = tpl.restWorldByName.get(name) ?? new THREE.Matrix4();
+    mat.decompose(new THREE.Vector3(), out, new THREE.Vector3());
+    return out;
+  };
+  const flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+  const restQuatView = {} as Record<FpArmKey, THREE.Quaternion>;
+  const restDirView = {} as Record<FpArmKey, THREE.Vector3>;
+  for (const key of FP_ARM_TOKEN_KEYS) {
+    const q = rawQuat(tpl.boneNameByKey[key], new THREE.Quaternion());
+    q.premultiply(flip);
+    restQuatView[key] = q;
+    restDirView[key] = new THREE.Vector3(1, 0, 0).applyQuaternion(q).normalize();
+  }
+  const rawUpperR = rawPos(tpl.boneNameByKey.rUpper);
+  const rawForeR = rawPos(tpl.boneNameByKey.rFore);
+  const rawHandR = rawPos(tpl.boneNameByKey.rHand);
+  const rawUpperL = rawPos(tpl.boneNameByKey.lUpper);
+  const rawForeL = rawPos(tpl.boneNameByKey.lFore);
+  const rawHandL = rawPos(tpl.boneNameByKey.lHand);
+  const sourceArm = {
+    r: {
+      upper: rawForeR.clone().sub(rawUpperR).length(),
+      fore: rawHandR.clone().sub(rawForeR).length(),
+      restUpperDir: rawForeR.clone().sub(rawUpperR).normalize(),
+      restForeDir: rawHandR.clone().sub(rawForeR).normalize(),
+    },
+    l: {
+      upper: rawForeL.clone().sub(rawUpperL).length(),
+      fore: rawHandL.clone().sub(rawForeL).length(),
+      restUpperDir: rawForeL.clone().sub(rawUpperL).normalize(),
+      restForeDir: rawHandL.clone().sub(rawForeL).normalize(),
+    },
+  };
+  const maxSourceLen = Math.max(
+    sourceArm.r.upper + sourceArm.r.fore,
+    sourceArm.l.upper + sourceArm.l.fore,
+  );
+  const rawMid = rawUpperR.clone().add(rawUpperL).multiplyScalar(0.5);
+
+  const tmpG = new THREE.Matrix4();
+  const tmpRootPos = new THREE.Vector3();
+  const tmpRootQuat = new THREE.Quaternion();
+  const tmpRootScale = new THREE.Vector3();
+  const tmpMat = new THREE.Matrix4();
+  const tmpInv = new THREE.Matrix4();
+  const tmpParent = new THREE.Matrix4();
+  const tmpMat2 = new THREE.Matrix4();
+  const tmpScaleVec = new THREE.Vector3();
+  const tmpPos = new THREE.Vector3();
+  const tmpPos2 = new THREE.Vector3();
+  const tmpDir = new THREE.Vector3();
+  const tmpDir2 = new THREE.Vector3();
+  const tmpVec = new THREE.Vector3();
+  const tmpBend = new THREE.Vector3();
+  const tmpElbow = new THREE.Vector3();
+  const tmpHand = new THREE.Vector3();
+  const tmpShoulder = new THREE.Vector3();
+  const tmpQuat = new THREE.Quaternion();
+  const tmpQuat2 = new THREE.Quaternion();
+  const tmpQuat3 = new THREE.Quaternion();
+  const tmpQuat4 = new THREE.Quaternion();
+  const tmpQuat5 = new THREE.Quaternion();
+
+  const targetUpper = new THREE.Matrix4();
+  const targetFore = new THREE.Matrix4();
+  const targetHand = new THREE.Matrix4();
+
+  const applyArmChain = (
+    side: 'r' | 'l',
+    shoulder: THREE.Vector3,
+    handTarget: THREE.Vector3,
+    pole: THREE.Vector3,
+    scale: number,
+    upperBone: THREE.Bone,
+    foreBone: THREE.Bone,
+    handBone: THREE.Bone,
+    clav: THREE.Bone | null,
+  ) => {
+    const lengths = sourceArm[side];
+    const l1 = lengths.upper * scale;
+    const l2 = lengths.fore * scale;
+    tmpShoulder.copy(shoulder);
+    tmpVec.subVectors(handTarget, tmpShoulder);
+    const rawDist = tmpVec.length();
+    const maxReach = l1 + l2 - 0.002;
+    const minDist = Math.abs(l1 - l2) + 0.01;
+    const dist = Math.max(minDist, Math.min(maxReach, rawDist));
+    if (rawDist > 1e-5) tmpDir.copy(tmpVec).multiplyScalar(1 / rawDist);
+    else tmpDir.set(0, -1, 0);
+    const cosA = Math.max(-1, Math.min(1, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist)));
+    const along = l1 * cosA;
+    const perp = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+    tmpBend.copy(pole).addScaledVector(tmpDir, -pole.dot(tmpDir));
+    if (tmpBend.lengthSq() < 1e-6) tmpBend.set(0, -1, 0.2);
+    tmpBend.normalize();
+    tmpElbow.copy(tmpShoulder).addScaledVector(tmpDir, along).addScaledVector(tmpBend, perp);
+    tmpHand.copy(tmpShoulder).addScaledVector(tmpDir, dist);
+    tmpDir2.subVectors(tmpElbow, tmpShoulder).normalize();
+    tmpVec.set(0, 0, 0);
+    tmpVec.subVectors(tmpHand, tmpElbow).normalize();
+
+    const upperKey = side === 'r' ? 'rUpper' : 'lUpper';
+    const foreKey = side === 'r' ? 'rFore' : 'lFore';
+    const handKey = side === 'r' ? 'rHand' : 'lHand';
+
+    tmpQuat.setFromUnitVectors(restDirView[upperKey], tmpDir2);
+    tmpQuat2.copy(tmpQuat).multiply(restQuatView[upperKey]);
+    targetUpper.compose(tmpShoulder, tmpQuat2, tmpScaleVec.setScalar(scale));
+
+    tmpQuat.setFromUnitVectors(restDirView[foreKey], tmpVec);
+    tmpQuat3.copy(tmpQuat).multiply(restQuatView[foreKey]);
+    targetFore.compose(tmpElbow, tmpQuat3, tmpScaleVec.setScalar(scale));
+
+    tmpQuat4.copy(tmpQuat).multiply(restQuatView[handKey]);
+    targetHand.compose(tmpHand, tmpQuat4, tmpScaleVec.setScalar(scale));
+
+    // Upper arm local is relative to the G-transformed clavicle rest.
+    const clavWorld = clav ? tpl.restWorldByName.get(clav.name) : null;
+    if (clavWorld) tmpParent.multiplyMatrices(tmpG, clavWorld);
+    else tmpParent.copy(tmpG);
+    tmpMat.copy(tmpParent).invert().multiply(targetUpper);
+    tmpMat.decompose(upperBone.position, upperBone.quaternion, upperBone.scale);
+
+    tmpInv.copy(targetUpper).invert();
+    tmpMat.copy(tmpInv).multiply(targetFore);
+    tmpMat.decompose(foreBone.position, foreBone.quaternion, foreBone.scale);
+
+    tmpInv.copy(targetFore).invert();
+    tmpMat.copy(tmpInv).multiply(targetHand);
+    tmpMat.decompose(handBone.position, handBone.quaternion, handBone.scale);
+    void tmpQuat5;
+    void tmpPos;
+    void tmpPos2;
+    void tmpMat2;
+    void tmpRootPos;
+    void tmpRootQuat;
+    void tmpRootScale;
+  };
+
+  const adjRightShoulder = new THREE.Vector3();
+  const adjLeftShoulder = new THREE.Vector3();
+  const adjustShoulder = (
+    hand: THREE.Vector3,
+    shoulder: THREE.Vector3,
+    maxArm: number,
+    out: THREE.Vector3,
+  ) => {
+    tmpVec.subVectors(shoulder, hand);
+    const dist = tmpVec.length();
+    const limit = maxArm * 0.94;
+    if (dist > limit && dist > 1e-4) {
+      out.copy(hand).addScaledVector(tmpVec, limit / dist);
+    } else {
+      out.copy(shoulder);
+    }
+  };
+  let lastVisible = true;
+  const api: ExigentFirstPersonArms = {
+    root,
+    setVisible(visible: boolean) {
+      root.visible = visible;
+      lastVisible = visible;
+    },
+    applyPose(pose: ExigentFirstPersonPose) {
+      if (!lastVisible && !root.visible) return;
+      const distR = pose.rightHand.distanceTo(pose.rightShoulder);
+      // Size arms from the trigger-hand distance so reload/throw poses never inflate them.
+      const scale = Math.max(0.42, Math.min(0.82, (Math.max(0.06, distR) * 1.2) / Math.max(0.05, maxSourceLen)));
+      const maxArm = maxSourceLen * scale;
+      adjustShoulder(pose.rightHand, pose.rightShoulder, maxArm, adjRightShoulder);
+      adjustShoulder(pose.leftHand, pose.leftShoulder, maxArm, adjLeftShoulder);
+      tmpScaleVec.setScalar(scale);
+      // Global base maps raw source rest space around the mid-shoulder point.
+      tmpDir.set(0, 0, 0).copy(adjRightShoulder).add(adjLeftShoulder).multiplyScalar(0.5);
+      tmpPos.copy(rawMid).applyQuaternion(flip).multiplyScalar(scale);
+      tmpG.compose(
+        tmpVec.copy(tmpDir).sub(tmpPos),
+        flip,
+        tmpScaleVec,
+      );
+      tmpG.decompose(root.position, root.quaternion, root.scale);
+      root.updateMatrix();
+
+      const rightPole = new THREE.Vector3(0.85, -0.75, 0.1);
+      const leftPole = new THREE.Vector3(-0.85, -0.75, 0.1);
+      applyArmChain(
+        'r',
+        adjRightShoulder,
+        pose.rightHand,
+        rightPole,
+        scale,
+        rUpper,
+        rFore,
+        rHand,
+        rClav,
+      );
+      applyArmChain(
+        'l',
+        adjLeftShoulder,
+        pose.leftHand,
+        leftPole,
+        scale,
+        lUpper,
+        lFore,
+        lHand,
+        lClav,
+      );
+    },
+    dispose() {
+      root.parent?.remove(root);
+      visibleMeshes.length = 0;
+    },
+  };
+  root.visible = true;
+  return api;
+}

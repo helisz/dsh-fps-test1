@@ -382,6 +382,7 @@ function addArm(
 
   // Viewmodel reload code uses this anchor to keep the hand on the magazine/pump.
   armGroup.userData.handPos = handTarget;
+  armGroup.userData.backPos = new THREE.Vector3(backPos[0], backPos[1], backPos[2]);
   group.add(armGroup);
   return armGroup;
 }

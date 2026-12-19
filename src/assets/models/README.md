@@ -14,4 +14,4 @@
 - **Author:** Elite Big Speakerman (https://sketchfab.com/EvesStudio2008)
 - **Source:** https://sketchfab.com/3d-models/exigentdestiny-2-d8ca815c330e486abb042fb75992d03d
 - **License:** CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-- **Use:** TDM Blue/Red bot character. Skeleton proportions are retargeted to the game's 1.82 m character (hip 0.85 m, head center 1.60 m), and the authored yellow/green armor highlights are recoloured at runtime for Blue and Red teams.
+- **Use:** TDM Blue/Red bot character and first-person Exigent arms. Skeleton proportions are retargeted to the game's 1.82 m character (hip 0.85 m, head center 1.60 m), and the authored yellow/green armor highlights are recoloured at runtime for Blue and Red teams.

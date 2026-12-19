@@ -5094,3 +5094,12 @@ kbd,
     margin-left: 0 !important;
   }
 }
+
+/* Pause menu takes priority over the death screen: never show both at once. */
+.app:has(.ui-overlay--pause) .death-overlay {
+  display: none !important;
+}
+
+.app:has(.ui-overlay--pause) .game-canvas {
+  filter: none !important;
+}

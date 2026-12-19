@@ -5,6 +5,11 @@ import { createFlashbang, createFragGrenade, type ThrowableModel } from './throw
 import type { ThrowableId, WeaponId, WeaponType } from './types';
 import { buildGunModel, type GunParts } from './weaponModels';
 import { preloadHawkmoonModel } from './hawkmoonModel';
+import {
+  createExigentFirstPersonArms,
+  preloadExigentCharacter,
+  type ExigentFirstPersonArms,
+} from './exigentCharacter';
 
 export interface ViewState {
   visible: boolean;
@@ -98,7 +103,7 @@ const BASE_POSE: Record<WeaponType, { pos: [number, number, number]; rot: [numbe
 const WEAPON_HIP_OVERRIDES: Partial<
   Record<WeaponId, { pos?: [number, number, number]; scale?: number }>
 > = {
-  pistol: { pos: [0.191, -0.212, -0.62], scale: 1.058 },
+  pistol: { pos: [0.191, -0.212, -0.62], scale: 0.529 },
   theLastWord: { pos: [0.243, -0.215, -0.62] },
   zhaloSupercell: { pos: [0.2625, -0.2284, -0.6], scale: 0.8325 },
   necrochasm: { pos: [0.197, -0.252, -0.59] },
@@ -117,7 +122,7 @@ const ADS_POSE: Partial<Record<WeaponType, { pos: [number, number, number]; rot:
   // The top of these guns/sights sits on or just below the crosshair line, never above it.
   // Y offsets scale up with the larger Marathon-benchmarked hip model scale so
   // iron sights and mounted optics still land on screen center while aiming.
-  pistol: { pos: [0.0, -0.1404, -0.56], rot: [0.012, 0.0, 0.0] },
+  pistol: { pos: [0.0, -0.0702, -0.56], rot: [0.012, 0.0, 0.0] },
   // SMG / HMG are lowered slightly so the mounted optic glass sits at screen center.
   smg: { pos: [0.0, -0.2234, -0.52], rot: [0.015, 0.0, 0.0] },
   autoRifle: { pos: [0.0, -0.1736, -0.455], rot: [0.015, 0.0, 0.0] },
@@ -137,9 +142,9 @@ const ADS_SUPPORT_OFFSET: Partial<Record<WeaponType, { x: number; y: number; z: 
 /** Per-weapon ADS overrides for models whose sight line differs from the procedural type pose. */
 const WEAPON_ADS_POSES: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
   // Per-model sight-line compensation for the larger hip scales above.
-  pistol: { pos: [0.0, -0.1794, -0.56], rot: [0.012, 0.0, 0.0] },
+  pistol: { pos: [0.0, -0.0897, -0.56], rot: [0.012, 0.0, 0.0] },
   // Imported Hawkmoon GLB: leveled iron sights stay aligned with the crosshair.
-  hawkmoon: { pos: [0.0, -0.2088, -0.56], rot: [0.012, 0.0, 0.0] },
+  hawkmoon: { pos: [0.0, -0.1044, -0.56], rot: [0.012, 0.0, 0.0] },
   zhaloSupercell: { pos: [0.0, -0.2666, -0.52], rot: [0.015, 0.0, 0.0] },
   thunderlord: { pos: [0.0, -0.276, -0.56], rot: [0.02, 0.0, 0.0] },
 };
@@ -265,7 +270,7 @@ const RELOAD_MOTION: Record<WeaponType, ReloadMotion> = {
 };
 
 const KICK_STRENGTH: Record<WeaponType, number> = { pistol: 0.78, smg: 0.4, autoRifle: 0.62, sniper: 1.35, shotgun: 1.5, lmg: 0.85 };
-const VM_SCALE: Record<WeaponType, number> = { pistol: 0.828, smg: 0.6975, autoRifle: 0.6975, sniper: 0.744, shotgun: 0.744, lmg: 0.713 };
+const VM_SCALE: Record<WeaponType, number> = { pistol: 0.414, smg: 0.6975, autoRifle: 0.6975, sniper: 0.744, shotgun: 0.744, lmg: 0.713 };
 /** Target screen-pixel sizes for the 3D optic reticles (length for HMG, diameter for SMG). */
 const OPTIC_PIXEL_TARGET: Record<'smg' | 'lmg', { targetPx: number; baseLocal: number }> = {
   smg: { targetPx: 4, baseLocal: 0.0032 },
@@ -293,6 +298,13 @@ function storeRest(object: THREE.Object3D | undefined): RestTransform | undefine
   };
 }
 
+function hideProceduralArmMeshes(arm: THREE.Group | undefined): void {
+  if (!arm) return;
+  arm.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) obj.visible = false;
+  });
+}
+
 export class ViewModel {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(58, 1, 0.01, 10);
@@ -308,6 +320,11 @@ export class ViewModel {
   private viewHeight = 900;
   private readonly tmpOpticPos = new THREE.Vector3();
   private readonly tmpOpticScale = new THREE.Vector3();
+  private firstPersonArms: ExigentFirstPersonArms | null = null;
+  private readonly fpLeftHand = new THREE.Vector3();
+  private readonly fpLeftShoulder = new THREE.Vector3();
+  private readonly fpRightHand = new THREE.Vector3();
+  private readonly fpRightShoulder = new THREE.Vector3();
 
   constructor(initialTeam: 'blue' | 'red' = 'blue') {
     this.team = initialTeam;
@@ -346,6 +363,9 @@ export class ViewModel {
 
     this.rebuildWeapons(initialTeam);
     preloadHawkmoonModel(() => {
+      this.rebuildWeapons(this.team);
+    });
+    preloadExigentCharacter(() => {
       this.rebuildWeapons(this.team);
     });
   }
@@ -431,6 +451,20 @@ export class ViewModel {
 
     const activeView = this.weapons.get(this.active);
     if (activeView) activeView.group.visible = false;
+
+    if (this.firstPersonArms) {
+      this.firstPersonArms.dispose();
+      this.firstPersonArms = null;
+    }
+    const firstPersonArms = createExigentFirstPersonArms(team);
+    if (firstPersonArms) {
+      this.firstPersonArms = firstPersonArms;
+      this.scene.add(firstPersonArms.root);
+      for (const w of this.weapons.values()) {
+        hideProceduralArmMeshes(w.parts.leftArm);
+        hideProceduralArmMeshes(w.parts.rightArm);
+      }
+    }
   }
 
   /** Switch first-person arm/glove visuals between Blue (TDM Spec-Ops) and Red (Zombie Desert Ranger). */
@@ -704,6 +738,44 @@ export class ViewModel {
     return { slap, rack };
   }
 
+  private updateFirstPersonArms(state: ViewState, activeType: WeaponType): void {
+    const arms = this.firstPersonArms;
+    if (!arms) return;
+    const sniperScoped = state.scoped && activeType === 'sniper';
+    const activeView = this.weapons.get(state.weaponId);
+    const parts = activeView?.parts;
+    const show =
+      !!activeView &&
+      state.visible &&
+      !sniperScoped &&
+      !!parts?.leftArm &&
+      !!parts?.rightArm;
+    if (!show || !activeView || !parts?.leftArm || !parts?.rightArm) {
+      arms.setVisible(false);
+      return;
+    }
+    const rHandLocal = parts.rightArm.userData.handPos as THREE.Vector3 | undefined;
+    const rBackLocal = parts.rightArm.userData.backPos as THREE.Vector3 | undefined;
+    const lHandLocal = parts.leftArm.userData.handPos as THREE.Vector3 | undefined;
+    const lBackLocal = parts.leftArm.userData.backPos as THREE.Vector3 | undefined;
+    if (!rHandLocal || !rBackLocal || !lHandLocal || !lBackLocal) {
+      arms.setVisible(false);
+      return;
+    }
+    activeView.group.updateMatrixWorld(true);
+    this.fpRightHand.copy(rHandLocal).applyMatrix4(parts.rightArm.matrixWorld);
+    this.fpRightShoulder.copy(rBackLocal).applyMatrix4(parts.rightArm.matrixWorld);
+    this.fpLeftHand.copy(lHandLocal).applyMatrix4(parts.leftArm.matrixWorld);
+    this.fpLeftShoulder.copy(lBackLocal).applyMatrix4(parts.leftArm.matrixWorld);
+    arms.setVisible(true);
+    arms.applyPose({
+      leftHand: this.fpLeftHand,
+      leftShoulder: this.fpLeftShoulder,
+      rightHand: this.fpRightHand,
+      rightShoulder: this.fpRightShoulder,
+    });
+  }
+
   update(dt: number, state: ViewState): void {
     this.elapsed += dt;
     this.active = state.weaponId;
@@ -857,6 +929,7 @@ export class ViewModel {
       w.group.rotation.set(rx, ry, rz);
       this.fitOpticReticle(w);
     }
+    this.updateFirstPersonArms(state, activeType);
 
     // ---- First-person throwable pull-pin + whip-throw animation ----
     this.throwProps.grenade.model.group.visible = false;
@@ -924,6 +997,8 @@ export class ViewModel {
   }
 
   dispose(): void {
+    this.firstPersonArms?.dispose();
+    this.firstPersonArms = null;
     this.clearWeapons();
     this.throwProps.grenade.model.dispose();
     this.throwProps.flashbang.model.dispose();
