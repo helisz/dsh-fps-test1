@@ -439,6 +439,7 @@ export function createExigentCharacter(team: Team): ExigentCharacterInstance | n
   const tmpBend = new THREE.Vector3();
   const tmpElbow = new THREE.Vector3();
   const tmpHand = new THREE.Vector3();
+  const tmpShoulder = new THREE.Vector3();
 
   // Pre-allocated root-local pose matrices for the groups in characterModel.
   const mBody = new THREE.Matrix4();
@@ -492,10 +493,11 @@ export function createExigentCharacter(team: Team): ExigentCharacterInstance | n
     handTarget: THREE.Vector3,
     poleDir: THREE.Vector3,
   ) => {
+    tmpShoulder.copy(shoulder);
     const lengths = tpl.armLengths[side];
     const l1 = lengths[0];
     const l2 = lengths[1];
-    tmpVec.subVectors(handTarget, shoulder);
+    tmpVec.subVectors(handTarget, tmpShoulder);
     const rawDist = tmpVec.length();
     const maxReach = l1 + l2 - 0.004;
     const dist = Math.max(0.05, Math.min(maxReach, rawDist));
@@ -512,9 +514,9 @@ export function createExigentCharacter(team: Team): ExigentCharacterInstance | n
     tmpBend.copy(poleDir).addScaledVector(tmpDir, -poleDir.dot(tmpDir));
     if (tmpBend.lengthSq() < 1e-6) tmpBend.set(0, -1, 0.2);
     tmpBend.normalize();
-    tmpElbow.copy(shoulder).addScaledVector(tmpDir, along).addScaledVector(tmpBend, perp);
-    tmpHand.copy(shoulder).addScaledVector(tmpDir, reach);
-    tmpDir2.subVectors(tmpElbow, shoulder).normalize();
+    tmpElbow.copy(tmpShoulder).addScaledVector(tmpDir, along).addScaledVector(tmpBend, perp);
+    tmpHand.copy(tmpShoulder).addScaledVector(tmpDir, reach);
+    tmpDir2.subVectors(tmpElbow, tmpShoulder).normalize();
     tmpVec2.subVectors(tmpHand, tmpElbow).normalize();
 
     const upperKey: BoneKey = side === 'r' ? 'rUpper' : 'lUpper';
@@ -522,7 +524,7 @@ export function createExigentCharacter(team: Team): ExigentCharacterInstance | n
     const handKey: BoneKey = side === 'r' ? 'rHand' : 'lHand';
     tmpQuat.setFromUnitVectors(restArmDir[side].upper, tmpDir2);
     tmpQuat3.copy(tmpQuat).multiply(tpl.adapted[upperKey].quat);
-    setTarget(upperKey, shoulder, tmpQuat3);
+    setTarget(upperKey, tmpShoulder, tmpQuat3);
     tmpQuat.setFromUnitVectors(restArmDir[side].fore, tmpVec2);
     tmpQuat3.copy(tmpQuat).multiply(tpl.adapted[foreKey].quat);
     setTarget(foreKey, tmpElbow, tmpQuat3);
