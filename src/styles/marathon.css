@@ -4179,3 +4179,168 @@ kbd,
     padding-top: 3px;
   }
 }
+
+/* --------------------------------------------------------------------------
+   Pause menu: wide screens keep options on the left (3/4) and the whole
+   status/action column on the right (1/4). <=1280px remains stacked.
+   -------------------------------------------------------------------------- */
+@media (min-width: 1281px) {
+  .ui-layer .ui-overlay--pause .ui-pause-panel {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) !important;
+    width: min(1180px, calc(100vw - 48px)) !important;
+    max-width: none !important;
+    gap: 20px !important;
+    padding: 20px !important;
+    align-items: stretch !important;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-options {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    align-self: stretch;
+    min-height: 0;
+    padding-top: 0 !important;
+    padding-right: 18px !important;
+    border-top: 0 !important;
+    border-right: 1px solid rgba(190, 205, 218, 0.16) !important;
+    overflow: hidden;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    align-self: stretch !important;
+    gap: 12px !important;
+    min-height: 0;
+    height: 100%;
+    padding-bottom: 0 !important;
+    border-bottom: 0 !important;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main > .ui-panel-title {
+    margin: 0 !important;
+    font-size: clamp(30px, 2.8vw, 46px);
+    line-height: 0.9;
+    white-space: nowrap;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-stats {
+    flex: none;
+    min-height: 0;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-class {
+    flex: none;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-class-btn {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-loadout-slots {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-actions {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+    gap: 8px !important;
+    width: 100%;
+    margin-top: auto !important;
+    margin-left: 0 !important;
+    padding-top: 12px !important;
+    justify-content: stretch !important;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-actions .ui-btn {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    padding-inline: 8px !important;
+  }
+
+  .ui-layer .ui-overlay--pause .ui-pause-main .ui-pause-resume {
+    grid-column: 1 / -1;
+    margin-left: 0 !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Combat HUD: 70% carbon glass with backdrop blur. The base theme removes
+   backdrop-filter globally, so these selectors explicitly opt HUD panels in.
+   -------------------------------------------------------------------------- */
+.ui-layer .hud-root .scoreboard-pill,
+.ui-layer .hud-root .score-middle,
+.ui-layer .hud-root .hud-minimap,
+.ui-layer .hud-root .hud-health,
+.ui-layer .hud-root .weapon-readout,
+.ui-layer .hud-root .weapon-slot,
+.ui-layer .hud-root .kill-feed .feed-item,
+.ui-layer .hud-root .hud-banner,
+.ui-layer .hud-root .fps-counter,
+.ui-layer .hud-root .hud-fps-badge,
+.ui-layer .touch-btn,
+.ui-layer .touch-pause,
+.ui-layer .touch-fullscreen,
+.ui-layer .tdm-dock,
+.ui-layer .tdm-dock-btn,
+.ui-layer .tdm-class-btn {
+  background-color: rgba(10, 12, 15, 0.7) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.25) !important;
+  backdrop-filter: blur(14px) saturate(1.25) !important;
+}
+
+.ui-layer .hud-root .kill-feed .feed-item {
+  -webkit-backdrop-filter: blur(10px) saturate(1.2) !important;
+  backdrop-filter: blur(10px) saturate(1.2) !important;
+}
+
+.ui-layer .hud-root .hud-banner::before {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(4, 16, 34, 0.28) 18%,
+    rgba(4, 16, 34, 0.28) 82%,
+    transparent
+  ) !important;
+}
+
+.ui-layer .hud-root .weapon-slot.is-active {
+  background-color: rgba(226, 255, 0, 0.16) !important;
+}
+
+.ui-layer .touch-btn--fire,
+.ui-layer .touch-btn.is-active {
+  background-color: rgba(226, 255, 0, 0.2) !important;
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  .ui-layer .hud-root .scoreboard-pill,
+  .ui-layer .hud-root .score-middle,
+  .ui-layer .hud-root .hud-minimap,
+  .ui-layer .hud-root .hud-health,
+  .ui-layer .hud-root .weapon-readout,
+  .ui-layer .hud-root .weapon-slot,
+  .ui-layer .hud-root .kill-feed .feed-item,
+  .ui-layer .hud-root .hud-banner,
+  .ui-layer .hud-root .fps-counter,
+  .ui-layer .hud-root .hud-fps-badge,
+  .ui-layer .touch-btn,
+  .ui-layer .touch-pause,
+  .ui-layer .touch-fullscreen,
+  .ui-layer .tdm-dock,
+  .ui-layer .tdm-dock-btn,
+  .ui-layer .tdm-class-btn {
+    -webkit-backdrop-filter: blur(10px) saturate(1.2) !important;
+    backdrop-filter: blur(10px) saturate(1.2) !important;
+  }
+}

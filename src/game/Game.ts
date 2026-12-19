@@ -404,6 +404,11 @@ export class Game implements ZombieHost, DestinyHost {
   private fpsAccum = 0;
   private fpsFrames = 0;
   private fpsValue = 0;
+  /** Runtime-only multiplier (0.72..1) applied on top of the configured resolution scale. */
+  private dynamicResolutionScale = 1;
+  private perfWindowTime = 0;
+  private perfWindowFrames = 0;
+  private perfAdjustAt = 0;
 
   constructor(canvas: HTMLCanvasElement, store: GameStore, initialSettings: GameSettings, initialTouchMode = false) {
     this.canvas = canvas;
@@ -425,7 +430,7 @@ export class Game implements ZombieHost, DestinyHost {
       this.rendererAntialias && typeof samples === 'number' && samples > 1;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     // Three r187 replaced PCFSoftShadowMap with PCFShadowMap (same soft PCF path).
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -704,6 +709,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.setMap(cfg.mapId);
     this.world.resetPickups();
     this.clearBots();
+    this.resetDynamicResolution();
     this.matchConfig = cfg;
     this.difficultyDef = DIFFICULTIES[cfg.difficulty];
     this.score = { blue: 0, red: 0 };
@@ -818,6 +824,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.nextPlayerThrowAt = 0;
     this.clearTdmTransients();
     this.clearBots();
+    this.resetDynamicResolution();
     this.setMap('spooky-house');
     this.world.resetPickups();
     this.matchConfig = cfg;
@@ -915,6 +922,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.nextPlayerThrowAt = 0;
     this.clearTdmTransients();
     this.clearBots();
+    this.resetDynamicResolution();
     this.setMap('destiny-arena');
     this.world.resetPickups();
     this.world.setDestinyGateLocked(false);
@@ -1665,6 +1673,47 @@ export class Game implements ZombieHost, DestinyHost {
     }
   }
 
+  private resetDynamicResolution(): void {
+    const changed = this.dynamicResolutionScale !== 1;
+    this.dynamicResolutionScale = 1;
+    this.perfWindowTime = 0;
+    this.perfWindowFrames = 0;
+    this.perfAdjustAt = 0;
+    if (changed) this.resize();
+  }
+
+  /** Scales the 3D buffer down only under sustained low FPS; DOM HUD stays sharp. */
+  private updateAdaptiveResolution(rawDt: number): void {
+    if (
+      this.phase !== 'playing' ||
+      !this.matchRunning ||
+      this.countdownRemaining > 0 ||
+      rawDt <= 0 ||
+      rawDt >= 0.2
+    ) {
+      this.perfWindowTime = 0;
+      this.perfWindowFrames = 0;
+      return;
+    }
+    this.perfWindowTime += rawDt;
+    this.perfWindowFrames += 1;
+    const now = performance.now();
+    if (this.perfWindowTime < 1.5 || now < this.perfAdjustAt) return;
+    const fps = this.perfWindowFrames / this.perfWindowTime;
+    this.perfWindowTime = 0;
+    this.perfWindowFrames = 0;
+    let next = this.dynamicResolutionScale;
+    if (fps < 45 && this.dynamicResolutionScale > 0.72) {
+      next = Math.max(0.72, this.dynamicResolutionScale * 0.86);
+    } else if (fps > 57 && this.dynamicResolutionScale < 1) {
+      next = Math.min(1, this.dynamicResolutionScale + 0.07);
+    }
+    if (Math.abs(next - this.dynamicResolutionScale) <= 0.01) return;
+    this.dynamicResolutionScale = next;
+    this.perfAdjustAt = now + (next < 1 ? 1800 : 2600);
+    this.resize();
+  }
+
   resize(): void {
     // Use the visible viewport rather than the layout box: iOS Safari's page/visual
     // zoom can make canvas.clientWidth/Height disagree with the displayed aspect.
@@ -1681,16 +1730,13 @@ export class Game implements ZombieHost, DestinyHost {
     // non-uniformly stretch the rendered image on mobile Safari.
     this.canvas.style.width = `${width}px`;
     this.canvas.style.height = `${height}px`;
-    const scale = this.gfx.resolutionScale;
+    const scale = Math.max(0.5, this.gfx.resolutionScale * this.dynamicResolutionScale);
     const dpr = window.devicePixelRatio || 1;
-    // Desktop 100% should match the display's native DPR; capping HiDPI PC displays to
-    // 1x and letting the browser upscale blurs the whole image and masks anti-aliasing.
-    // Touch devices keep the old absolute cap so mobile stays cheap to render.
+    // Desktop follows device DPR (with up to 2.5x for High 125% on HiDPI screens);
+    // touch keeps a 2x ceiling but scales from DPR instead of using an absolute 0.85x.
     const pixelRatio = this.touchMode
-      ? scale > 1
-        ? Math.min(2, scale)
-        : Math.min(dpr, scale)
-      : Math.min(2, Math.max(0.5, dpr * scale));
+      ? Math.min(2, Math.max(0.7, Math.min(dpr, 2) * scale))
+      : Math.min(2.5, Math.max(0.7, dpr * scale));
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
@@ -1714,6 +1760,10 @@ export class Game implements ZombieHost, DestinyHost {
 
     this.gfx = next;
     this.graphics = next.tier;
+    this.dynamicResolutionScale = 1;
+    this.perfWindowTime = 0;
+    this.perfWindowFrames = 0;
+    this.perfAdjustAt = 0;
     if (next.tier !== prev.tier) this.clearWorldCache();
     setGeometryDetail(next.tier);
     // Native MSAA is fixed when the WebGL context is created. If the browser/GPU did
@@ -2089,6 +2139,8 @@ export class Game implements ZombieHost, DestinyHost {
         this.fpsFrames = 0;
       }
     }
+
+    this.updateAdaptiveResolution(rawDt);
 
     if (this.phase === 'playing') {
       this.tick(dt);

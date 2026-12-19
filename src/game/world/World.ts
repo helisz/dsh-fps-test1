@@ -579,16 +579,16 @@ export class World {
         const crystal = new THREE.Mesh(
           new THREE.ConeGeometry(0.85 + rng() * 0.35, 2.6 + rng() * 1.2, 5),
           this.track(
-            pbrMaterial('#b8f1ff', {
+            pbrMaterial('#a4deef', {
               flatShading: false,
               transparent: true,
-              opacity: 0.92,
-              roughness: 0.07,
-              clearcoat: 1,
-              clearcoatRoughness: 0.05,
-              emissive: new THREE.Color('#8ee9ff'),
-              emissiveIntensity: 1.8,
-              envMapIntensity: 1.4,
+              opacity: 0.9,
+              roughness: 0.12,
+              clearcoat: 0.8,
+              clearcoatRoughness: 0.08,
+              emissive: new THREE.Color('#6fd3f5'),
+              emissiveIntensity: 0.85,
+              envMapIntensity: 0.95,
             }),
           ),
         );
@@ -638,16 +638,16 @@ export class World {
         const crystal = new THREE.Mesh(
           new THREE.ConeGeometry(1.1, 3.6, 5),
           this.track(
-            pbrMaterial('#a9ecff', {
+            pbrMaterial('#96d8ea', {
               flatShading: false,
               transparent: true,
-              opacity: 0.94,
-              roughness: 0.06,
-              clearcoat: 1,
-              clearcoatRoughness: 0.05,
-              emissive: new THREE.Color('#8ee9ff'),
-              emissiveIntensity: 1.7,
-              envMapIntensity: 1.4,
+              opacity: 0.9,
+              roughness: 0.12,
+              clearcoat: 0.8,
+              clearcoatRoughness: 0.08,
+              emissive: new THREE.Color('#6fd3f5'),
+              emissiveIntensity: 0.8,
+              envMapIntensity: 0.95,
             }),
           ),
         );
@@ -664,40 +664,40 @@ export class World {
     const iceNormal = makeIceNormalMap();
     const iceRoughness = makeIceRoughnessMap();
     const topIceMat = this.track(
-      standardMaterial('#ffffff', {
+      standardMaterial('#c8e2ed', {
         map: iceTex,
         normalMap: iceNormal,
         normalScale: new THREE.Vector2(0.4, 0.4),
         roughnessMap: iceRoughness,
-        roughness: 0.34,
+        roughness: 0.4,
         emissive: new THREE.Color('#0a3c57'),
-        emissiveIntensity: 0.06,
-        envMapIntensity: 1.15,
+        emissiveIntensity: 0.03,
+        envMapIntensity: 0.78,
       }),
     );
     const sideIceMat = this.track(
-      standardMaterial('#64bce9', {
+      standardMaterial('#4f9fc9', {
         normalMap: iceNormal,
         normalScale: new THREE.Vector2(0.3, 0.3),
-        roughness: 0.24,
+        roughness: 0.32,
         emissive: new THREE.Color('#0b3c59'),
-        emissiveIntensity: 0.05,
-        envMapIntensity: 1.05,
+        emissiveIntensity: 0.03,
+        envMapIntensity: 0.8,
       }),
     );
     const trimMat = this.track(
-      standardMaterial('#d2f7ff', {
-        roughness: 0.25,
-        emissive: new THREE.Color('#39aee0'),
-        emissiveIntensity: 1.9,
-        envMapIntensity: 1.0,
+      standardMaterial('#a9d8e8', {
+        roughness: 0.32,
+        emissive: new THREE.Color('#2f8fb4'),
+        emissiveIntensity: 0.8,
+        envMapIntensity: 0.75,
       }),
     );
     const trimGlow = this.track(
       new THREE.MeshBasicMaterial({
-        color: new THREE.Color('#98ebff').multiplyScalar(1.7),
+        color: new THREE.Color('#7fd6ee').multiplyScalar(1.15),
         transparent: true,
-        opacity: 0.75,
+        opacity: 0.55,
       }),
     );
 
@@ -781,9 +781,9 @@ export class World {
     // Central emblem: a glowing snowflake-ish star under a ring of ice.
     const ringMat = this.track(
       new THREE.MeshBasicMaterial({
-        color: '#c6f6ff',
+        color: '#9bd9ec',
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.42,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
@@ -827,27 +827,27 @@ export class World {
     iceTex.userData.keep = true;
     const iceNormal = makeIceNormalMap();
     const iceMat = this.track(
-      standardMaterial('#ffffff', {
+      standardMaterial('#b9dbe8', {
         map: iceTex,
         normalMap: iceNormal,
         normalScale: new THREE.Vector2(0.35, 0.35),
-        roughness: 0.2,
+        roughness: 0.3,
         emissive: new THREE.Color('#0b3a57'),
-        emissiveIntensity: 0.05,
-        envMapIntensity: 1.1,
+        emissiveIntensity: 0.03,
+        envMapIntensity: 0.8,
       }),
     );
     const crystalMat = this.track(
-      pbrMaterial('#93e4ff', {
+      pbrMaterial('#7dd1ef', {
         flatShading: false,
         transparent: true,
-        opacity: 0.94,
-        roughness: 0.07,
-        clearcoat: 1,
-        clearcoatRoughness: 0.05,
-        emissive: new THREE.Color('#8ee9ff'),
-        emissiveIntensity: 1.8,
-        envMapIntensity: 1.4,
+        opacity: 0.92,
+        roughness: 0.12,
+        clearcoat: 0.8,
+        clearcoatRoughness: 0.08,
+        emissive: new THREE.Color('#6fd3f5'),
+        emissiveIntensity: 0.85,
+        envMapIntensity: 0.95,
       }),
     );
 
