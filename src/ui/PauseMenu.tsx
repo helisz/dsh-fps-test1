@@ -15,6 +15,9 @@ interface PauseMenuProps {
   onQuit: () => void;
   onOpenClass: () => void;
   onOpenLoadout?: () => void;
+  touchLayoutEnabled?: boolean;
+  onTouchLayoutChange?: (enabled: boolean) => void;
+  onEditTouchLayout?: () => void;
 }
 
 export function PauseMenu({
@@ -27,6 +30,9 @@ export function PauseMenu({
   onQuit,
   onOpenClass,
   onOpenLoadout,
+  touchLayoutEnabled = false,
+  onTouchLayoutChange,
+  onEditTouchLayout,
 }: PauseMenuProps) {
   const zombie = snapshot.zombie;
   const destiny = snapshot.destiny;
@@ -140,7 +146,14 @@ export function PauseMenu({
         <div className="ui-pause-options">
           <span className="ui-column-title">OPTIONS</span>
           <div className="ui-pause-settings" role="group" aria-label="Settings">
-            <SettingsFields settings={settings} onChange={onSettingsChange} touchMode={touchMode} />
+            <SettingsFields
+              settings={settings}
+              onChange={onSettingsChange}
+              touchMode={touchMode}
+              touchLayoutEnabled={touchLayoutEnabled}
+              onTouchLayoutChange={onTouchLayoutChange}
+              onEditTouchLayout={onEditTouchLayout}
+            />
           </div>
         </div>
       </div>

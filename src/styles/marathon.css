@@ -4344,3 +4344,317 @@ kbd,
     backdrop-filter: blur(10px) saturate(1.2) !important;
   }
 }
+
+/* --------------------------------------------------------------------------
+   TDM death screen: borderless/transparent overlay, left-aligned copy column
+   vertically centered, instant-respawn CTA on the right.
+   -------------------------------------------------------------------------- */
+.ui-layer .hud-root:has(.death-overlay) {
+  z-index: 45 !important;
+}
+
+.ui-layer .hud-root .death-overlay {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  place-items: initial !important;
+  gap: clamp(16px, 4vw, 48px);
+  padding:
+    calc(24px + env(safe-area-inset-top, 0px))
+    calc(clamp(20px, 5vw, 72px) + env(safe-area-inset-right, 0px))
+    calc(24px + env(safe-area-inset-bottom, 0px))
+    calc(clamp(20px, 5vw, 72px) + env(safe-area-inset-left, 0px)) !important;
+  background: transparent !important;
+  pointer-events: none !important;
+}
+
+.ui-layer .hud-root .death-overlay .death-shade {
+  display: none !important;
+}
+
+.ui-layer .hud-root .death-overlay .death-card {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: clamp(16px, 3vw, 40px);
+  width: 100% !important;
+  max-width: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+  text-align: left !important;
+  pointer-events: none !important;
+}
+
+.ui-layer .hud-root .death-overlay .death-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: min(72vw, 760px);
+  text-align: left;
+  pointer-events: none;
+}
+
+.ui-layer .hud-root .death-overlay .death-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+}
+
+.ui-layer .hud-root .death-overlay .death-title-row > svg {
+  flex: none;
+  color: #ff6d58;
+  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.75));
+}
+
+.ui-layer .hud-root .death-overlay .death-title {
+  margin: 0;
+  color: #fff;
+  text-align: left;
+  text-shadow:
+    0 3px 18px rgba(0, 0, 0, 0.85),
+    0 2px 0 rgba(0, 0, 0, 0.58);
+}
+
+.ui-layer .hud-root .death-overlay .death-cause {
+  justify-content: flex-start;
+  margin: 0;
+  color: #eaf5ff;
+  text-align: left;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+
+.ui-layer .hud-root .death-overlay .death-cause svg {
+  color: #ffe2a6;
+}
+
+.ui-layer .hud-root .death-overlay .death-class-row {
+  justify-content: flex-start;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--muted);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+.ui-layer .hud-root .death-overlay .death-class-row strong {
+  color: #fff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+.ui-layer .hud-root .death-overlay .respawn-row {
+  justify-content: flex-start;
+  margin-top: 4px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+.ui-layer .hud-root .death-overlay .respawn-row strong {
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+
+.ui-layer .hud-root .death-overlay .respawn-bar {
+  align-self: flex-start;
+  width: min(360px, 64vw);
+  margin: 0;
+  border-radius: 0 !important;
+  background: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45) !important;
+}
+
+.ui-layer .hud-root .death-overlay .respawn-bar span {
+  border-radius: 0 !important;
+}
+
+.ui-layer .hud-root .death-overlay .death-respawn-btn {
+  flex: none;
+  min-width: clamp(150px, 17vw, 220px);
+  min-height: 54px;
+  padding: 0 22px !important;
+  font-family: var(--display);
+  font-size: clamp(16px, 2vw, 22px);
+  letter-spacing: 0.04em;
+  pointer-events: auto !important;
+  touch-action: manipulation;
+}
+
+@media (max-width: 700px) {
+  .ui-layer .hud-root .death-overlay {
+    gap: 12px;
+    padding-inline:
+      calc(14px + env(safe-area-inset-left, 0px))
+      calc(14px + env(safe-area-inset-right, 0px)) !important;
+  }
+
+  .ui-layer .hud-root .death-overlay .death-card {
+    gap: 12px;
+  }
+
+  .ui-layer .hud-root .death-overlay .death-title-row {
+    gap: 8px;
+  }
+
+  .ui-layer .hud-root .death-overlay .death-title-row > svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .ui-layer .hud-root .death-overlay .death-respawn-btn {
+    min-width: 128px;
+    min-height: 46px;
+    padding: 0 12px !important;
+    font-size: 15px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Touch layout editor overlay
+   -------------------------------------------------------------------------- */
+.ui-layer .touch-layout-editor {
+  --fire-size: clamp(88px, 25vmin, 118px);
+  --btn-size: clamp(54px, 14.5vmin, 76px);
+  --btn-gap: clamp(6px, 1.6vmin, 12px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --touch-glass: rgba(5, 24, 47, 0.7);
+  --touch-line: rgba(168, 226, 255, 0.34);
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  overflow: hidden;
+  background: rgba(5, 8, 12, 0.94);
+  color: var(--text);
+  font-family: var(--body);
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.ui-layer .touch-layout-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  background:
+    radial-gradient(ellipse at 50% 100%, rgba(0, 240, 255, 0.08), transparent 60%),
+    linear-gradient(rgba(0, 240, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 240, 255, 0.055) 1px, transparent 1px),
+    #070b10;
+  background-size: auto, 40px 40px, 40px 40px, auto;
+}
+
+.ui-layer .touch-layout-safe {
+  position: absolute;
+  border: 1px dashed rgba(226, 255, 0, 0.55);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.ui-layer .touch-layout-head {
+  position: relative;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding:
+    calc(12px + env(safe-area-inset-top, 0px))
+    calc(16px + env(safe-area-inset-right, 0px))
+    18px
+    calc(16px + env(safe-area-inset-left, 0px));
+  background: linear-gradient(180deg, rgba(5, 8, 12, 0.98), rgba(5, 8, 12, 0.82) 68%, transparent);
+  pointer-events: none;
+}
+
+.ui-layer .touch-layout-copy {
+  min-width: 0;
+  max-width: min(58vw, 620px);
+}
+
+.ui-layer .touch-layout-kicker {
+  display: block;
+  color: var(--cyan);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  line-height: 1.2;
+}
+
+.ui-layer .touch-layout-title {
+  margin: 2px 0 0;
+  color: var(--acid);
+  font-family: var(--display);
+  font-size: clamp(22px, 3.2vw, 38px);
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  line-height: 1;
+}
+
+.ui-layer .touch-layout-sub {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.ui-layer .touch-layout-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.ui-layer .touch-layout-actions .ui-btn {
+  min-height: 42px;
+  padding: 0 14px;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.ui-layer .touch-layout-editor__btn {
+  position: absolute !important;
+  left: auto !important;
+  top: auto !important;
+  transform: none !important;
+  touch-action: none !important;
+  pointer-events: auto !important;
+  cursor: grab;
+  z-index: 10;
+}
+
+.ui-layer .touch-layout-editor__btn.is-dragging {
+  cursor: grabbing;
+  outline: 2px solid var(--acid);
+  outline-offset: 3px;
+  z-index: 20;
+  filter: drop-shadow(0 0 12px rgba(226, 255, 0, 0.5));
+}
+
+@media (max-width: 700px) {
+  .ui-layer .touch-layout-head {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .ui-layer .touch-layout-copy {
+    max-width: 100%;
+  }
+
+  .ui-layer .touch-layout-actions {
+    justify-content: flex-start;
+  }
+}

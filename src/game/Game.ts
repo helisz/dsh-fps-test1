@@ -2005,6 +2005,23 @@ export class Game implements ZombieHost, DestinyHost {
     this.player.weaponId = primary;
   }
 
+  /** TDM only: skip the remaining respawn countdown from the death screen button. */
+  respawnNow(): boolean {
+    if (
+      this.zombie ||
+      this.destiny ||
+      this.phase !== 'playing' ||
+      !this.matchRunning ||
+      this.player.alive
+    ) {
+      return false;
+    }
+    this.playerRespawnAt = 0;
+    this.respawnPlayer();
+    this.publishNow();
+    return true;
+  }
+
   private respawnPlayer(): void {
     if (!this.zombie) this.classId = this.pendingClassId;
     const spawn = this.pickFreeSpawn(this.player.team, this.player.id);

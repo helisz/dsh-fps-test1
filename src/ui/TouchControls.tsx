@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import nipplejs from 'nipplejs';
 import { audioEngine } from '../game/audio';
 import { WEAPONS } from '../game/config';
 import type { GameSnapshot } from '../game/types';
 import { useFullscreen } from './fullscreen';
 import { FullscreenIcon, JumpIcon, ReloadIcon, TargetIcon, WeaponIcon } from './icons';
+import type { TouchControlId, TouchControlPosition, TouchLayoutState } from '../game/touchLayout';
 
 interface TouchControlsProps {
   snapshot: GameSnapshot;
@@ -13,6 +14,8 @@ interface TouchControlsProps {
   onVirtualMouse: (button: number, down: boolean) => void;
   onVirtualKey: (code: string) => void;
   onPause: () => void;
+  touchLayout?: TouchLayoutState;
+  touchPositions?: Record<TouchControlId, TouchControlPosition>;
 }
 
 interface HoldButtonProps {
@@ -22,10 +25,11 @@ interface HoldButtonProps {
   onUp: () => void;
   onDrag?: (dx: number, dy: number) => void;
   children: ReactNode;
+  style?: CSSProperties;
 }
 
 /** A button that stays active while a finger is held down (captured per pointer). */
-function HoldButton({ className, label, onDown, onUp, onDrag, children }: HoldButtonProps) {
+function HoldButton({ className, label, onDown, onUp, onDrag, children, style }: HoldButtonProps) {
   const pointerId = useRef<number | null>(null);
   const lastPos = useRef({ x: 0, y: 0 });
   const [pressed, setPressed] = useState(false);
@@ -65,6 +69,7 @@ function HoldButton({ className, label, onDown, onUp, onDrag, children }: HoldBu
       type="button"
       className={`touch-btn ${className}${pressed ? ' is-pressed' : ''}`}
       aria-label={label}
+      style={style}
       onPointerDown={handleDown}
       onPointerMove={handleMove}
       onPointerUp={handleUp}
@@ -84,6 +89,8 @@ export function TouchControls({
   onVirtualMouse,
   onVirtualKey,
   onPause,
+  touchLayout,
+  touchPositions,
 }: TouchControlsProps) {
   const stickRef = useRef<HTMLDivElement | null>(null);
   const lookPointer = useRef<number | null>(null);
@@ -163,6 +170,68 @@ export function TouchControls({
     action();
   };
 
+  const customLayout = !!touchLayout?.enabled && !!touchPositions;
+  const customStyle = (id: TouchControlId): CSSProperties | undefined =>
+    customLayout && touchPositions
+      ? {
+          position: 'absolute',
+          left: 'auto',
+          right: `${touchPositions[id].right}px`,
+          bottom: `${touchPositions[id].bottom}px`,
+          zIndex: 4,
+        }
+      : undefined;
+
+  const reloadButton = (
+    <button
+      type="button"
+      className={`touch-btn touch-btn--reload${player.reloading ? ' is-busy' : ''}`}
+      aria-label="Reload"
+      style={customStyle('reload')}
+      onPointerDown={tap(() => onVirtualKey('KeyR'))}
+    >
+      <ReloadIcon size={22} />
+      <span className="touch-btn-label">RELOAD</span>
+    </button>
+  );
+  const fireButton = (
+    <HoldButton
+      className="touch-btn--aim"
+      label="Fire"
+      style={customStyle('fire')}
+      onDown={() => onVirtualMouse(0, true)}
+      onUp={() => onVirtualMouse(0, false)}
+      onDrag={onLook}
+    >
+      <span className="touch-btn-label touch-btn-label--fire">FIRE</span>
+    </HoldButton>
+  );
+  const jumpButton = (
+    <button
+      type="button"
+      className="touch-btn touch-btn--jump"
+      aria-label="Jump"
+      style={customStyle('jump')}
+      onPointerDown={tap(() => onVirtualKey('Space'))}
+    >
+      <JumpIcon size={22} />
+      <span className="touch-btn-label">JUMP</span>
+    </button>
+  );
+  const aimButton = (
+    <HoldButton
+      className={`touch-btn--fire${player.scoped ? ' is-active' : ''}`}
+      label={isSniper ? 'Aim down scope' : 'Aim down sights'}
+      style={customStyle('aim')}
+      onDown={() => onVirtualMouse(2, true)}
+      onUp={() => onVirtualMouse(2, false)}
+      onDrag={onLook}
+    >
+      <TargetIcon size={28} />
+      <span className="touch-fire-label">{isSniper ? 'SCOPE' : 'AIM'}</span>
+    </HoldButton>
+  );
+
   return (
     <div className="touch-controls" onContextMenu={(event) => event.preventDefault()}>
       <div
@@ -204,54 +273,28 @@ export function TouchControls({
         type="button"
         className={`touch-btn touch-btn--swap${player.switching ? ' is-busy' : ''}`}
         aria-label={`Switch to ${nextWeapon}`}
+        style={customStyle('swap')}
         onPointerDown={tap(() => onVirtualKey(`Digit${weaponOrder.indexOf(nextWeapon) + 1}`))}
       >
         <WeaponIcon weapon={player.weaponId} size={44} />
         <span className="touch-btn-label">SWAP</span>
       </button>
 
-      <div className="touch-action-cluster">
-        <button
-          type="button"
-          className={`touch-btn touch-btn--reload${player.reloading ? ' is-busy' : ''}`}
-          aria-label="Reload"
-          onPointerDown={tap(() => onVirtualKey('KeyR'))}
-        >
-          <ReloadIcon size={22} />
-          <span className="touch-btn-label">RELOAD</span>
-        </button>
-
-        <HoldButton
-          className="touch-btn--aim"
-          label="Fire"
-          onDown={() => onVirtualMouse(0, true)}
-          onUp={() => onVirtualMouse(0, false)}
-          onDrag={onLook}
-        >
-          <span className="touch-btn-label touch-btn-label--fire">FIRE</span>
-        </HoldButton>
-
-        <button
-          type="button"
-          className="touch-btn touch-btn--jump"
-          aria-label="Jump"
-          onPointerDown={tap(() => onVirtualKey('Space'))}
-        >
-          <JumpIcon size={22} />
-          <span className="touch-btn-label">JUMP</span>
-        </button>
-
-        <HoldButton
-          className={`touch-btn--fire${player.scoped ? ' is-active' : ''}`}
-          label={isSniper ? 'Aim down scope' : 'Aim down sights'}
-          onDown={() => onVirtualMouse(2, true)}
-          onUp={() => onVirtualMouse(2, false)}
-          onDrag={onLook}
-        >
-          <TargetIcon size={28} />
-          <span className="touch-fire-label">{isSniper ? 'SCOPE' : 'AIM'}</span>
-        </HoldButton>
-      </div>
+      {customLayout ? (
+        <>
+          {reloadButton}
+          {fireButton}
+          {jumpButton}
+          {aimButton}
+        </>
+      ) : (
+        <div className="touch-action-cluster">
+          {reloadButton}
+          {fireButton}
+          {jumpButton}
+          {aimButton}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,14 +1,17 @@
-import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { TDM_CLASSES, THROWABLES } from '../game/classes';
 import { audioEngine } from '../game/audio';
 import type { GameSnapshot } from '../game/types';
 import { ClassIcon, GrenadeIcon, FlashbangIcon, SkillIcon } from './icons';
+import type { TouchControlId, TouchControlPosition, TouchLayoutState } from '../game/touchLayout';
 
 interface TdmTouchLayerProps {
   snapshot: GameSnapshot;
   onOpenClass: () => void;
   onThrow: () => void;
   onUseSkill: () => void;
+  touchLayout?: TouchLayoutState;
+  touchPositions?: Record<TouchControlId, TouchControlPosition>;
 }
 
 /**
@@ -17,7 +20,14 @@ interface TdmTouchLayerProps {
  * and TouchControls (z-index in CSS) so the look zone never swallows taps, and it
  * stays mounted while the player is dead so the class button is still reachable.
  */
-export function TdmTouchLayer({ snapshot, onOpenClass, onThrow, onUseSkill }: TdmTouchLayerProps) {
+export function TdmTouchLayer({
+  snapshot,
+  onOpenClass,
+  onThrow,
+  onUseSkill,
+  touchLayout,
+  touchPositions,
+}: TdmTouchLayerProps) {
   const player = snapshot.player;
   const classDef = TDM_CLASSES[player.classId];
   const hasPending = player.pendingClassId !== player.classId;
@@ -59,6 +69,61 @@ export function TdmTouchLayer({ snapshot, onOpenClass, onThrow, onUseSkill }: Td
     if (event.detail === 0) action();
   };
 
+  const customLayout = !!touchLayout?.enabled && !!touchPositions;
+  const customStyle = (id: TouchControlId): CSSProperties | undefined =>
+    customLayout && touchPositions
+      ? {
+          position: 'absolute',
+          left: 'auto',
+          right: `${touchPositions[id].right}px`,
+          bottom: `${touchPositions[id].bottom}px`,
+          zIndex: 5,
+        }
+      : undefined;
+
+  const throwButton = (
+    <button
+      type="button"
+      className={'tdm-dock-btn tdm-dock-btn--throw' + (throwDisabled ? ' is-disabled' : '')}
+      aria-label={throwAria}
+      disabled={throwDisabled}
+      style={customStyle('throw')}
+      onPointerDown={press(() => {
+        if (!throwDisabled) onThrow();
+      })}
+      onClick={keyActivate(() => {
+        if (!throwDisabled) onThrow();
+      })}
+    >
+      <span className="tdm-dock-key" aria-hidden="true">3</span>
+      {player.throwableId === 'flashbang' ? <FlashbangIcon size={18} /> : <GrenadeIcon size={18} />}
+      <span className="tdm-dock-label">
+        <span className="tdm-dock-name">{throwable?.shortName ?? 'THROW'}</span>
+        <span className="tdm-dock-count">×{player.throwableCount}</span>
+      </span>
+    </button>
+  );
+
+  const skillButton = (
+    <button
+      type="button"
+      className={'tdm-dock-btn tdm-dock-btn--skill' + (cooling ? ' is-cooling' : ' is-ready')}
+      aria-label={skillAria}
+      disabled={skillDisabled}
+      style={customStyle('skill')}
+      onPointerDown={press(() => {
+        if (!skillDisabled) onUseSkill();
+      })}
+      onClick={keyActivate(() => {
+        if (!skillDisabled) onUseSkill();
+      })}
+    >
+      <span className="tdm-dock-key" aria-hidden="true">4</span>
+      {player.skillId ? <SkillIcon skill={player.skillId} size={18} /> : <ClassIcon size={18} />}
+      <span className="tdm-dock-label">{cooling ? cooldownSeconds + 's' : 'READY'}</span>
+    </button>
+  );
+
   return (
     <div className="tdm-touch-layer">
       <button
@@ -81,44 +146,17 @@ export function TdmTouchLayer({ snapshot, onOpenClass, onThrow, onUseSkill }: Td
       </button>
 
       {player.alive && (
-        <div className="tdm-dock" aria-label="Class actions">
-          <button
-            type="button"
-            className={'tdm-dock-btn tdm-dock-btn--throw' + (throwDisabled ? ' is-disabled' : '')}
-            aria-label={throwAria}
-            disabled={throwDisabled}
-            onPointerDown={press(() => {
-              if (!throwDisabled) onThrow();
-            })}
-            onClick={keyActivate(() => {
-              if (!throwDisabled) onThrow();
-            })}
-          >
-            <span className="tdm-dock-key" aria-hidden="true">3</span>
-            {player.throwableId === 'flashbang' ? <FlashbangIcon size={18} /> : <GrenadeIcon size={18} />}
-            <span className="tdm-dock-label">
-              <span className="tdm-dock-name">{throwable?.shortName ?? 'THROW'}</span>
-              <span className="tdm-dock-count">×{player.throwableCount}</span>
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className={'tdm-dock-btn tdm-dock-btn--skill' + (cooling ? ' is-cooling' : ' is-ready')}
-            aria-label={skillAria}
-            disabled={skillDisabled}
-            onPointerDown={press(() => {
-              if (!skillDisabled) onUseSkill();
-            })}
-            onClick={keyActivate(() => {
-              if (!skillDisabled) onUseSkill();
-            })}
-          >
-            <span className="tdm-dock-key" aria-hidden="true">4</span>
-            {player.skillId ? <SkillIcon skill={player.skillId} size={18} /> : <ClassIcon size={18} />}
-            <span className="tdm-dock-label">{cooling ? cooldownSeconds + 's' : 'READY'}</span>
-          </button>
-        </div>
+        customLayout ? (
+          <>
+            {throwButton}
+            {skillButton}
+          </>
+        ) : (
+          <div className="tdm-dock" aria-label="Class actions">
+            {throwButton}
+            {skillButton}
+          </div>
+        )
       )}
     </div>
   );

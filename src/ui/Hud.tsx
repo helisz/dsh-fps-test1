@@ -26,6 +26,7 @@ interface HudProps {
   showFps?: boolean;
   touchMode?: boolean;
   gamepadMode?: boolean;
+  onRespawnNow?: () => void;
 }
 
 interface HitmarkerState {
@@ -244,6 +245,7 @@ export function Hud({
   showFps = false,
   touchMode = false,
   gamepadMode = false,
+  onRespawnNow,
 }: HudProps) {
   const { player, blueScore, redScore, timeLeft, scoreLimit, feed, weapons, scoreRows, zombie, destiny } = snapshot;
   const zombieRun = !!zombie || !!destiny;
@@ -928,28 +930,38 @@ export function Hud({
 
       {!player.alive && !zombieRun && (
         <div className="death-overlay" role="alert">
-          <div className="death-shade" />
           <div className="death-card">
-            <SkullIcon size={56} />
-            <h2 className="death-title">YOU DIED</h2>
-            <p className="death-cause">
-              <span>{player.killerName || 'THE COLD'}</span>
-              {player.killerWeapon && <span> · {killCauseLabel(player.killerWeapon)}</span>}
-              {player.killerHeadshot && <HeadshotIcon size={13} />}
-            </p>
-            {!zombieRun && (
+            <div className="death-info">
+              <div className="death-title-row">
+                <SkullIcon size={36} />
+                <h2 className="death-title">YOU DIED</h2>
+              </div>
+              <p className="death-cause">
+                <span>{player.killerName || 'THE COLD'}</span>
+                {player.killerWeapon && <span> · {killCauseLabel(player.killerWeapon)}</span>}
+                {player.killerHeadshot && <HeadshotIcon size={13} />}
+              </p>
               <div className="death-class-row">
                 <span>RESPAWN AS</span>
                 <strong>{nextLifeClass.shortName}</strong>
               </div>
+              <div className="respawn-row">
+                <span>RESPAWN</span>
+                <strong>{Math.max(0, player.respawnIn).toFixed(1)}s</strong>
+              </div>
+              <div className="respawn-bar">
+                <span style={{ width: respawnProgress * 100 + '%' }} />
+              </div>
+            </div>
+            {onRespawnNow && (
+              <button
+                type="button"
+                className="ui-btn ui-btn--primary death-respawn-btn"
+                onClick={onRespawnNow}
+              >
+                RESPAWN NOW
+              </button>
             )}
-            <div className="respawn-row">
-              <span>RESPAWN</span>
-              <strong>{Math.max(0, player.respawnIn).toFixed(1)}s</strong>
-            </div>
-            <div className="respawn-bar">
-              <span style={{ width: respawnProgress * 100 + '%' }} />
-            </div>
           </div>
         </div>
       )}

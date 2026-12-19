@@ -14,6 +14,17 @@ import { audioEngine } from './game/audio';
 import { GameStore } from './game/store';
 import type { AppPreferences, GameSettings, MatchConfig, TdmClassId, WeaponId, ZombieStage } from './game/types';
 import { autoFireModeForMap, readAutoFireByMode, writeAutoFireByMode } from './game/autoFirePrefs';
+import {
+  loadTouchLayout,
+  readTouchViewport,
+  resolveTouchControlPositions,
+  sanitizeTouchLayout,
+  saveTouchLayout,
+  type TouchControlId,
+  type TouchControlPosition,
+  type TouchLayoutState,
+  type TouchViewport,
+} from './game/touchLayout';
 import { ClassMenu } from './ui/ClassMenu';
 import { DeployIntro } from './ui/DeployIntro';
 import { DestinyResultsScreen } from './ui/DestinyResultsScreen';
@@ -27,6 +38,7 @@ import { PauseMenu } from './ui/PauseMenu';
 import { ResultsScreen } from './ui/ResultsScreen';
 import { TdmTouchLayer } from './ui/TdmTouchLayer';
 import { TouchControls } from './ui/TouchControls';
+import { TouchLayoutEditor } from './ui/TouchLayoutEditor';
 import { ZombieShop } from './ui/ZombieShop';
 import { ZombieResultsScreen } from './ui/ZombieResultsScreen';
 import { WaveTransition } from './ui/WaveTransition';
@@ -136,8 +148,14 @@ export default function App() {
 
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences());
   const [iosViewportComp, setIosViewportComp] = useState(() => readIosViewportCompensation());
+  const [touchLayout, setTouchLayout] = useState<TouchLayoutState>(() => loadTouchLayout());
+  const [editingTouchLayout, setEditingTouchLayout] = useState(false);
+  const [touchViewport, setTouchViewport] = useState<TouchViewport>(() => readTouchViewport());
   useEffect(() => {
-    const update = () => setIosViewportComp(readIosViewportCompensation());
+    const update = () => {
+      setIosViewportComp(readIosViewportCompensation());
+      setTouchViewport(readTouchViewport());
+    };
     window.addEventListener('resize', update);
     window.addEventListener('orientationchange', update);
     window.visualViewport?.addEventListener('resize', update);
@@ -260,7 +278,7 @@ export default function App() {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.closest('.touch-controls, .tdm-touch-layer, canvas')) return;
+      if (target.closest('.touch-controls, .tdm-touch-layer, canvas, .touch-layout-editor__btn')) return;
       const button = target.closest('button');
       if (button) playButtonSound(button);
     };
@@ -270,7 +288,7 @@ export default function App() {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.closest('.touch-controls, .tdm-touch-layer, canvas')) return;
+      if (target.closest('.touch-controls, .tdm-touch-layer, canvas, .touch-layout-editor__btn')) return;
       const button = target.closest('button');
       if (button) playButtonSound(button);
     };
@@ -355,6 +373,41 @@ export default function App() {
     });
   }, []);
 
+  const touchPositions = useMemo(
+    () => resolveTouchControlPositions(touchLayout, touchViewport),
+    [touchLayout, touchViewport],
+  );
+
+  const commitTouchLayout = useCallback(
+    (updater: TouchLayoutState | ((prev: TouchLayoutState) => TouchLayoutState)) => {
+      setTouchLayout((prev) => {
+        const raw = typeof updater === 'function' ? updater(prev) : updater;
+        const next = sanitizeTouchLayout(raw);
+        saveTouchLayout(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleTouchLayoutChange = useCallback(
+    (enabled: boolean) => {
+      commitTouchLayout((prev) => ({ ...prev, enabled }));
+      if (enabled) setEditingTouchLayout(true);
+    },
+    [commitTouchLayout],
+  );
+
+  const handleEditTouchLayout = useCallback(() => setEditingTouchLayout(true), []);
+
+  const handleSaveTouchLayout = useCallback(
+    (positions: Record<TouchControlId, TouchControlPosition>) => {
+      commitTouchLayout({ enabled: true, positions });
+      setEditingTouchLayout(false);
+    },
+    [commitTouchLayout],
+  );
+
   // Build a new map only when a match actually starts. Defer the synchronous build
   // by two frames so the loading overlay can paint first instead of freezing the menu.
   const launchMatch = useCallback(
@@ -426,6 +479,10 @@ export default function App() {
   const handleResume = useCallback(() => {
     setPauseLoadoutOpen(false);
     gameRef.current?.requestResume();
+  }, []);
+
+  const handleRespawnNow = useCallback(() => {
+    gameRef.current?.respawnNow();
   }, []);
 
   const handleRestart = useCallback(() => {
@@ -664,6 +721,9 @@ export default function App() {
           graphicsTouchMode={touchMode}
           gamepadMode={gamepadUiActive}
           initialView={menuLandingView}
+          touchLayoutEnabled={touchLayout.enabled}
+          onTouchLayoutChange={handleTouchLayoutChange}
+          onEditTouchLayout={handleEditTouchLayout}
         />
       )}
 
@@ -677,6 +737,7 @@ export default function App() {
           showFps={preferences.settings.showFps}
           touchMode={isTouchUi}
           gamepadMode={gamepadUiActive}
+          onRespawnNow={handleRespawnNow}
         />
       )}
 
@@ -710,6 +771,8 @@ export default function App() {
           onVirtualMouse={handleVirtualMouse}
           onVirtualKey={handleVirtualKey}
           onPause={handleTouchPause}
+          touchLayout={touchLayout}
+          touchPositions={touchPositions}
         />
       )}
 
@@ -719,6 +782,8 @@ export default function App() {
           onOpenClass={openLiveClass}
           onThrow={handleThrow}
           onUseSkill={handleUseSkill}
+          touchLayout={touchLayout}
+          touchPositions={touchPositions}
         />
       )}
 
@@ -739,6 +804,9 @@ export default function App() {
           onQuit={handleQuit}
           onOpenClass={openLiveClass}
           onOpenLoadout={() => setPauseLoadoutOpen(true)}
+          touchLayoutEnabled={touchLayout.enabled}
+          onTouchLayoutChange={handleTouchLayoutChange}
+          onEditTouchLayout={handleEditTouchLayout}
         />
       )}
 
@@ -786,6 +854,15 @@ export default function App() {
           onSelect={handleClassSelect}
           onConfirm={handleClassConfirm}
           onCancel={handleClassCancel}
+        />
+      )}
+
+      {editingTouchLayout && (
+        <TouchLayoutEditor
+          layout={touchLayout}
+          viewport={touchViewport}
+          onSave={handleSaveTouchLayout}
+          onCancel={() => setEditingTouchLayout(false)}
         />
       )}
 
