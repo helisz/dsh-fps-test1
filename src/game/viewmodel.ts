@@ -131,6 +131,7 @@ const ADS_POSE: Partial<Record<WeaponType, { pos: [number, number, number]; rot:
   autoRifle: { pos: [0.0, -0.1736, -0.455], rot: [0.015, 0.0, 0.0] },
   shotgun: { pos: [0.0, -0.2, -0.54], rot: [0.02, 0.0, 0.0] },
   lmg: { pos: [0.0, -0.2399, -0.56], rot: [0.02, 0.0, 0.0] },
+  sniper: { pos: [0.0, -0.17, -0.78], rot: [0.012, 0.0, 0.0] },
 };
 
 /** ADS support-hand offsets from the hip pose: pistol wraps the magazine, SMG stays on the foregrip. */
@@ -145,7 +146,7 @@ const ADS_SUPPORT_OFFSET: Partial<Record<WeaponType, { x: number; y: number; z: 
 /** Per-weapon ADS overrides for models whose sight line differs from the procedural type pose. */
 const WEAPON_ADS_POSES: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
   // Per-model sight-line compensation for the larger hip scales above.
-  pistol: { pos: [0.0, -0.0897, -0.56], rot: [0.012, 0.0, 0.0] },
+  pistol: { pos: [0.0, -0.072, -0.56], rot: [0.012, 0.0, 0.0] },
   // New imported SMG/HMG GLBs: optic lens sits at a different local height.
   smg: { pos: [0.0, -0.1773, -0.6089], rot: [0.015, 0.0, 0.0] },
   lmg: { pos: [0.0, -0.1551, -0.6862], rot: [0.02, 0.0, 0.0] },
@@ -274,6 +275,11 @@ const RELOAD_MOTION: Record<WeaponType, ReloadMotion> = {
     rackRotX: 0,
     slapImpulse: 0.07,
   },
+};
+
+/** Per-weapon wrist roll compensation for the retargeted first-person Exigent arms. */
+const FP_HAND_ROLLS: Partial<Record<WeaponId, { left?: number; right?: number }>> = {
+  shotgun: { left: Math.PI * 0.5 },
 };
 
 const KICK_STRENGTH: Record<WeaponType, number> = { pistol: 0.78, smg: 0.4, autoRifle: 0.62, sniper: 1.35, shotgun: 1.5, lmg: 0.85 };
@@ -834,11 +840,14 @@ export class ViewModel {
     this.fpLeftHand.copy(lHandLocal).applyMatrix4(parts.leftArm.matrixWorld);
     this.fpLeftShoulder.copy(lBackLocal).applyMatrix4(parts.leftArm.matrixWorld);
     arms.setVisible(true);
+    const rolls = FP_HAND_ROLLS[state.weaponId];
     arms.applyPose({
       leftHand: this.fpLeftHand,
       leftShoulder: this.fpLeftShoulder,
       rightHand: this.fpRightHand,
       rightShoulder: this.fpRightShoulder,
+      leftHandRoll: rolls?.left ?? 0,
+      rightHandRoll: rolls?.right ?? 0,
     });
   }
 
@@ -847,7 +856,7 @@ export class ViewModel {
     this.active = state.weaponId;
 
     const activeType = weaponTypeOf(state.weaponId);
-    const ads = activeType === 'sniper' ? 0 : clamp01(state.adsProgress);
+    const ads = clamp01(state.adsProgress);
 
     const swayTargetX = THREE.MathUtils.clamp(state.lookDeltaX * 4.5, -1.2, 1.2);
     const swayTargetY = THREE.MathUtils.clamp(state.lookDeltaY * 4.5, -1.2, 1.2);
@@ -880,7 +889,7 @@ export class ViewModel {
         state.moveAmount *
         (state.grounded ? 1 : 0.35) *
         (1 - 0.55 * state.sprintAmount) *
-        (1 - 0.7 * (state.scoped ? 1 : 0));
+        (1 - 0.7 * ads);
       const idle = Math.sin(this.elapsed * 1.55 + w.idleSeed);
       const idle2 = Math.sin(this.elapsed * 0.8 + w.idleSeed * 0.7);
 

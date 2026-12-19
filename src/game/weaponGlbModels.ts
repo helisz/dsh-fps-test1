@@ -42,9 +42,9 @@ const readyCallbacks = new Set<() => void>();
 // FP arm targets (gun-local canonical space) calibrated against the normalized models.
 const ANCHORS: Record<WeaponId, WeaponGlbAnchors> = {
   pistol: {
-    rightHand: [0.01, -0.085, 0.135],
+    rightHand: [0.0, -0.045, 0.17],
     rightBack: [0.2, -0.29, 0.32],
-    leftHand: [-0.05, -0.07, 0.08],
+    leftHand: [-0.012, -0.055, 0.15],
     leftBack: [-0.17, -0.3, 0.27],
   },
   smg: {
@@ -86,7 +86,7 @@ const ANCHORS: Record<WeaponId, WeaponGlbAnchors> = {
 
 function prepareTemplate(weapon: WeaponId, scene: THREE.Group): WeaponGlbTemplate {
   scene.updateMatrixWorld(true);
-  const darken = weapon === 'smg' ? 1.0 : weapon === 'pistol' ? 0.76 : weapon === 'shotgun' ? 0.64 : 0.8;
+  const darken = weapon === 'smg' ? 1.0 : weapon === 'pistol' ? 0.8 : weapon === 'shotgun' ? 0.64 : weapon === 'sniper' ? 1.05 : 0.8;
   scene.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;

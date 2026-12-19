@@ -5103,3 +5103,15 @@ kbd,
 .app:has(.ui-overlay--pause) .game-canvas {
   filter: none !important;
 }
+
+/* Death screen accepts mouse clicks (pointer lock is released on death). */
+.ui-layer .hud-root .death-overlay,
+.ui-layer .hud-root .death-overlay .death-card,
+.ui-layer .hud-root .death-overlay .death-info,
+.ui-layer .hud-root .death-overlay .death-actions {
+  pointer-events: auto !important;
+}
+
+.ui-layer .hud-root .death-overlay {
+  cursor: default;
+}

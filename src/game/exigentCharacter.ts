@@ -703,6 +703,8 @@ export interface ExigentFirstPersonPose {
   leftShoulder: THREE.Vector3;
   rightHand: THREE.Vector3;
   rightShoulder: THREE.Vector3;
+  leftHandRoll?: number;
+  rightHandRoll?: number;
 }
 
 export interface ExigentFirstPersonArms {
@@ -857,6 +859,7 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
     foreBone: THREE.Bone,
     handBone: THREE.Bone,
     clav: THREE.Bone | null,
+    handRoll = 0,
   ) => {
     const lengths = sourceArm[side];
     const l1 = lengths.upper * scale;
@@ -887,13 +890,26 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
 
     tmpQuat.setFromUnitVectors(restDirView[upperKey], tmpDir2);
     tmpQuat2.copy(tmpQuat).multiply(restQuatView[upperKey]);
+    if (handRoll !== 0) {
+      tmpQuat5.setFromAxisAngle(tmpDir2, handRoll);
+      tmpQuat2.premultiply(tmpQuat5);
+    }
     targetUpper.compose(tmpShoulder, tmpQuat2, tmpScaleVec.setScalar(scale));
 
     tmpQuat.setFromUnitVectors(restDirView[foreKey], tmpVec);
     tmpQuat3.copy(tmpQuat).multiply(restQuatView[foreKey]);
+    if (handRoll !== 0) {
+      // Roll the whole forearm + hand around the forearm axis so the bracer/hand
+      // align naturally with the weapon instead of showing its twisted edge.
+      tmpQuat5.setFromAxisAngle(tmpVec, handRoll);
+      tmpQuat3.premultiply(tmpQuat5);
+    }
     targetFore.compose(tmpElbow, tmpQuat3, tmpScaleVec.setScalar(scale));
 
     tmpQuat4.copy(tmpQuat).multiply(restQuatView[handKey]);
+    if (handRoll !== 0) {
+      tmpQuat4.premultiply(tmpQuat5);
+    }
     targetHand.compose(tmpHand, tmpQuat4, tmpScaleVec.setScalar(scale));
 
     // Upper arm local is relative to the G-transformed clavicle rest.
@@ -910,7 +926,6 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
     tmpInv.copy(targetFore).invert();
     tmpMat.copy(tmpInv).multiply(targetHand);
     tmpMat.decompose(handBone.position, handBone.quaternion, handBone.scale);
-    void tmpQuat5;
     void tmpPos;
     void tmpPos2;
     void tmpMat2;
@@ -977,6 +992,7 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
         rFore,
         rHand,
         rClav,
+        pose.rightHandRoll ?? 0,
       );
       applyArmChain(
         'l',
@@ -988,6 +1004,7 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
         lFore,
         lHand,
         lClav,
+        pose.leftHandRoll ?? 0,
       );
     },
     dispose() {

@@ -80,6 +80,9 @@ import {
   withinFacingCone,
 } from './classes';
 import { ADS_RAISE_SPREAD_WEAPONS, adsRaiseSpread, advanceAdsProgress } from './ads';
+
+/** Hip-fire only: all weapons are less accurate from the hip; ADS values are untouched. */
+const HIP_SPREAD_MULTIPLIER = 1.75;
 import { Effects } from './effects';
 import { HapticsManager } from './haptics';
 import { InputManager } from './input';
@@ -1602,6 +1605,7 @@ export class Game implements ZombieHost, DestinyHost {
       add(window.visualViewport, 'resize', this.handleResize as EventListener);
     }
     add(window, 'keydown', this.handleDebugKey as EventListener);
+    add(this.canvas, 'pointerdown', this.handleCanvasPointerDown as EventListener);
     add(document, 'pointerlockchange', this.handlePointerLockChange as EventListener);
     add(document, 'pointerlockerror', this.handlePointerLockError as EventListener);
     add(document, 'visibilitychange', this.handleVisibilityChange as EventListener);
@@ -1632,6 +1636,11 @@ export class Game implements ZombieHost, DestinyHost {
     this.releasePointerLock();
     this.pause('Paused. Click RESUME to jump back in.');
   }
+
+  private handleCanvasPointerDown = (): void => {
+    if (this.touchMode || this.phase !== 'playing' || !this.player.alive) return;
+    if (document.pointerLockElement !== this.canvas) this.requestPointerLock();
+  };
 
   private handleVisibilityChange = (): void => {
     if (this.isDestinyOverlayOpen()) return;
@@ -2061,6 +2070,11 @@ export class Game implements ZombieHost, DestinyHost {
     }
     this.playerRespawnAt = 0;
     this.respawnPlayer();
+    if (!this.touchMode) {
+      this.hadPointerLock = document.pointerLockElement === this.canvas;
+      this.pointerLocked = this.hadPointerLock;
+      if (!this.pointerLocked) this.requestPointerLock();
+    }
     this.publishNow();
     return true;
   }
@@ -2298,6 +2312,9 @@ export class Game implements ZombieHost, DestinyHost {
 
     if (!this.player.alive && this.time >= this.playerRespawnAt) {
       this.respawnPlayer();
+      if (!this.touchMode && document.pointerLockElement !== this.canvas) {
+        this.emitBanner('CLICK TO CAPTURE MOUSE', 'RESPAWNED', 'info', 1500);
+      }
     }
 
     if (this.player.alive) {
@@ -3667,7 +3684,7 @@ export class Game implements ZombieHost, DestinyHost {
       }
       return ads * spreadMult;
     }
-    return hip * spreadMult;
+    return hip * spreadMult * HIP_SPREAD_MULTIPLIER;
   }
 
   private spreadPx(): number {
@@ -4490,6 +4507,12 @@ export class Game implements ZombieHost, DestinyHost {
       this.velZ = 0;
       this.landKick = 0;
       this.setScoped(false);
+      // Free the cursor on the death screen so CHANGE CLASS / RESPAWN NOW are clickable.
+      if (!this.touchMode) {
+        this.hadPointerLock = false;
+        this.pointerLocked = false;
+        this.releasePointerLock();
+      }
       if (this.effects.gore) {
         this.effects.spawnBloodPool(
           this.player.x,
