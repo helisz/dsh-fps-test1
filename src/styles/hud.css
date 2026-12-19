@@ -1234,8 +1234,8 @@
   background: radial-gradient(
     circle at 50% 50%,
     rgba(125, 202, 255, 0.06) 0,
-    rgba(125, 202, 255, 0.035) 31.9vmin,
-    rgba(2, 7, 16, 0.985) 32.25vmin,
+    rgba(125, 202, 255, 0.035) 38.28vmin,
+    rgba(2, 7, 16, 0.985) 38.7vmin,
     #02070f 100%
   );
   pointer-events: none;
@@ -1245,8 +1245,8 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 64vmin;
-  height: 64vmin;
+  width: 76.8vmin;
+  height: 76.8vmin;
   overflow: hidden;
   border: 2px solid rgba(165, 226, 255, 0.3);
   border-radius: 50%;

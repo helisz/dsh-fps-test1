@@ -2414,7 +2414,9 @@ export class Game implements ZombieHost, DestinyHost {
         !(this.zombie && this.zombie.stage === 'intermission') &&
         !this.isDestinyOverlayOpen(),
       weaponId: this.activeWeapon,
-      scoped: this.scoped,
+      scoped:
+        this.scoped &&
+        (this.activeWeaponType !== 'sniper' || this.adsProgress >= 0.999),
       adsProgress: this.adsProgress,
       moveAmount: this.moveBob,
       sprintAmount: this.sprintAmount,
@@ -2435,7 +2437,8 @@ export class Game implements ZombieHost, DestinyHost {
   private render(): void {
     // The opaque Marathon backdrop covers the canvas in menus; skip the hidden world.
     if (this.phase === 'menu') return;
-    const sniperScoped = this.scoped && this.activeWeaponType === 'sniper';
+    const sniperScoped =
+      this.scoped && this.activeWeaponType === 'sniper' && this.adsProgress >= 0.999;
     const inZombieShop = !!this.zombie && this.zombie.stage === 'intermission';
     const showViewModel =
       this.phase === 'playing' &&
@@ -3718,8 +3721,8 @@ export class Game implements ZombieHost, DestinyHost {
       bobRoll + strafeRoll + this.landKick * 0.3,
       'YXZ',
     );
-    if (this.activeWeaponType === 'lmg') {
-      // The HMG's zoom is tied to the 0.8s aim blend, so the FOV rises/falls with the gun.
+    if (this.activeWeaponType === 'lmg' || this.activeWeaponType === 'sniper') {
+      // HMG and sniper zoom follow the aim blend; the sniper scope overlay waits for full ADS.
       const aim = clamp(this.adsProgress, 0, 1);
       this.camera.fov = baseFov + (adsFov - baseFov) * aim;
     } else {

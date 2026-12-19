@@ -159,23 +159,6 @@ function KillSkullBadge({ headshot }: { headshot: boolean; streak: number }) {
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
-function SegmentedHealthBar({ value, max }: { value: number; max: number }) {
-  const safeMax = Math.max(1, max);
-  const segmentMax = safeMax / 10;
-  return (
-    <div className="segmented-bar segmented-bar--health" aria-hidden="true">
-      {Array.from({ length: 10 }, (_, index) => {
-        const fill = clamp01((value - index * segmentMax) / segmentMax);
-        return (
-          <span key={index} className="segmented-seg">
-            <i style={{ width: `${fill * 100}%` }} />
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
 /** Display name for a kill cause (guns plus the slot-3 frag grenade). */
 function killCauseLabel(cause: KillCause): string {
   if (cause === 'grenade') return 'GRENADE';
@@ -461,7 +444,6 @@ export function Hud({
   const nextLifeClass = TDM_CLASSES[player.pendingClassId] ?? tdmClass;
   const throwableDef = !zombieRun && player.throwableId ? THROWABLES[player.throwableId] : null;
   const skillCooling = !zombieRun && player.skillCooldown > 0;
-  const healthLabel = destiny ? 'DESTINED' : zombieRun ? 'SURVIVOR' : tdmClass.name.toUpperCase();
   const activeWeaponIndex = Math.max(
     0,
     weapons.findIndex((w) => w.active),
@@ -474,7 +456,7 @@ export function Hud({
       ? 0.35 + 0.65 * clamp01((dangerThreshold - player.health) / Math.max(1, dangerThreshold))
       : 0;
   const weaponType = def.weaponType;
-  const sniperScoped = player.alive && player.scoped && weaponType === 'sniper';
+  const sniperScoped = player.alive && player.scoped && weaponType === 'sniper' && player.adsProgress >= 0.999;
   const aiming = player.alive && player.scoped;
   const ads = aiming && weaponType !== 'sniper';
   const adsOpticWeapon = player.weaponId === 'smg' || player.weaponId === 'lmg';
@@ -799,9 +781,11 @@ export function Hud({
         </div>
       )}
 
-      <div className={`hud-health${player.danger ? ' is-danger' : ''}`}>
+      <div
+        className={`hud-health${player.danger ? ' is-danger' : ''}`}
+        aria-label={`Shield ${Math.round(clamp01(player.shield / Math.max(1, player.maxShield)) * 100)}%, health ${Math.round(clamp01(player.health / Math.max(1, player.maxHealth)) * 100)}%`}
+      >
         <div className="health-main">
-          <div className="vitals-label">{healthLabel}</div>
           <div className="vitals-bars">
             <div className="vitals-frame vitals-frame--shield">
               <div
@@ -810,7 +794,10 @@ export function Hud({
               />
             </div>
             <div className="vitals-frame vitals-frame--health">
-              <SegmentedHealthBar value={player.health} max={player.maxHealth} />
+              <div
+                className="vitals-fill vitals-fill--health"
+                style={{ width: `${clamp01(player.health / Math.max(1, player.maxHealth)) * 100}%` }}
+              />
             </div>
           </div>
         </div>

@@ -6,7 +6,7 @@ export const ADS_RAISE_TIME: Record<WeaponType, number> = {
   pistol: 0.12,
   smg: 0.12,
   autoRifle: 0.16,
-  sniper: 0.12,
+  sniper: 0.156, // +30% scope-in time
   shotgun: 0.12,
   lmg: 0.7,
 };

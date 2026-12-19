@@ -10,6 +10,8 @@ describe('weapon ADS timing and raise accuracy', () => {
   it('gives the HMG a 0.7s raise/lower and keeps other weapons fast', () => {
     expect(ADS_RAISE_TIME.lmg).toBe(0.7);
     expect(ADS_LOWER_TIME.lmg).toBe(0.7);
+    // Sniper scope-in is 30% slower than the original 0.12s.
+    expect(ADS_RAISE_TIME.sniper).toBeCloseTo(0.156, 5);
     for (const id of ['pistol', 'smg', 'sniper', 'shotgun'] as const) {
       expect(ADS_RAISE_TIME[id]).toBeLessThanOrEqual(0.2);
       expect(ADS_LOWER_TIME[id]).toBeLessThanOrEqual(0.2);

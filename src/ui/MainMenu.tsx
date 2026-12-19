@@ -301,6 +301,14 @@ export function MainMenu({
           </div>
 
           <div className="ui-options-column">
+            <button
+              type="button"
+              className="ui-cta ui-deploy-cta"
+              aria-label="Deploy match"
+              onClick={onDeploy}
+            >
+              DEPLOY
+            </button>
             <span className="ui-column-title">GAME OPTIONS</span>
             <div className="ui-options">
             {!isZombie && !isDestiny && (
@@ -457,9 +465,6 @@ export function MainMenu({
           </div>
         </div>
 
-        <button type="button" className="ui-cta" aria-label="Deploy match" onClick={onDeploy}>
-          DEPLOY
-        </button>
         {modalOverlay}
       </div>
     );
