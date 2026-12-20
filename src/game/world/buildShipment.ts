@@ -61,8 +61,8 @@ export function buildShipment(
   boundaryBoxes: THREE.Box3[],
   track: <T extends THREE.Material>(mat: T) => T,
 ): void {
-  scene.background = new THREE.Color('#6c8195');
-  scene.fog = new THREE.FogExp2(0x6c8195, 0.012);
+  scene.background = new THREE.Color('#758899');
+  scene.fog = new THREE.FogExp2(0x758899, 0.0085);
 
   // -------------------------------------------------------------------------
   // Materials

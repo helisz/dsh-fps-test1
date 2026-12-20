@@ -629,17 +629,17 @@ export function buildItalianTown(
   ) => THREE.BufferGeometry,
 ): ItalianTownBuildResult {
   // -------------------------------------------------------------------------
-  // 1. Cold overcast Marathon daylight + neon accent pools
+  // 1. Golden-hour afternoon daylight + restrained neon accent pools
   // -------------------------------------------------------------------------
-  scene.background = new THREE.Color('#a9bac8');
-  scene.fog = new THREE.FogExp2(0xaebfcc, 0.0072);
+  scene.background = new THREE.Color('#b9b5aa');
+  scene.fog = new THREE.FogExp2(0xb9b5aa, 0.0062);
 
-  scene.add(new THREE.AmbientLight('#b8cadb', 0.42));
-  const hemi = new THREE.HemisphereLight('#d8e6f2', '#2f3a43', 0.82);
+  scene.add(new THREE.AmbientLight('#b5c1cc', 0.22));
+  const hemi = new THREE.HemisphereLight('#cfe0ee', '#403c36', 0.62);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight('#edf4fa', 2.35);
-  sun.position.set(28, 46, 22);
+  const sun = new THREE.DirectionalLight('#ffe8c7', 1.78);
+  sun.position.set(32, 26, 22);
   sun.target.position.set(0, 0, 0);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -654,32 +654,34 @@ export function buildItalianTown(
   sun.shadow.normalBias = 0.02;
   scene.add(sun, sun.target);
 
-  const fill = new THREE.DirectionalLight('#6f9dc2', 0.3);
-  fill.position.set(-34, 24, -26);
+  const fill = new THREE.DirectionalLight('#6c92b4', 0.18);
+  fill.position.set(-34, 20, -26);
   scene.add(fill);
-  const rim = new THREE.DirectionalLight('#b4e4ff', 0.24);
+  const rim = new THREE.DirectionalLight('#c8dceb', 0.16);
   rim.position.set(-20, 14, 32);
   scene.add(rim);
 
-  // Neon signal lights placed around the site for readable color pools in the fog.
+  // Neon signal lights placed around the site for readable color pools without washout.
   const neonLight = (color: string, x: number, y: number, z: number, intensity: number, dist: number) => {
     const light = new THREE.PointLight(new THREE.Color(color), intensity, dist, 2);
     light.position.set(x, y, z);
     scene.add(light);
   };
-  neonLight(COLORS.acid, -17.5, 4.2, 18.2, 16, 18);
-  neonLight(COLORS.cyan, 3.6, 3.0, 0, 14, 17);
-  neonLight(COLORS.magenta, 21.0, 3.2, 5.2, 14, 16);
-  neonLight(COLORS.orange, 28.0, 4.0, 18.0, 10, 14);
+  neonLight(COLORS.acid, -17.5, 4.2, 18.2, 7.0, 16);
+  neonLight(COLORS.cyan, 3.6, 3.0, 0, 6.0, 15);
+  neonLight(COLORS.magenta, 21.0, 3.2, 5.2, 6.0, 14);
+  neonLight(COLORS.orange, 28.0, 4.0, 18.0, 4.5, 13);
 
   const skyMat = track(
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color('#5f7f9d') },
-        horizonColor: { value: new THREE.Color('#b9c9d5') },
-        lowColor: { value: new THREE.Color('#a6b7c4') },
+        topColor: { value: new THREE.Color('#3a5a78') },
+        horizonColor: { value: new THREE.Color('#b9b5aa') },
+        lowColor: { value: new THREE.Color('#9ea0a2') },
+        sunDir: { value: new THREE.Vector3(32, 26, 22).normalize() },
+        sunColor: { value: new THREE.Color('#ffdfa8') },
       },
       vertexShader: /* glsl */ `
         varying vec3 vWorldDir;
@@ -693,12 +695,19 @@ export function buildItalianTown(
         uniform vec3 topColor;
         uniform vec3 horizonColor;
         uniform vec3 lowColor;
+        uniform vec3 sunDir;
+        uniform vec3 sunColor;
         varying vec3 vWorldDir;
         void main() {
           vec3 dir = normalize(vWorldDir);
           float h = dir.y;
-          vec3 col = mix(horizonColor, topColor, smoothstep(0.0, 0.55, h));
-          col = mix(lowColor, col, smoothstep(-0.25, 0.02, h));
+          vec3 col = mix(horizonColor, topColor, smoothstep(0.0, 0.58, h));
+          col = mix(lowColor, col, smoothstep(-0.22, 0.02, h));
+          float sunDot = max(dot(dir, normalize(sunDir)), 0.0);
+          float wideGlow = pow(sunDot, 7.0) * 0.18;
+          float tightGlow = pow(sunDot, 96.0) * 0.25;
+          float horizonMask = smoothstep(-0.1, 0.12, h);
+          col += sunColor * (wideGlow + tightGlow) * horizonMask;
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

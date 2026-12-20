@@ -11,9 +11,9 @@ const ENVIRONMENT_FILES: Record<MapId, string> = {
 };
 
 export const ENVIRONMENT_INTENSITY: Record<MapId, number> = {
-  'ice-arena': 0.8,
-  'shipment': 1.15,
-  'italian-town': 1.0,
+  'ice-arena': 0.58,
+  'shipment': 0.68,
+  'italian-town': 0.72,
   'spooky-house': 0.55,
   'destiny-arena': 1.05,
 };

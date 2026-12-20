@@ -131,14 +131,14 @@ function groutGrid(ctx: CanvasRenderingContext2D, w: number, h: number, cols: nu
 const CATS: Record<Cat, CatDef> = {
   snow: {
     draw: (c, w, h) => {
-      c.fillStyle = '#e6ebee'; c.fillRect(0, 0, w, h);
-      blotches(c, w, h, 101, 26, '#b7c8d6', 0.32);
-      blotches(c, w, h, 102, 18, '#ffffff', 0.55);
-      speckle(c, w, h, 103, 500, '#9fb3c4', 0.25, 0.4, 1.6);
-      speckle(c, w, h, 104, 220, '#ffffff', 0.8, 0.5, 1.8);
+      c.fillStyle = '#c4d1dc'; c.fillRect(0, 0, w, h);
+      blotches(c, w, h, 101, 26, '#9cb0c2', 0.34);
+      blotches(c, w, h, 102, 18, '#dbe4ec', 0.42);
+      speckle(c, w, h, 103, 500, '#8ba0b3', 0.24, 0.4, 1.6);
+      speckle(c, w, h, 104, 220, '#e3ebf2', 0.5, 0.5, 1.8);
       // wind-driven drift streaks
       const rng = mulberry32(105);
-      c.strokeStyle = 'rgba(255,255,255,0.28)'; c.lineWidth = 2;
+      c.strokeStyle = 'rgba(225,235,242,0.22)'; c.lineWidth = 2;
       for (let i = 0; i < 14; i++) {
         const y = rng() * h; c.beginPath(); c.moveTo(0, y); c.bezierCurveTo(w * 0.3, y + 12, w * 0.7, y - 12, w, y + 3); c.stroke();
       }
@@ -149,7 +149,7 @@ const CATS: Record<Cat, CatDef> = {
       blotches(c, w, h, 107, 20, '#555555', 0.4);
       speckle(c, w, h, 108, 700, '#eeeeee', 0.45, 0.5, 2);
     },
-    repeat: [3, 3], roughness: 0.82, metalness: 0.0, env: 0.75, bumpScale: 0.025, lift: 1.03, desat: 0.15,
+    repeat: [3, 3], roughness: 0.86, metalness: 0.0, env: 0.48, bumpScale: 0.025, desat: 0.16,
   },
   rock: {
     draw: (c, w, h) => {
@@ -759,17 +759,17 @@ export function applyRealisticWorldMaterials(scene: THREE.Object3D, mapId: MapId
         }
       }
       if (sm.map) {
-        // Existing authored textures are kept; just tune response to environment light.
+        // Keep authored texture response balanced without forcing matte surfaces shiny.
         const cached = replaced.get(m);
         if (cached) return cached;
-        if (sm.envMapIntensity < 0.85) sm.envMapIntensity = 0.95;
+        if (mapId === 'destiny-arena' && sm.envMapIntensity < 0.85) sm.envMapIntensity = 0.95;
         replaced.set(m, m);
         return m;
       }
       if (sm.bumpMap && !sm.map) {
         const cached = replaced.get(m);
         if (cached) return cached;
-        if (sm.envMapIntensity < 0.85) sm.envMapIntensity = 0.95;
+        if (mapId === 'destiny-arena' && sm.envMapIntensity < 0.85) sm.envMapIntensity = 0.95;
         replaced.set(m, m);
         return m;
       }

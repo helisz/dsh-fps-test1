@@ -102,6 +102,7 @@ import {
 } from './physics';
 import { applyTierToObject, setRenderFlags } from './meshBatch';
 import { PostFX } from './postfx';
+import { ENVIRONMENT_INTENSITY, EnvironmentLibrary } from './environment';
 import { smoothSceneTextures } from './artKit';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createFlashbang, createFragGrenade, type ThrowableModel } from './throwableModels.js';
@@ -331,6 +332,10 @@ export class Game implements ZombieHost, DestinyHost {
   private holoHighlightStrength = 0;
   private roomEnvironmentTarget: THREE.WebGLRenderTarget | null = null;
   private roomEnvironmentTexture: THREE.Texture | null = null;
+  private readonly environmentLibrary = new EnvironmentLibrary();
+  private readonly envTargets = new Map<MapId, THREE.WebGLRenderTarget>();
+  private readonly envLoading = new Set<MapId>();
+  private envDisposed = false;
   /** Recently built worlds are reused so switching back to a map is instant. */
   private readonly worldCache = new Map<string, World>();
   private currentWorldKey: string | null = null;
@@ -446,7 +451,7 @@ export class Game implements ZombieHost, DestinyHost {
       this.rendererAntialias && typeof samples === 'number' && samples > 1;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 0.96;
     this.renderer.shadowMap.enabled = true;
     // Three r187 replaced PCFSoftShadowMap with PCFShadowMap (same soft PCF path).
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -581,6 +586,11 @@ export class Game implements ZombieHost, DestinyHost {
     this.postFX = null;
     this.holoOutline?.dispose();
     this.holoOutline = null;
+    this.envDisposed = true;
+    this.environmentLibrary.dispose();
+    for (const target of this.envTargets.values()) target.dispose();
+    this.envTargets.clear();
+    this.envLoading.clear();
     this.roomEnvironmentTarget?.dispose();
     this.roomEnvironmentTarget = null;
     this.roomEnvironmentTexture = null;
@@ -1874,11 +1884,14 @@ export class Game implements ZombieHost, DestinyHost {
 
   private syncEnvironment(): void {
     const scene = this.world.scene;
+    const mapId = this.world.mapId;
+    const isTdmMap =
+      mapId === 'ice-arena' || mapId === 'shipment' || mapId === 'italian-town';
     // The first-person viewmodel always receives the tiny studio environment map:
     // metallic gun surfaces otherwise go nearly black on Low tier / mobile GPUs.
     if (this.roomEnvironmentTexture) {
       this.viewModel.scene.environment = this.roomEnvironmentTexture;
-      this.viewModel.scene.environmentIntensity = this.graphics === 'low' ? 0.26 : 0.34;
+      this.viewModel.scene.environmentIntensity = this.graphics === 'low' ? 0.24 : 0.3;
     }
     if (this.graphics === 'low' || !this.roomEnvironmentTexture) {
       scene.environment = null;
@@ -1886,9 +1899,43 @@ export class Game implements ZombieHost, DestinyHost {
       this.world.setLowTierLighting(true);
       return;
     }
-    scene.environment = this.roomEnvironmentTexture;
-    scene.environmentIntensity = 0.9;
     this.world.setLowTierLighting(false);
+    if (!isTdmMap) {
+      scene.environment = this.roomEnvironmentTexture;
+      scene.environmentIntensity = 0.9;
+      return;
+    }
+    const cached = this.envTargets.get(mapId);
+    if (cached) {
+      scene.environment = cached.texture;
+      scene.environmentIntensity = ENVIRONMENT_INTENSITY[mapId];
+      return;
+    }
+    // Immediate restrained fallback while the outdoor HDRI streams in asynchronously.
+    scene.environment = this.roomEnvironmentTexture;
+    scene.environmentIntensity = Math.min(0.55, ENVIRONMENT_INTENSITY[mapId]);
+    if (this.envLoading.has(mapId) || this.envDisposed) return;
+    this.envLoading.add(mapId);
+    void this.environmentLibrary
+      .load(mapId)
+      .then((hdrTexture) => {
+        if (this.envDisposed) return;
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        pmrem.compileEquirectangularShader();
+        const target = pmrem.fromEquirectangular(hdrTexture);
+        pmrem.dispose();
+        this.envTargets.set(mapId, target);
+        if (this.world.mapId === mapId && this.graphics !== 'low') {
+          this.world.scene.environment = target.texture;
+          this.world.scene.environmentIntensity = ENVIRONMENT_INTENSITY[mapId];
+        }
+      })
+      .catch(() => {
+        // Keep the restrained RoomEnvironment fallback if HDRI loading fails.
+      })
+      .finally(() => {
+        this.envLoading.delete(mapId);
+      });
   }
 
   // ---------------------------------------------------------------------------

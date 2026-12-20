@@ -156,12 +156,20 @@ const SKY_FRAG = /* glsl */ `
   uniform vec3 topColor;
   uniform vec3 horizonColor;
   uniform vec3 lowColor;
+  uniform vec3 sunDir;
+  uniform vec3 sunColor;
   varying vec3 vWorldDir;
   void main() {
     vec3 dir = normalize(vWorldDir);
     float h = dir.y;
-    vec3 col = mix(horizonColor, topColor, smoothstep(0.0, 0.55, h));
-    col = mix(lowColor, col, smoothstep(-0.25, 0.02, h));
+    vec3 col = mix(horizonColor, topColor, smoothstep(0.0, 0.58, h));
+    col = mix(lowColor, col, smoothstep(-0.22, 0.02, h));
+    // Soft Destiny-style atmospheric sun scattering (wide haze + gentle core halo).
+    float sunDot = max(dot(dir, normalize(sunDir)), 0.0);
+    float wideGlow = pow(sunDot, 7.0) * 0.16;
+    float tightGlow = pow(sunDot, 96.0) * 0.24;
+    float horizonMask = smoothstep(-0.1, 0.12, h);
+    col += sunColor * (wideGlow + tightGlow) * horizonMask;
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -286,8 +294,8 @@ export class World {
       });
     } else {
       this.spawns = TEAM_SPAWNS;
-      this.scene.background = new THREE.Color('#586d82');
-      this.scene.fog = new THREE.FogExp2(0x586d82, 0.014);
+      this.scene.background = new THREE.Color('#7f96aa');
+      this.scene.fog = new THREE.FogExp2(0x7f96aa, 0.0092);
 
       this.setupLights();
       this.buildSky();
@@ -372,39 +380,37 @@ export class World {
   }
 
   private setupLights(): void {
-    // Shipment's tall central stacks + dark hull get extra fill so the deck stays readable.
-    const shipmentLift = this.mapId === 'shipment' ? 1.36 : 1;
-    // Cool, slightly darker ambient fill keeps shadowed faces from floating.
-    const ambient = new THREE.AmbientLight('#9fb6cc', 0.42 * shipmentLift);
+    const isShipment = this.mapId === 'shipment';
+    // Shipment's tall container stacks get slightly softer overhead fill without blowing out the deck.
+    const ambient = new THREE.AmbientLight('#9cb4ca', isShipment ? 0.28 : 0.22);
     this.scene.add(ambient);
 
-    const hemi = new THREE.HemisphereLight('#8da9c4', '#46545f', 0.82 * shipmentLift);
+    const hemi = new THREE.HemisphereLight('#a4bed6', isShipment ? '#3f4c58' : '#3d4c59', isShipment ? 0.78 : 0.62);
     this.scene.add(hemi);
 
-    // Warm key light from a ~45 degree elevation for clear warm/cool contrast.
-    const sun = new THREE.DirectionalLight('#fff2dc', 2.7);
-    sun.position.set(26, 38, 28);
+    // Lower ~30 degree warm-white key light for soft directional sculpting without harsh glare.
+    const sun = new THREE.DirectionalLight(isShipment ? '#ffeed8' : '#ffefd6', isShipment ? 1.55 : 1.68);
+    sun.position.set(26, isShipment ? 24 : 22, 28);
     sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const cam = sun.shadow.camera;
-    const compactShadow = this.mapId === 'shipment';
-    const extent = compactShadow ? 32 : 38;
+    const extent = isShipment ? 32 : 38;
     cam.left = -extent;
     cam.right = extent;
-    cam.top = compactShadow ? 32 : 38;
-    cam.bottom = compactShadow ? -32 : -38;
+    cam.top = isShipment ? 32 : 38;
+    cam.bottom = isShipment ? -32 : -38;
     cam.near = 1;
-    cam.far = compactShadow ? 90 : 120;
+    cam.far = isShipment ? 90 : 120;
     sun.shadow.bias = -0.0005;
     sun.shadow.normalBias = 0.02;
     this.scene.add(sun, sun.target);
 
-    const fill = new THREE.DirectionalLight('#5e88b0', 0.32);
+    const fill = new THREE.DirectionalLight('#6e95b8', isShipment ? 0.2 : 0.18);
     fill.position.set(-30, 18, -26);
     this.scene.add(fill);
 
-    const rim = new THREE.DirectionalLight('#4f9fc8', 0.34);
+    const rim = new THREE.DirectionalLight('#63a2c4', isShipment ? 0.2 : 0.18);
     rim.position.set(-28, 20, -30);
     this.scene.add(rim);
   }
@@ -440,14 +446,17 @@ export class World {
   }
 
   private buildSky(): void {
+    const isShipment = this.mapId === 'shipment';
     const geo = new THREE.SphereGeometry(320, 24, 12);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color('#182433') },
-        horizonColor: { value: new THREE.Color('#586d82') },
-        lowColor: { value: new THREE.Color('#586d82') },
+        topColor: { value: new THREE.Color(isShipment ? '#2a3b4e' : '#1e334a') },
+        horizonColor: { value: new THREE.Color(isShipment ? '#758899' : '#7f96aa') },
+        lowColor: { value: new THREE.Color(isShipment ? '#647686' : '#6c8296') },
+        sunDir: { value: new THREE.Vector3(26, isShipment ? 24 : 22, 28).normalize() },
+        sunColor: { value: new THREE.Color(isShipment ? '#ffe8cf' : '#ffecd2') },
       },
       vertexShader: SKY_VERT,
       fragmentShader: SKY_FRAG,

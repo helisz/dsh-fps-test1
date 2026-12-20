@@ -342,12 +342,12 @@ export class ViewModel {
 
   constructor(initialTeam: 'blue' | 'red' = 'blue') {
     this.team = initialTeam;
-    this.scene.add(new THREE.AmbientLight('#9fb6cc', 0.27));
-    this.scene.add(new THREE.HemisphereLight('#a8c4df', '#3a4652', 0.72));
-    const key = new THREE.DirectionalLight('#fff2dc', 2.4);
+    this.scene.add(new THREE.AmbientLight('#9fb6cc', 0.24));
+    this.scene.add(new THREE.HemisphereLight('#a8c4df', '#3a4652', 0.62));
+    const key = new THREE.DirectionalLight('#fff2dc', 1.75);
     key.position.set(1.2, 2.4, 1.8);
     this.scene.add(key);
-    const rim = new THREE.DirectionalLight('#9fe9ff', 0.92);
+    const rim = new THREE.DirectionalLight('#9fe9ff', 0.52);
     rim.position.set(-1.4, 0.4, -1.2);
     this.scene.add(rim);
     this.camera.position.set(0, 0, 0);
