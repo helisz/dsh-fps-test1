@@ -1887,6 +1887,7 @@ export class Game implements ZombieHost, DestinyHost {
     const mapId = this.world.mapId;
     const isTdmMap =
       mapId === 'ice-arena' || mapId === 'shipment' || mapId === 'italian-town';
+    this.postFX?.setColorGrading(isTdmMap);
     // The first-person viewmodel always receives the tiny studio environment map:
     // metallic gun surfaces otherwise go nearly black on Low tier / mobile GPUs.
     if (this.roomEnvironmentTexture) {

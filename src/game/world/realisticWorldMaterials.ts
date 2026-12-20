@@ -366,7 +366,7 @@ const CATS: Record<Cat, CatDef> = {
       speckle(c, w, h, 604, 120, '#8e9298', 0.12, 0.4, 1.6);
     },
     bump: (c, w, h) => { c.fillStyle = '#888'; c.fillRect(0, 0, w, h); blotches(c, w, h, 605, 18, '#a0a0a0', 0.25); },
-    repeat: [2, 2], roughness: 0.34, metalness: 0.04, env: 1.15, bumpScale: 0.012, lift: 1.04, desat: 0.15,
+    repeat: [2, 2], roughness: 0.44, metalness: 0.04, env: 0.72, bumpScale: 0.012, desat: 0.16,
   },
   tile: {
     draw: (c, w, h) => {
@@ -390,7 +390,7 @@ const CATS: Record<Cat, CatDef> = {
       speckle(c, w, h, 704, 180, '#404347', 0.25, 0.5, 2);
     },
     bump: (c, w, h) => { c.fillStyle = '#b0b0b0'; c.fillRect(0, 0, w, h); groutGrid(c, w, h, 4, 4, false); },
-    repeat: [3, 3], roughness: 0.65, metalness: 0.04, env: 0.75, bumpScale: 0.04, desat: 0.18,
+    repeat: [3, 3], roughness: 0.72, metalness: 0.03, env: 0.52, bumpScale: 0.04, desat: 0.18,
   },
   metal: {
     draw: (c, w, h) => {
@@ -421,7 +421,7 @@ const CATS: Record<Cat, CatDef> = {
       for (let i = 0; i < 160; i++) { c.strokeStyle = `rgba(${rng() > 0.5 ? 200 : 80},${rng() > 0.5 ? 200 : 80},${rng() > 0.5 ? 200 : 80},0.35)`; c.lineWidth = 1; const y = rng() * h; c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
       blotches(c, w, h, 806, 20, '#a8a8a8', 0.4);
     },
-    repeat: [2, 2], roughness: 0.38, metalness: 0.8, env: 1.25, bumpScale: 0.02, desat: 0.1,
+    repeat: [2, 2], roughness: 0.44, metalness: 0.78, env: 0.9, bumpScale: 0.02, desat: 0.12,
   },
   gold: {
     draw: (c, w, h) => {
@@ -476,7 +476,7 @@ const CATS: Record<Cat, CatDef> = {
         c.fillStyle = g; c.fillRect(x, 0, rw, h);
       }
     },
-    repeat: [2, 1.5], roughness: 0.52, metalness: 0.55, env: 1.05, bumpScale: 0.06, desat: 0.04,
+    repeat: [2, 1.5], roughness: 0.62, metalness: 0.42, env: 0.68, bumpScale: 0.06, desat: 0.08,
   },
   concrete: {
     draw: (c, w, h) => {
