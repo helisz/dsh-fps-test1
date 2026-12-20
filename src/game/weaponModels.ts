@@ -429,16 +429,25 @@ function buildGlbGunGroup(
   if (fp) {
     parts.rightArm = addArmAnchor(group, meta.anchors.rightHand, meta.anchors.rightBack);
     parts.leftArm = addArmAnchor(group, meta.anchors.leftHand, meta.anchors.leftBack);
-    if (weapon === 'smg' || weapon === 'lmg') {
+    if (weapon === 'smg') {
+      // The imported SMG already has a built-in optic; keep only the glowing reticle dot
+      // inside its lens instead of stacking the old procedural holo housing on top.
+      const assets = getFpOpticAssets();
+      const reticle = new THREE.Group();
+      reticle.name = 'smgOpticReticle';
+      reticle.renderOrder = 6;
+      reticle.position.set(0, 0.2533, -0.005);
+      const dot = new THREE.Mesh(assets.smgDot, assets.reticleMat);
+      dot.renderOrder = 6;
+      reticle.add(dot);
+      group.add(reticle);
+      group.userData.opticReticle = reticle;
+    } else if (weapon === 'lmg') {
       const opticWrap = new THREE.Group();
-      const mountY = weapon === 'smg' ? 0.245 : 0.25;
-      // SMG holo sight was 30% oversized; keep HMG optic unchanged.
-      const opticScale = weapon === 'smg' ? 0.92 * 0.7 : 0.92;
-      const wrapY =
-        weapon === 'smg'
-          ? meta.bounds.max.y - mountY * opticScale
-          : meta.bounds.max.y - mountY;
-      opticWrap.position.set(0, wrapY, weapon === 'smg' ? 0.1275 : 0.1706);
+      const mountY = 0.25;
+      const opticScale = 0.92;
+      const wrapY = meta.bounds.max.y - mountY;
+      opticWrap.position.set(0, wrapY, 0.1706);
       opticWrap.scale.setScalar(opticScale);
       attachFirstPersonOptic(opticWrap, weapon, m);
       group.add(opticWrap);

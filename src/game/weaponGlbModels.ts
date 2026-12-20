@@ -60,7 +60,8 @@ const ANCHORS: Record<WeaponId, WeaponGlbAnchors> = {
     leftBack: [-0.17, -0.3, 0.27],
   },
   smg: {
-    rightHand: [0.01, -0.1, 0.2375],
+    // New imported SMG: grip raised slightly in screen space so the support fingers wrap the pistol grip.
+    rightHand: [0.02, -0.03, 0.24],
     rightBack: [0.21, -0.32, 0.4675],
     leftHand: [-0.015, -0.105, -0.2575],
     leftBack: [-0.18, -0.33, 0.2875],
