@@ -87,6 +87,7 @@ let mats: GunMaterials | null = null;
 interface FpOpticAssets {
   glassMat: THREE.MeshBasicMaterial;
   reticleMat: THREE.MeshBasicMaterial;
+  smgDotMat: THREE.MeshBasicMaterial;
   smgGlass: THREE.CircleGeometry;
   smgDot: THREE.CircleGeometry;
   smgMount: THREE.BoxGeometry;
@@ -135,6 +136,15 @@ function getFpOpticAssets(): FpOpticAssets {
         transparent: true,
         opacity: 1,
         depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      }),
+      smgDotMat: new THREE.MeshBasicMaterial({
+        color: '#ff2b2b',
+        transparent: true,
+        opacity: 1,
+        depthWrite: false,
+        depthTest: false,
         side: THREE.DoubleSide,
         toneMapped: false,
       }),
@@ -436,8 +446,8 @@ function buildGlbGunGroup(
       const reticle = new THREE.Group();
       reticle.name = 'smgOpticReticle';
       reticle.renderOrder = 6;
-      reticle.position.set(0, 0.2533, -0.005);
-      const dot = new THREE.Mesh(assets.smgDot, assets.reticleMat);
+      reticle.position.set(0, 0.2533, -0.05);
+      const dot = new THREE.Mesh(assets.smgDot, assets.smgDotMat);
       dot.renderOrder = 6;
       reticle.add(dot);
       group.add(reticle);

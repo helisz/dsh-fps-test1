@@ -60,11 +60,11 @@ const ANCHORS: Record<WeaponId, WeaponGlbAnchors> = {
     leftBack: [-0.17, -0.3, 0.27],
   },
   smg: {
-    // New imported SMG: grip raised slightly in screen space so the support fingers wrap the pistol grip.
+    // Imported smg3: pistol grip aligned to z=0.24, support hand on its forward vertical grip.
     rightHand: [0.02, -0.03, 0.24],
-    rightBack: [0.21, -0.32, 0.4675],
-    leftHand: [-0.015, -0.105, -0.2575],
-    leftBack: [-0.18, -0.33, 0.2875],
+    rightBack: [0.21, -0.32, 0.44],
+    leftHand: [-0.015, -0.08, -0.37],
+    leftBack: [-0.18, -0.33, 0.12],
   },
   sniper: {
     // New imported sniper: grip sits near center (z ~0.04), support hand under the forward mag well.
@@ -183,6 +183,41 @@ export function onWeaponGlbModelsReady(cb: () => void): void {
     return;
   }
   readyCallbacks.add(cb);
+}
+
+/** Compile the shared weapon GLB materials (including the HMG bot LOD) during loading. */
+export async function warmupWeaponGlbModels(
+  renderer: THREE.WebGLRenderer,
+  camera: THREE.Camera,
+): Promise<void> {
+  const scenes: THREE.Group[] = [];
+  for (const tpl of templates.values()) scenes.push(tpl.scene);
+  for (const tpl of lodTemplates.values()) scenes.push(tpl.scene);
+  for (const scene of scenes) {
+    try {
+      await renderer.compileAsync(scene, camera);
+    } catch {
+      try {
+        renderer.compile(scene, camera);
+      } catch {
+        // Best-effort; material compiles lazily on first render.
+      }
+    }
+    const seen = new Set<THREE.Texture>();
+    scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.material) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        for (const value of Object.values(mat)) {
+          const tex = value as THREE.Texture | null;
+          if (!tex || !tex.isTexture || !tex.image || seen.has(tex)) continue;
+          seen.add(tex);
+          renderer.initTexture(tex);
+        }
+      }
+    });
+  }
 }
 
 export function getWeaponGlbMeta(weapon: WeaponId): WeaponGlbMeta | null {

@@ -25,6 +25,10 @@ import {
   type DestinyModifiers,
 } from './destiny/destinyData';
 import { readDestinyLoadout, writeDestinyLoadout } from './destinyLoadoutPrefs';
+import { createFallenRig } from './destiny/fallenModels';
+import type { FallenKind } from './destiny/fallenData';
+import { createZombieRig } from './zombieModels';
+import { warmupWeaponGlbModels } from './weaponGlbModels';
 import { DESTINY_GATE, DESTINY_LEVEL_SPAWN } from './world/destinyArenaData';
 import {
   BOT_BODY_LOWER,
@@ -140,7 +144,7 @@ import {
 } from './types';
 import { ViewModel, type ViewState } from './viewmodel';
 import { World } from './world/World';
-import { ZOMBIE_SHOP, ZOMBIE_START_WEAPON, getZombieReserveAmmo } from './zombieData';
+import { ZOMBIE_SHOP, ZOMBIE_START_WEAPON, getZombieReserveAmmo, type ZombieKind } from './zombieData';
 import { ZombieMode, type ZombieHost } from './zombieMode';
 import { SPOOKY_PLAYER_SPAWN } from './world/spookyHouseData';
 
@@ -238,6 +242,9 @@ function pickLanes(count: number): BotLane[] {
   return Array.from({ length: count }, (_, i) => lanes[(i + offset) % 3]);
 }
 
+const ZOMBIE_WARMUP_KINDS: ZombieKind[] = ['walker', 'runner', 'spitter', 'brute'];
+const FALLEN_WARMUP_KINDS: FallenKind[] = ['dreg', 'vandal', 'shank', 'captain', 'sepiks'];
+
 const _holoForward = new THREE.Vector3();
 const _holoOrigin = new THREE.Vector3();
 const _holoTo = new THREE.Vector3();
@@ -311,6 +318,23 @@ export class Game implements ZombieHost, DestinyHost {
   private flashWhiteUntil = 0;
   private flashFadeEnd = 0;
   private flashFadeDuration = 0;
+  private readonly viewState: ViewState = {
+    visible: false,
+    weaponId: 'pistol',
+    scoped: false,
+    adsProgress: 0,
+    moveAmount: 0,
+    sprintAmount: 0,
+    grounded: true,
+    reloading: false,
+    reloadProgress: 0,
+    reloadShells: 1,
+    switchLower: 0,
+    bobPhase: 0,
+    lookDeltaX: 0,
+    lookDeltaY: 0,
+    elapsed: 0,
+  };
   private projectiles: ProjectileState[] = [];
   private projectileSeq = 0;
   private marks = new Map<string, MarkState>();
@@ -673,6 +697,105 @@ export class Game implements ZombieHost, DestinyHost {
     if (!this.worldCache.has(key)) this.warmSceneForRender(this.world.scene);
   }
 
+  private initSceneTextures(scene: THREE.Scene): void {
+    const seen = new Set<THREE.Texture>();
+    scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.material) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        for (const value of Object.values(mat)) {
+          const tex = value as THREE.Texture | null;
+          if (!tex || !tex.isTexture || !tex.image || seen.has(tex)) continue;
+          seen.add(tex);
+          this.renderer.initTexture(tex);
+        }
+      }
+    });
+  }
+
+  private async compileSceneForLoading(scene: THREE.Scene): Promise<void> {
+    try {
+      await this.renderer.compileAsync(scene, this.camera);
+    } catch {
+      try {
+        this.renderer.compile(scene, this.camera);
+      } catch {
+        // Best-effort; normal rendering compiles lazily on first use.
+      }
+    }
+    try {
+      this.initSceneTextures(scene);
+    } catch {
+      // Best-effort texture upload.
+    }
+  }
+
+  private async warmModeRigsForLoading(mode: 'zombie' | 'destiny'): Promise<void> {
+    const scene = new THREE.Scene();
+    const rigs: Array<{ dispose(): void }> = [];
+    try {
+      if (mode === 'zombie') {
+        for (const kind of ZOMBIE_WARMUP_KINDS) {
+          const rig = createZombieRig(kind);
+          scene.add(rig.root);
+          rigs.push(rig);
+        }
+      } else {
+        for (const kind of FALLEN_WARMUP_KINDS) {
+          const rig = createFallenRig(kind);
+          scene.add(rig.root);
+          rigs.push(rig);
+        }
+      }
+      await this.compileSceneForLoading(scene);
+    } finally {
+      for (const rig of rigs) {
+        try {
+          rig.dispose();
+        } catch {
+          // Ignore cleanup errors during warm-up.
+        }
+      }
+    }
+  }
+
+  /**
+   * Compile every shader/material needed by a match while the loading curtain is up:
+   * world map, first-person viewmodel, Exigent/FP arms, all weapon GLB templates,
+   * and mode-specific enemies (Zombie rigs / Destiny Fallen rigs).
+   */
+  async prewarmMatchForLoading(config: MatchConfig): Promise<void> {
+    const cfg = sanitizeConfig(config);
+    try {
+      if (this.world.isPlaceholder || this.world.mapId !== cfg.mapId) {
+        this.prepareMap(cfg.mapId);
+      }
+      await this.compileSceneForLoading(this.world.scene);
+      await this.viewModel.prewarmAsync(this.renderer);
+      await warmupWeaponGlbModels(this.renderer, this.camera);
+      this.holoOutline?.warmup(this.camera);
+      if (cfg.mapId === 'spooky-house') {
+        await this.warmModeRigsForLoading('zombie');
+      } else if (cfg.mapId === 'destiny-arena') {
+        await this.warmModeRigsForLoading('destiny');
+      } else {
+        warmupExigentRenderer(this.renderer, this.camera);
+      }
+      // Compile the active post-processing pass shaders (AA / bloom / N8AO / grading / output).
+      if (this.usePostFX && this.postFX) {
+        try {
+          this.viewModel.reset();
+          this.postFX.render(true);
+        } catch {
+          // PostFX shaders compile lazily on first render if this fails.
+        }
+      }
+    } catch {
+      // Shader warm-up is best-effort and must never block entering a match.
+    }
+  }
+
   /** Builds/caches the world behind the loading curtain without starting a match. */
   prepareMap(mapId: MapId): void {
     this.setMap(mapId);
@@ -714,20 +837,7 @@ export class Game implements ZombieHost, DestinyHost {
   private warmSceneForRender(scene: THREE.Scene): void {
     try {
       this.renderer.compile(scene, this.camera);
-      const seen = new Set<THREE.Texture>();
-      scene.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (!mesh.material) return;
-        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        for (const mat of mats) {
-          for (const value of Object.values(mat)) {
-            const tex = value as THREE.Texture | null;
-            if (!tex || !tex.isTexture || seen.has(tex) || !tex.image) continue;
-            seen.add(tex);
-            this.renderer.initTexture(tex);
-          }
-        }
-      });
+      this.initSceneTextures(scene);
     } catch {
       // Warm-up is best-effort; normal rendering will compile lazily on first use.
     }
@@ -2564,29 +2674,28 @@ export class Game implements ZombieHost, DestinyHost {
     const reloadProgress = this.reloading
       ? clamp((this.time - this.reloadStart) / Math.max(0.001, this.reloadEnd - this.reloadStart), 0, 1)
       : 0;
-    const state: ViewState = {
-      visible:
-        this.player.alive &&
-        this.phase === 'playing' &&
-        !(this.zombie && this.zombie.stage === 'intermission') &&
-        !this.isDestinyOverlayOpen(),
-      weaponId: this.activeWeapon,
-      scoped:
-        this.scoped &&
-        (this.activeWeaponType !== 'sniper' || this.adsProgress >= 0.999),
-      adsProgress: this.adsProgress,
-      moveAmount: this.moveBob,
-      sprintAmount: this.sprintAmount,
-      grounded: this.onGround,
-      reloading: this.reloading,
-      reloadProgress,
-      reloadShells: this.reloadShells,
-      switchLower: this.switchLower,
-      bobPhase: this.bobPhase,
-      lookDeltaX: this.lookDeltaX,
-      lookDeltaY: this.lookDeltaY,
-      elapsed: this.time,
-    };
+    const state = this.viewState;
+    state.visible =
+      this.player.alive &&
+      this.phase === 'playing' &&
+      !(this.zombie && this.zombie.stage === 'intermission') &&
+      !this.isDestinyOverlayOpen();
+    state.weaponId = this.activeWeapon;
+    state.scoped =
+      this.scoped &&
+      (this.activeWeaponType !== 'sniper' || this.adsProgress >= 0.999);
+    state.adsProgress = this.adsProgress;
+    state.moveAmount = this.moveBob;
+    state.sprintAmount = this.sprintAmount;
+    state.grounded = this.onGround;
+    state.reloading = this.reloading;
+    state.reloadProgress = reloadProgress;
+    state.reloadShells = this.reloadShells;
+    state.switchLower = this.switchLower;
+    state.bobPhase = this.bobPhase;
+    state.lookDeltaX = this.lookDeltaX;
+    state.lookDeltaY = this.lookDeltaY;
+    state.elapsed = this.time;
     void def;
     this.viewModel.update(dt, state);
   }

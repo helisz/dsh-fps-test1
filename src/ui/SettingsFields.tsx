@@ -62,7 +62,7 @@ export function SettingsFields({
     { id: 'low', label: 'Low' },
     { id: 'high', label: 'High' },
   ];
-  const scalePresets = [0.75, 1, 1.25];
+  const scalePresets = [0.5, 0.65, 0.75, 1, 1.25];
   const fpsLimitPresets: ReadonlyArray<{ id: FpsLimit; label: string }> = [
     { id: 60, label: '60' },
     { id: 90, label: '90' },
@@ -174,11 +174,11 @@ export function SettingsFields({
               id={prefix + '-scale'}
               className="range-input"
               type="range"
-              min={0.6}
+              min={0.5}
               max={1.5}
               step={0.05}
               value={resolved.resolutionScale}
-              style={fill(resolved.resolutionScale, 0.6, 1.5)}
+              style={fill(resolved.resolutionScale, 0.5, 1.5)}
               onChange={(e) => set('resolutionScale', Number(e.target.value))}
             />
             <output htmlFor={prefix + '-scale'}>{scalePct}%</output>

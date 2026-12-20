@@ -286,7 +286,7 @@ const KICK_STRENGTH: Record<WeaponType, number> = { pistol: 0.78, smg: 0.4, auto
 const VM_SCALE: Record<WeaponType, number> = { pistol: 0.414, smg: 0.6975, autoRifle: 0.6975, sniper: 0.744, shotgun: 0.744, lmg: 0.713 };
 /** Target screen-pixel sizes for the 3D optic reticles (length for HMG, diameter for SMG). */
 const OPTIC_PIXEL_TARGET: Record<'smg' | 'lmg', { targetPx: number; baseLocal: number }> = {
-  smg: { targetPx: 4, baseLocal: 0.0032 },
+  smg: { targetPx: 5, baseLocal: 0.0032 },
   lmg: { targetPx: 16, baseLocal: 0.021 },
 };
 
@@ -394,26 +394,48 @@ export class ViewModel {
     this.assetsRebuiltHandler = handler;
   }
 
+  private uploadTextures(renderer: THREE.WebGLRenderer): void {
+    const seen = new Set<THREE.Texture>();
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.material) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        for (const value of Object.values(mat)) {
+          const tex = value as THREE.Texture | null;
+          if (!tex || !tex.isTexture || !tex.image || seen.has(tex)) continue;
+          seen.add(tex);
+          renderer.initTexture(tex);
+        }
+      }
+    });
+  }
+
   /** Best-effort shader/texture warm-up while the player is still in menus. */
   prewarm(renderer: THREE.WebGLRenderer): void {
     try {
       renderer.compile(this.scene, this.camera);
-      const seen = new Set<THREE.Texture>();
-      this.scene.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (!mesh.material) return;
-        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        for (const mat of mats) {
-          for (const value of Object.values(mat)) {
-            const tex = value as THREE.Texture | null;
-            if (!tex || !tex.isTexture || !tex.image || seen.has(tex)) continue;
-            seen.add(tex);
-            renderer.initTexture(tex);
-          }
-        }
-      });
+      this.uploadTextures(renderer);
     } catch {
       // Warm-up is best-effort only.
+    }
+  }
+
+  /** Async version used while the in-match loading curtain is visible. */
+  async prewarmAsync(renderer: THREE.WebGLRenderer): Promise<void> {
+    try {
+      await renderer.compileAsync(this.scene, this.camera);
+    } catch {
+      try {
+        renderer.compile(this.scene, this.camera);
+      } catch {
+        // Warm-up is best-effort only.
+      }
+    }
+    try {
+      this.uploadTextures(renderer);
+    } catch {
+      // Textures upload lazily if initTexture is unavailable.
     }
   }
 

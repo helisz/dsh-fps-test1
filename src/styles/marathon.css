@@ -2916,9 +2916,13 @@ kbd,
 }
 
 .ui-pause-panel {
-  height: calc(100vh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-  height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-  max-height: none !important;
+  /* Fit inside the zoomed fixed overlay (100% of its padded box) instead of using
+     viewport units, which get multiplied by --ui-scale and overflowed on iOS. */
+  width: min(1180px, 100%) !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
   align-items: stretch !important;
   overflow: hidden !important;
 }
@@ -4195,8 +4199,8 @@ kbd,
 @media (min-width: 1281px) {
   .ui-layer .ui-overlay--pause .ui-pause-panel {
     grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) !important;
-    width: min(1180px, calc(100vw - 48px)) !important;
-    max-width: none !important;
+    width: min(1180px, 100%) !important;
+    max-width: 100% !important;
     gap: 20px !important;
     padding: 20px !important;
     align-items: stretch !important;
@@ -4914,10 +4918,11 @@ kbd,
   .ui-layer .ui-overlay--pause .ui-pause-panel {
     grid-template-columns: minmax(0, 9fr) minmax(118px, 1fr) !important;
     grid-template-rows: minmax(0, 1fr) !important;
-    width: min(1440px, calc(100vw - 24px)) !important;
-    max-width: none !important;
-    height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
-    max-height: none !important;
+    width: 100% !important;
+    max-width: 1440px !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    min-height: 0 !important;
     gap: 12px !important;
     padding: 14px !important;
     align-items: stretch !important;

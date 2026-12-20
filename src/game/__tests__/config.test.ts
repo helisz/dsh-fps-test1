@@ -216,6 +216,14 @@ describe('game configuration', () => {
       showFps: true,
     });
     expect(custom.resolutionScale).toBe(1.5);
+    const low = sanitizeSettings({ resolutionScale: 0.5 });
+    expect(low.resolutionScale).toBe(0.5);
+    expect(resolveGraphicsOptions(low, true).resolutionScale).toBe(0.5);
+    const mid = sanitizeSettings({ resolutionScale: 0.65 });
+    expect(mid.resolutionScale).toBe(0.65);
+    expect(resolveGraphicsOptions(mid, false).resolutionScale).toBe(0.65);
+    const tooLow = sanitizeSettings({ resolutionScale: 0.2 });
+    expect(tooLow.resolutionScale).toBe(0.5);
     const resolvedCustom = resolveGraphicsOptions(custom, true);
     expect(resolvedCustom).toEqual({
       tier: 'low',

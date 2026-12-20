@@ -40,6 +40,10 @@ interface AdvanceGoal {
 }
 
 const LAST_SEEN_MEMORY = 2.7;
+// Scratch vectors reused by per-tick bot vision checks (avoids per-frame GC churn).
+const _botEyeScratch = new THREE.Vector3();
+const _botChestScratch = new THREE.Vector3();
+const _botHeadScratch = new THREE.Vector3();
 /** Bots pick their one class action a few seconds after spawning (never immediately). */
 const BOT_ACTION_DELAY_MIN = 2.5;
 const BOT_ACTION_DELAY_MAX = 6.5;
@@ -466,14 +470,6 @@ export class Bot implements Combatant {
     return new THREE.Vector3(this.x, this.y + 1.1, this.z);
   }
 
-  private eyeVec(): THREE.Vector3 {
-    return new THREE.Vector3(this.x, this.y + BOT_EYE_HEIGHT, this.z);
-  }
-
-  private chestOf(target: Combatant): THREE.Vector3 {
-    return new THREE.Vector3(target.x, target.y + 1.12, target.z);
-  }
-
   private canSee(target: Combatant): boolean {
     if (!target.alive) return false;
     // Give the human a beat to read the HUD before the bots start trading shots.
@@ -485,16 +481,15 @@ export class Bot implements Combatant {
     const sight = Math.min(this.isSniper ? diff.sniperSightRange : diff.sightRange, this.def.range + 4);
     if (dist > sight) return false;
     if (dist < 0.65) return true;
-    const eye = this.eyeVec();
-    const chest = this.chestOf(target);
-    if (this.game.world.lineBlocked(eye, chest)) return false;
+    _botEyeScratch.set(this.x, this.y + BOT_EYE_HEIGHT, this.z);
+    _botChestScratch.set(target.x, target.y + 1.12, target.z);
+    if (this.game.world.lineBlocked(_botEyeScratch, _botChestScratch)) return false;
     // Also allow spotting someone whose head is peeking over a low crate.
-    const head = new THREE.Vector3(target.x, target.y + 1.58, target.z);
-    return !this.game.world.lineBlocked(eye, head);
+    _botHeadScratch.set(target.x, target.y + 1.58, target.z);
+    return !this.game.world.lineBlocked(_botEyeScratch, _botHeadScratch);
   }
 
   private chooseTarget(now: number): void {
-    const enemies = this.game.getCombatants().filter((c) => c.alive && c.team !== this.team);
     const current = this.targetActor;
     let chosen: Combatant | null = null;
 
@@ -512,7 +507,11 @@ export class Bot implements Combatant {
     if (!chosen) {
       let bestVisible: Combatant | null = null;
       let bestScore = Infinity;
-      for (const enemy of enemies) {
+      // Iterate player + bots directly instead of allocating a filtered array every think.
+      const bots = this.game.bots;
+      for (let i = -1; i < bots.length; i++) {
+        const enemy: Combatant = i < 0 ? this.game.player : bots[i];
+        if (!enemy || !enemy.alive || enemy.team === this.team || enemy.id === this.id) continue;
         if (!this.canSee(enemy)) continue;
         const d = Math.hypot(enemy.x - this.x, enemy.z - this.z);
         if (d < bestScore) {

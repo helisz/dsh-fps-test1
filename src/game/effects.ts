@@ -130,6 +130,17 @@ const SNOW_COLORS = ['#f8fdff', '#e2f2ff', '#c9e8ff'];
 const WOOD_COLORS = ['#c1854e', '#a46638', '#79502f'];
 const ICE_COLORS = ['#a8edff', '#7fd8ff', '#e5fbff'];
 const ROCK_COLORS = ['#83a9cc', '#6a8fb4', '#d9efff'];
+const FX_UP = new THREE.Vector3(0, 1, 0);
+const FX_Z_AXIS = new THREE.Vector3(0, 0, 1);
+const FX_COLOR_CACHE = new Map<string, THREE.Color>();
+function fxColor(hex: string): THREE.Color {
+  let c = FX_COLOR_CACHE.get(hex);
+  if (!c) {
+    c = new THREE.Color(hex);
+    FX_COLOR_CACHE.set(hex, c);
+  }
+  return c;
+}
 
 export class Effects {
   gore = true;
@@ -154,6 +165,12 @@ export class Effects {
   private beaconRingGeo: THREE.BufferGeometry;
   private beaconBeamGeo: THREE.BufferGeometry;
   private beaconBeamTex: THREE.Texture;
+  // Reusable scratch vectors to avoid per-hit/per-shot temporary allocations.
+  private readonly scratchDir = new THREE.Vector3();
+  private readonly scratchAxis = new THREE.Vector3();
+  private readonly scratchVecA = new THREE.Vector3();
+  private readonly scratchVecB = new THREE.Vector3();
+  private readonly scratchBase = new THREE.Vector3();
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -204,7 +221,7 @@ export class Effects {
     this.particleMesh.castShadow = false;
     this.particleMesh.renderOrder = 5;
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    const white = new THREE.Color('#ffffff');
+    const white = fxColor('#ffffff');
     for (let i = 0; i < PARTICLE_CAPACITY; i++) {
       this.particleMesh.setMatrixAt(i, zero);
       this.particleMesh.setColorAt(i, white);
@@ -386,10 +403,12 @@ export class Effects {
   }
 
   private randomDir(axis: THREE.Vector3, spread: number, upBias: number): THREE.Vector3 {
-    const out = axis
-      .clone()
-      .normalize()
-      .add(new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread + upBias, (Math.random() - 0.5) * spread));
+    // Note: callers must consume the returned vector before calling randomDir again.
+    const out = this.scratchDir;
+    out.copy(axis).normalize();
+    out.x += (Math.random() - 0.5) * spread;
+    out.y += (Math.random() - 0.5) * spread + upBias;
+    out.z += (Math.random() - 0.5) * spread;
     return out.normalize();
   }
 
@@ -403,10 +422,10 @@ export class Effects {
     const jetCount = lethal ? (headshot ? 7 : 5) : headshot ? 5 : 3;
     for (let i = 0; i < jetCount; i++) {
       // Mix exit-wound spray (along bullet dir) and entry-wound splashback
-      const sprayBase = i === 0 ? direction.clone().negate() : direction;
+      const sprayBase = i === 0 ? this.scratchAxis.copy(direction).negate() : direction;
       const jetDir = this.randomDir(sprayBase, 0.85, 0.3);
       const jetLen = (lethal ? 0.72 : headshot ? 0.56 : 0.42) + Math.random() * 0.45;
-      const end = point.clone().addScaledVector(jetDir, jetLen);
+      const end = this.scratchVecA.copy(point).addScaledVector(jetDir, jetLen);
       this.spawnTracer(
         point,
         end,
@@ -421,7 +440,7 @@ export class Effects {
     for (let i = 0; i < drops; i++) {
       const dir = this.randomDir(direction, lethal ? 1.55 : 1.25, lethal ? 0.65 : 0.42);
       const speed = (lethal ? 2.8 : 1.9) + Math.random() * (lethal ? 5.8 : 3.4);
-      const c = new THREE.Color(BLOOD_COLORS[Math.floor(Math.random() * BLOOD_COLORS.length)]);
+      const c = fxColor(BLOOD_COLORS[Math.floor(Math.random() * BLOOD_COLORS.length)]);
       this.spawnParticle(
         point.x + (Math.random() - 0.5) * 0.14,
         point.y + (Math.random() - 0.5) * 0.18,
@@ -439,7 +458,7 @@ export class Effects {
     for (let i = 0; i < chunks; i++) {
       const dir = this.randomDir(direction, 1.25, 0.85);
       const speed = 3.2 + Math.random() * 3.6;
-      const c = new THREE.Color(i % 2 === 0 ? '#6e0a12' : '#c81020');
+      const c = fxColor(i % 2 === 0 ? '#6e0a12' : '#c81020');
       this.spawnParticle(
         point.x,
         point.y + 0.05,
@@ -456,7 +475,7 @@ export class Effects {
     }
     // Vivid crimson mist puff right at impact so every hit registers immediately
     const mistCount = lethal ? 10 : headshot ? 8 : 4;
-    const mist = new THREE.Color('#df1828');
+    const mist = fxColor('#df1828');
     for (let i = 0; i < mistCount; i++) {
       this.spawnParticle(
         point.x + (Math.random() - 0.5) * 0.1,
@@ -482,7 +501,7 @@ export class Effects {
     headshot: boolean,
     heavy: boolean,
   ): void {
-    const baseDirection = direction ?? new THREE.Vector3(0, 1, 0);
+    const baseDirection = direction ?? FX_UP;
     const colors = ['#8ff6ff', '#d8fbff', '#00f0ff'];
     const trails = lethal ? (headshot ? 6 : 4) : headshot ? 4 : 2;
     for (let i = 0; i < trails; i++) {
@@ -490,7 +509,7 @@ export class Effects {
       const len = (lethal ? 0.55 : 0.34) + Math.random() * 0.32;
       this.spawnTracer(
         point,
-        point.clone().addScaledVector(dir, len),
+        this.scratchVecB.copy(point).addScaledVector(dir, len),
         i % 2 === 0 ? '#8ff6ff' : '#e8fdff',
         heavy ? 0.018 : 0.012,
         lethal ? 0.2 : 0.12,
@@ -509,7 +528,7 @@ export class Effects {
         dir.z * speed,
         0.35 + Math.random() * 0.4,
         0.025 + Math.random() * 0.035,
-        new THREE.Color(colors[i % colors.length]),
+        fxColor(colors[i % colors.length]),
         2.2,
         1.1,
       );
@@ -520,10 +539,10 @@ export class Effects {
   spawnArcBurst(point: THREE.Vector3, scale = 1): void {
     const rays = Math.max(4, Math.round(7 * scale));
     for (let i = 0; i < rays; i++) {
-      const dir = this.randomDir(new THREE.Vector3(0, 1, 0), 1.7, -0.2);
+      const dir = this.randomDir(FX_UP, 1.7, -0.2);
       this.spawnTracer(
         point,
-        point.clone().addScaledVector(dir, (0.35 + Math.random() * 0.5) * scale),
+        this.scratchVecB.copy(point).addScaledVector(dir, (0.35 + Math.random() * 0.5) * scale),
         i % 2 === 0 ? '#5feeff' : '#e2fdff',
         0.014 * scale,
         0.14 + Math.random() * 0.12,
@@ -531,7 +550,7 @@ export class Effects {
     }
     const count = Math.round(10 * scale);
     for (let i = 0; i < count; i++) {
-      const dir = this.randomDir(new THREE.Vector3(0, 1, 0), 1.6, 0.25);
+      const dir = this.randomDir(FX_UP, 1.6, 0.25);
       const speed = 1.4 + Math.random() * 2.6;
       this.spawnParticle(
         point.x,
@@ -542,7 +561,7 @@ export class Effects {
         dir.z * speed,
         0.22 + Math.random() * 0.25,
         0.025 + Math.random() * 0.035,
-        new THREE.Color(i % 2 === 0 ? '#4fe9ff' : '#d6fbff'),
+        fxColor(i % 2 === 0 ? '#4fe9ff' : '#d6fbff'),
         2.5,
         1,
       );
@@ -560,17 +579,20 @@ export class Effects {
     headshot: boolean,
     heavy = false,
   ): void {
-    const baseDir = direction && direction.lengthSq() > 1e-6 ? direction.clone().normalize() : new THREE.Vector3(0, 1, 0);
+    const baseDir =
+      direction && direction.lengthSq() > 1e-6
+        ? this.scratchBase.copy(direction).normalize()
+        : FX_UP;
     const scale = heavy ? 1.35 : 1;
     // Bright directional spark jets (readable at mid/long range)
     const jets = Math.max(2, Math.round((lethal ? (headshot ? 6 : 4) : headshot ? 3 : 2) * scale));
     for (let i = 0; i < jets; i++) {
       const backward = i === 0 && !lethal;
-      const sprayDir = this.randomDir(backward ? baseDir.clone().negate() : baseDir, lethal ? 1.0 : 0.8, 0.32);
+      const sprayDir = this.randomDir(backward ? this.scratchAxis.copy(baseDir).negate() : baseDir, lethal ? 1.0 : 0.8, 0.32);
       const len = ((lethal ? 0.7 : 0.42) + Math.random() * (lethal ? 0.6 : 0.32)) * scale;
       this.spawnTracer(
         point,
-        point.clone().addScaledVector(sprayDir, len),
+        this.scratchVecB.copy(point).addScaledVector(sprayDir, len),
         i % 3 === 0 ? '#fff6c8' : i % 3 === 1 ? '#ffd15a' : '#ff8a24',
         (lethal ? 0.022 : 0.015) * Math.min(1.4, scale),
         lethal ? 0.17 : 0.11,
@@ -594,7 +616,7 @@ export class Effects {
         dir.z * speed + baseDir.z * 1.4,
         0.16 + Math.random() * (lethal ? 0.38 : 0.24),
         0.018 + Math.random() * 0.03,
-        new THREE.Color(palette[i % palette.length]),
+        fxColor(palette[i % palette.length]),
         9.5,
         0.7,
       );
@@ -613,7 +635,7 @@ export class Effects {
         dir.z * speed,
         0.42 + Math.random() * 0.34,
         0.045 + Math.random() * 0.035,
-        new THREE.Color(i % 2 === 0 ? '#6f7882' : '#2b3238'),
+        fxColor(i % 2 === 0 ? '#6f7882' : '#2b3238'),
         12.0,
         0.5,
       );
@@ -622,7 +644,7 @@ export class Effects {
     if (lethal || heavy) {
       const smokeCount = lethal ? 4 : 2;
       for (let i = 0; i < smokeCount; i++) {
-        const dir = this.randomDir(new THREE.Vector3(0, 1, 0), 0.9, 0.45);
+        const dir = this.randomDir(FX_UP, 0.9, 0.45);
         this.spawnParticle(
           point.x + (Math.random() - 0.5) * 0.14,
           point.y + (Math.random() - 0.5) * 0.1,
@@ -632,7 +654,7 @@ export class Effects {
           dir.z * 0.5,
           0.35 + Math.random() * 0.3,
           0.065 + Math.random() * 0.06,
-          new THREE.Color(i % 2 === 0 ? '#30353b' : '#4a5057'),
+          fxColor(i % 2 === 0 ? '#30353b' : '#4a5057'),
           0.8,
           1.6,
         );
@@ -643,7 +665,7 @@ export class Effects {
 
   /** Sparks, metal fragments and dark smoke for Shank / technology deaths. */
   spawnMetalBurst(point: THREE.Vector3, direction: THREE.Vector3 | null, lethal: boolean): void {
-    const baseDir = direction ?? new THREE.Vector3(0, 1, 0);
+    const baseDir = direction ?? FX_UP;
     const sparks = lethal ? 16 : 6;
     for (let i = 0; i < sparks; i++) {
       const dir = this.randomDir(baseDir, 1.5, 0.3);
@@ -657,14 +679,14 @@ export class Effects {
         dir.z * speed,
         0.25 + Math.random() * 0.35,
         0.02 + Math.random() * 0.035,
-        new THREE.Color(i % 3 === 0 ? '#fff0a8' : i % 3 === 1 ? '#ffb24a' : '#ff7a3c'),
+        fxColor(i % 3 === 0 ? '#fff0a8' : i % 3 === 1 ? '#ffb24a' : '#ff7a3c'),
         8.5,
         0.8,
       );
     }
     const smoke = lethal ? 10 : 3;
     for (let i = 0; i < smoke; i++) {
-      const dir = this.randomDir(new THREE.Vector3(0, 1, 0), 1.0, 0.5);
+      const dir = this.randomDir(FX_UP, 1.0, 0.5);
       this.spawnParticle(
         point.x + (Math.random() - 0.5) * 0.2,
         point.y + (Math.random() - 0.5) * 0.15,
@@ -674,7 +696,7 @@ export class Effects {
         dir.z * 0.6,
         0.45 + Math.random() * 0.45,
         0.07 + Math.random() * 0.08,
-        new THREE.Color(i % 2 === 0 ? '#30343a' : '#555b63'),
+        fxColor(i % 2 === 0 ? '#30343a' : '#555b63'),
         0.7,
         1.4,
       );
@@ -688,10 +710,10 @@ export class Effects {
   spawnVoidBurst(point: THREE.Vector3, scale = 1): void {
     const rays = Math.max(3, Math.round(5 * scale));
     for (let i = 0; i < rays; i++) {
-      const dir = this.randomDir(new THREE.Vector3(0, 1, 0), 1.8, 0.1);
+      const dir = this.randomDir(FX_UP, 1.8, 0.1);
       this.spawnTracer(
         point,
-        point.clone().addScaledVector(dir, (0.35 + Math.random() * 0.55) * scale),
+        this.scratchVecB.copy(point).addScaledVector(dir, (0.35 + Math.random() * 0.55) * scale),
         i % 2 === 0 ? '#c480ff' : '#f0d5ff',
         0.02 * scale,
         0.16 + Math.random() * 0.16,
@@ -699,7 +721,7 @@ export class Effects {
     }
     const count = Math.max(6, Math.round(12 * scale));
     for (let i = 0; i < count; i++) {
-      const dir = this.randomDir(new THREE.Vector3(0, 1, 0), 1.4, 0.25);
+      const dir = this.randomDir(FX_UP, 1.4, 0.25);
       const speed = (1.2 + Math.random() * 2.8) * scale;
       this.spawnParticle(
         point.x + (Math.random() - 0.5) * 0.25 * scale,
@@ -710,7 +732,7 @@ export class Effects {
         dir.z * speed,
         0.35 + Math.random() * 0.35,
         0.03 + Math.random() * 0.05,
-        new THREE.Color(i % 2 === 0 ? '#a45cff' : '#deb8ff'),
+        fxColor(i % 2 === 0 ? '#a45cff' : '#deb8ff'),
         1.8,
         1.1,
       );
@@ -811,7 +833,7 @@ export class Effects {
       const a = Math.random() * Math.PI * 2;
       const elev = 0.15 + Math.random() * 0.95;
       const spd = 6.5 + Math.random() * 11.5;
-      const c = new THREE.Color(sparkPalette[i % sparkPalette.length]);
+      const c = fxColor(sparkPalette[i % sparkPalette.length]);
       this.spawnParticle(
         center.x + (Math.random() - 0.5) * 0.5,
         center.y + 0.25 + Math.random() * 0.35,
@@ -897,7 +919,7 @@ export class Effects {
       const a = Math.random() * Math.PI * 2;
       const elev = (Math.random() - 0.15) * 1.1;
       const spd = 4.5 + Math.random() * 6.5;
-      const c = new THREE.Color(i % 2 === 0 ? '#ffffff' : '#33f0ff');
+      const c = fxColor(i % 2 === 0 ? '#ffffff' : '#33f0ff');
       this.spawnParticle(
         center.x,
         center.y + 0.15,
@@ -935,7 +957,8 @@ export class Effects {
   }
 
   spawnDust(point: THREE.Vector3, count: number, color = '#eef8ff', normal?: THREE.Vector3): void {
-    const n = normal ?? new THREE.Vector3(0, 1, 0);
+    const n = normal ?? FX_UP;
+    const cached = fxColor(color);
     for (let i = 0; i < count; i++) {
       const dir = this.randomDir(n, 1.2, 0.25);
       const speed = 0.6 + Math.random() * 1.8;
@@ -948,7 +971,7 @@ export class Effects {
         dir.z * speed,
         0.3 + Math.random() * 0.4,
         0.025 + Math.random() * 0.035,
-        new THREE.Color(color),
+        cached,
         4.5,
         1.2,
       );
@@ -965,7 +988,7 @@ export class Effects {
     for (let i = 0; i < count; i++) {
       const dir = this.randomDir(normal, 1.3, 0.5);
       const speed = 0.5 + Math.random() * 2;
-      const color = new THREE.Color(colors[Math.floor(Math.random() * colors.length)]);
+      const color = fxColor(colors[Math.floor(Math.random() * colors.length)]);
       this.spawnParticle(
         point.x + normal.x * 0.03,
         point.y + normal.y * 0.03,
@@ -993,20 +1016,26 @@ export class Effects {
     slot.maxLife = 28;
     slot.baseScale = scale;
     slot.grow = 0.6;
-    const n = wallNormal ? wallNormal.clone().normalize() : new THREE.Vector3(0, 1, 0);
-    const pos = new THREE.Vector3(x, floorY + (wallNormal ? 0 : 0.018), z);
+    const n = wallNormal ? this.scratchAxis.copy(wallNormal).normalize() : FX_UP;
+    const pos = this.scratchVecA.set(x, floorY + (wallNormal ? 0 : 0.018), z);
     slot.mesh.position.copy(pos).addScaledVector(n, wallNormal ? 0.02 : 0.0);
-    slot.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+    slot.mesh.quaternion.setFromUnitVectors(FX_Z_AXIS, n);
     slot.mesh.rotateZ(Math.random() * Math.PI * 2);
     slot.mesh.scale.setScalar(scale * 0.25);
     slot.mesh.renderOrder = 3;
   }
 
   spawnTracer(from: THREE.Vector3, to: THREE.Vector3, color = '#ffe2a1', thickness = 0.012, life = 0.075): void {
-    const dir = to.clone().sub(from);
+    const dir = this.scratchVecA.copy(to).sub(from);
     const len = dir.length();
     if (len < 0.15) return;
-    const slot = this.tracers.find((t) => !t.active);
+    let slot: TracerSlot | undefined;
+    for (const t of this.tracers) {
+      if (!t.active) {
+        slot = t;
+        break;
+      }
+    }
     if (!slot) return;
     slot.active = true;
     slot.moving = false;
@@ -1015,7 +1044,7 @@ export class Effects {
     slot.thickness = thickness;
     slot.mesh.visible = true;
     slot.mesh.position.copy(from).addScaledVector(dir, 0.5);
-    slot.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.clone().normalize());
+    slot.mesh.quaternion.setFromUnitVectors(FX_Z_AXIS, dir.normalize());
     slot.mesh.scale.set(thickness, thickness, len);
     slot.mat.color.set(color);
     slot.mat.opacity = 0.9;
@@ -1030,10 +1059,16 @@ export class Effects {
     speed = 165,
     streakLen = 4.2,
   ): void {
-    const delta = to.clone().sub(from);
+    const delta = this.scratchVecA.copy(to).sub(from);
     const len = delta.length();
     if (len < 0.25) return;
-    const slot = this.tracers.find((t) => !t.active);
+    let slot: TracerSlot | undefined;
+    for (const t of this.tracers) {
+      if (!t.active) {
+        slot = t;
+        break;
+      }
+    }
     if (!slot) return;
     const dir = delta.multiplyScalar(1 / len);
     const flight = Math.max(0.045, Math.min(0.16, len / speed));
@@ -1047,7 +1082,7 @@ export class Effects {
     slot.streakLen = Math.min(streakLen, len * 0.65);
     slot.thickness = thickness;
     slot.mesh.visible = true;
-    slot.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+    slot.mesh.quaternion.setFromUnitVectors(FX_Z_AXIS, dir);
     slot.mesh.position.copy(from).addScaledVector(dir, slot.streakLen * 0.5);
     slot.mesh.scale.set(thickness, thickness, slot.streakLen);
     slot.mat.color.set(color);
@@ -1075,15 +1110,15 @@ export class Effects {
         dir.z * speed,
         0.07 + Math.random() * 0.07,
         heavy ? 0.022 : 0.014,
-        new THREE.Color(i % 2 === 0 ? '#fff4c2' : '#ffaa44'),
+        fxColor(i % 2 === 0 ? '#fff4c2' : '#ffaa44'),
         3.5,
         2.5,
       );
     }
 
     // Eject a spinning brass casing to the right of the chamber.
-    const ejectOrigin = muzzle
-      .clone()
+    const ejectOrigin = this.scratchVecB
+      .copy(muzzle)
       .addScaledVector(forward, -0.45)
       .addScaledVector(right, 0.08)
       .addScaledVector(up, 0.02);
@@ -1099,7 +1134,7 @@ export class Effects {
       right.z * sideSpeed + up.z * upSpeed + forward.z * fwdSpeed,
       0.48 + Math.random() * 0.16,
       heavy ? 0.02 : 0.014,
-      new THREE.Color('#e8be5a'),
+      fxColor('#e8be5a'),
       11.5,
       0.35,
     );

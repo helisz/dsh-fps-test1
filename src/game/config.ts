@@ -265,8 +265,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     bloomRecovery: 0.028,
     scopedSpread: 0.0038,
     scopedMovingSpread: 0.0065,
-    scopeFov: 60,
-    scopeSens: 0.74,
+    scopeFov: 48,
+    scopeSens: 0.6,
     scopedMoveMult: 0.87,
     recoilPitch: 0.0062,
     recoilYaw: 0.0035,
@@ -956,7 +956,7 @@ export function resolveGraphicsOptions(
     tier,
     antiAlias: settings.antiAlias,
     shadows: settings.shadows === 'auto' ? defaultShadows : settings.shadows,
-    resolutionScale: settings.resolutionScale > 0 ? clamp(settings.resolutionScale, 0.6, 1.5) : defaultScale,
+    resolutionScale: settings.resolutionScale > 0 ? clamp(settings.resolutionScale, 0.5, 1.5) : defaultScale,
     postProcessing:
       settings.postProcessing === 'auto' ? defaultPostProcessing : settings.postProcessing === 'on',
     showFps: settings.showFps,
@@ -974,7 +974,7 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     v === 'on' || v === 'off' || v === 'auto' ? v : fallback;
   const rawScale = num(raw.resolutionScale, DEFAULT_SETTINGS.resolutionScale);
   const resolutionScale =
-    rawScale <= 0 ? 0 : Math.round(clamp(rawScale, 0.6, 1.5) * 20) / 20;
+    rawScale <= 0 ? 0 : Math.round(clamp(rawScale, 0.5, 1.5) * 20) / 20;
   const step05 = (v: unknown, fallback: number, min: number, max: number) =>
     Math.round(clamp(num(v, fallback), min, max) * 20) / 20;
   const step001 = (v: unknown, fallback: number, min: number, max: number) =>

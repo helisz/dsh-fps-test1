@@ -178,7 +178,11 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [fatal, setFatal] = useState<string | null>(null);
   const [classMenu, setClassMenu] = useState<ClassMenuState | null>(null);
-  const [mapLoading, setMapLoading] = useState<{ name: string; ready: boolean } | null>(null);
+  const [mapLoading, setMapLoading] = useState<{
+    name: string;
+    ready: boolean;
+    stage?: 'building' | 'compiling';
+  } | null>(null);
   const pendingMatchRef = useRef<{
     config: MatchConfig;
     reason: 'new' | 'again' | 'restart';
@@ -453,21 +457,32 @@ export default function App() {
       // Desktop TDM / Zombie starts need pointer lock inside a real click gesture,
       // so build the map behind the curtain and let the player click ENTER.
       const needsGesture = !touchMode && config.mapId !== 'destiny-arena';
-      setMapLoading({ name, ready: false });
+      setMapLoading({ name, ready: false, stage: 'building' });
       if (needsGesture) pendingMatchRef.current = { config, reason };
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           window.setTimeout(() => {
-            const proceed = () => {
+            const proceed = async () => {
               try {
+                if (!assetsReadyRef.current) await ensureAssets();
                 const g = gameRef.current;
                 if (!g) return;
+                if (g.needsMapLoad(config.mapId)) g.prepareMap(config.mapId);
+                // Compile shaders/textures for this mode while the loading curtain can paint.
+                setMapLoading({ name, ready: false, stage: 'compiling' });
+                await new Promise<void>((resolve) => {
+                  requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+                });
+                await Promise.race([
+                  g.prewarmMatchForLoading(config),
+                  new Promise<void>((resolve) => window.setTimeout(resolve, 10000)),
+                ]);
+                const live = gameRef.current;
+                if (!live) return;
                 if (needsGesture) {
-                  if (g.needsMapLoad(config.mapId)) g.prepareMap(config.mapId);
                   setMapLoading({ name, ready: true });
                 } else {
-                  if (g.needsMapLoad(config.mapId)) g.prepareMap(config.mapId);
-                  g.startMatch(config, reason);
+                  live.startMatch(config, reason);
                   setMapLoading(null);
                 }
               } catch {
@@ -475,11 +490,7 @@ export default function App() {
                 setMapLoading(null);
               }
             };
-            if (assetsReadyRef.current) {
-              proceed();
-            } else {
-              void ensureAssets().then(proceed);
-            }
+            void proceed();
           }, 0);
         });
       });
@@ -736,7 +747,11 @@ export default function App() {
                 <span className="map-loading-bar">
                   <i />
                 </span>
-                <span className="map-loading-sub">BUILDING GEOMETRY // STANDBY</span>
+                <span className="map-loading-sub">
+                  {mapLoading.stage === 'compiling'
+                    ? 'COMPILING SHADERS // STANDBY'
+                    : 'BUILDING GEOMETRY // STANDBY'}
+                </span>
               </>
             )}
           </div>
