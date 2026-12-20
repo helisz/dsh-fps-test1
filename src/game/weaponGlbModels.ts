@@ -66,10 +66,11 @@ const ANCHORS: Record<WeaponId, WeaponGlbAnchors> = {
     leftBack: [-0.18, -0.33, 0.2875],
   },
   sniper: {
-    rightHand: [0.01, -0.1, 0.3965],
-    rightBack: [0.22, -0.3, 0.5765],
-    leftHand: [-0.015, 0.02, -0.1135],
-    leftBack: [-0.2, -0.3, 0.3265],
+    // New imported sniper: grip sits near center (z ~0.04), support hand under the forward mag well.
+    rightHand: [0.02, -0.15, 0.05],
+    rightBack: [0.22, -0.3, 0.34],
+    leftHand: [-0.025, -0.18, -0.42],
+    leftBack: [-0.2, -0.3, 0.12],
   },
   shotgun: {
     rightHand: [0.01, -0.1, 0.253],
