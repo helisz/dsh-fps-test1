@@ -136,7 +136,7 @@ const ADS_POSE: Partial<Record<WeaponType, { pos: [number, number, number]; rot:
 
 /** ADS support-hand offsets from the hip pose: pistol wraps the magazine, SMG stays on the foregrip. */
 const ADS_SUPPORT_OFFSET: Partial<Record<WeaponType, { x: number; y: number; z: number }>> = {
-  pistol: { x: 0.035, y: -0.04, z: 0.085 },
+  pistol: { x: 0.02, y: -0.01, z: 0.05 },
   smg: { x: 0, y: 0, z: 0 },
   autoRifle: { x: 0, y: 0, z: 0 },
   shotgun: { x: 0, y: 0.01, z: 0 },
@@ -169,14 +169,15 @@ const WEAPON_ADS_SUPPORT_OFFSETS: Partial<Record<WeaponId, { x: number; y: numbe
  */
 const RELOAD_MOTION: Record<WeaponType, ReloadMotion> = {
   pistol: {
-    // Cant outward/right during the reload.
-    pose: { x: 0.0, y: 0.11, z: 0.06, rx: 0.14, ry: -0.36, rz: -0.88 },
-    tossOffset: [-0.42, -0.52, -0.18],
-    tossSpin: [-3.2, 2.4, 5.2],
-    swingStart: [-0.36, -0.44, 0.14],
-    swingSpin: [0.9, -0.8, -1.3],
-    reachOffset: [0.075, -0.04, 0.1],
-    handOnMag: [0.005, -0.13, 0.06],
+    // Cant outward/right during the reload; retuned for the taller imported pistol.
+    pose: { x: 0.0, y: 0.08, z: 0.04, rx: 0.1, ry: -0.24, rz: -0.55 },
+    tossOffset: [-0.28, -0.36, -0.1],
+    tossSpin: [-2.6, 2.0, 4.2],
+    swingStart: [-0.24, -0.28, 0.1],
+    swingSpin: [0.75, -0.65, -1.05],
+    reachOffset: [0.06, -0.03, 0.08],
+    // Magazine origin sits at the new box-mag center (~[0, -0.157, 0.182]); grab just above it.
+    handOnMag: [0.0, 0.015, 0.0],
     drop: [0.1, 0.34],
     insert: [0.38, 0.6],
     reach: [0.05, 0.16],
@@ -276,6 +277,11 @@ const RELOAD_MOTION: Record<WeaponType, ReloadMotion> = {
     rackRotX: 0,
     slapImpulse: 0.07,
   },
+};
+
+/** Per-weapon arm/hand scale multiplier for the first-person Exigent arms. */
+const FP_ARM_SCALE_MULT: Partial<Record<WeaponId, number>> = {
+  pistol: 1.12,
 };
 
 /** Per-weapon wrist roll compensation for the retargeted first-person Exigent arms. */
@@ -876,6 +882,7 @@ export class ViewModel {
       rightShoulder: this.fpRightShoulder,
       leftHandRoll: rolls?.left ?? 0,
       rightHandRoll: rolls?.right ?? 0,
+      armScaleMult: FP_ARM_SCALE_MULT[state.weaponId] ?? 1,
     });
   }
 

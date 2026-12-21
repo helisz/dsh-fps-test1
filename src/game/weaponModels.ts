@@ -482,6 +482,19 @@ function buildGlbGunGroup(
         parts.magazineSpare = spare;
       }
     }
+    if (weapon === 'pistol') {
+      const slide = model.getObjectByName('pistol_slide');
+      if (slide) parts.slide = slide;
+      const magazine = model.getObjectByName('pistol_magazine');
+      if (magazine) {
+        parts.magazine = magazine;
+        const spare = magazine.clone(true);
+        spare.name = 'pistol_magazine_spare';
+        spare.visible = false;
+        group.add(spare);
+        parts.magazineSpare = spare;
+      }
+    }
   }
   const muzzle = new THREE.Object3D();
   muzzle.position.copy(meta.muzzle);

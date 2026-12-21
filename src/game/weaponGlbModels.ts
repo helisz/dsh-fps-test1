@@ -49,11 +49,12 @@ function notifyModelsReady(): void {
 // FP arm targets (gun-local canonical space) calibrated against the normalized models.
 const ANCHORS: Record<WeaponId, WeaponGlbAnchors> = {
   pistol: {
-    // New imported pistol: grip centered near z ~0.19, support hand wraps the front of the grip.
-    rightHand: [0.0, -0.09, 0.19],
-    rightBack: [0.2, -0.29, 0.32],
-    leftHand: [-0.015, -0.1, 0.16],
-    leftBack: [-0.17, -0.3, 0.27],
+    // New imported pistol (split slide + magazine): hands sit on opposite sides of the taller grip
+    // so the two hand meshes no longer stack inside the same point.
+    rightHand: [0.035, -0.11, 0.2],
+    rightBack: [0.22, -0.32, 0.38],
+    leftHand: [-0.04, -0.13, 0.14],
+    leftBack: [-0.19, -0.31, 0.28],
   },
   smg: {
     // Imported smg3: pistol grip aligned to z=0.24, support hand on its forward vertical grip.

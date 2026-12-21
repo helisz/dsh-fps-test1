@@ -705,6 +705,8 @@ export interface ExigentFirstPersonPose {
   rightShoulder: THREE.Vector3;
   leftHandRoll?: number;
   rightHandRoll?: number;
+  /** Per-weapon multiplier on the retargeted arm/hand scale (e.g. larger pistols). */
+  armScaleMult?: number;
 }
 
 export interface ExigentFirstPersonArms {
@@ -964,7 +966,11 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
       if (!lastVisible && !root.visible) return;
       const distR = pose.rightHand.distanceTo(pose.rightShoulder);
       // Size arms from the trigger-hand distance so reload/throw poses never inflate them.
-      const scale = Math.max(0.36, Math.min(0.66, (Math.max(0.06, distR) * 1.08) / Math.max(0.05, maxSourceLen)));
+      const baseScale = Math.max(
+        0.36,
+        Math.min(0.66, (Math.max(0.06, distR) * 1.08) / Math.max(0.05, maxSourceLen)),
+      );
+      const scale = Math.max(0.36, Math.min(0.82, baseScale * (pose.armScaleMult ?? 1)));
       const maxArm = maxSourceLen * scale;
       adjustShoulder(pose.rightHand, pose.rightShoulder, maxArm, adjRightShoulder);
       adjustShoulder(pose.leftHand, pose.leftShoulder, maxArm, adjLeftShoulder);
