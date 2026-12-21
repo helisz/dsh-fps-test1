@@ -162,13 +162,13 @@ function getFpOpticAssets(): FpOpticAssets {
 }
 
 /**
- * Frameless light-blue first-person optics for the SMG (round) and HMG (flat rectangle).
+ * Frameless light-blue first-person optics for the SMG (round) and HMG/pistol holo (flat rectangle).
  * The glass and red reticle are physical gun geometry so both follow the weapon model
  * through ADS, sway, recoil and reload animations.
  */
 function attachFirstPersonOptic(
   group: THREE.Group,
-  weapon: 'smg' | 'lmg',
+  weapon: 'smg' | 'lmg' | 'pistol',
   m: GunMaterials,
 ): void {
   const assets = getFpOpticAssets();
@@ -462,6 +462,14 @@ function buildGlbGunGroup(
       attachFirstPersonOptic(opticWrap, weapon, m);
       group.add(opticWrap);
       group.userData.opticReticle = opticWrap.userData.opticReticle;
+    } else if (weapon === 'pistol') {
+      // Compact holo sight seated on the new pistol's flat slide top (y ~0.183).
+      const opticWrap = new THREE.Group();
+      opticWrap.position.set(0, 0.1045, 0.0972);
+      opticWrap.scale.setScalar(0.34);
+      attachFirstPersonOptic(opticWrap, weapon, m);
+      group.add(opticWrap);
+      group.userData.opticReticle = opticWrap.userData.opticReticle;
     }
     if (weapon === 'lmg') {
       const magazine = model.getObjectByName('lmg_magazine');
@@ -487,7 +495,7 @@ function buildGlbGunGroup(
 export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE.Group {
   const fp = !!options.firstPerson;
   const team = options.team ?? 'blue';
-  const glb = createWeaponGlbModel(weapon, fp);
+  const glb = createWeaponGlbModel(weapon);
   if (glb) {
     return buildGlbGunGroup(weapon, glb.scene, glb.meta, fp, gunMaterials());
   }

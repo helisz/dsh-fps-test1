@@ -5,7 +5,6 @@ import smgUrl from '../assets/models/weapons/smg.glb?url';
 import sniperUrl from '../assets/models/weapons/sniper.glb?url';
 import shotgunUrl from '../assets/models/weapons/shotgun.glb?url';
 import lmgUrl from '../assets/models/weapons/lmg.glb?url';
-import lmgLodUrl from '../assets/models/weapons/lmg_lod.glb?url';
 import type { WeaponId } from './types';
 
 export const WEAPON_GLB_IDS: WeaponId[] = ['pistol', 'smg', 'sniper', 'shotgun', 'lmg'];
@@ -15,9 +14,6 @@ const URLS: Partial<Record<WeaponId, string>> = {
   sniper: sniperUrl,
   shotgun: shotgunUrl,
   lmg: lmgUrl,
-};
-const LOD_URLS: Partial<Record<WeaponId, string>> = {
-  lmg: lmgLodUrl,
 };
 
 export interface WeaponGlbAnchors {
@@ -40,7 +36,6 @@ interface WeaponGlbTemplate {
 }
 
 const templates = new Map<WeaponId, WeaponGlbTemplate>();
-const lodTemplates = new Map<WeaponId, WeaponGlbTemplate>();
 const loadPromises = new Map<string, Promise<void>>();
 const readyCallbacks = new Set<() => void>();
 
@@ -54,9 +49,10 @@ function notifyModelsReady(): void {
 // FP arm targets (gun-local canonical space) calibrated against the normalized models.
 const ANCHORS: Record<WeaponId, WeaponGlbAnchors> = {
   pistol: {
-    rightHand: [0.0, -0.045, 0.17],
+    // New imported pistol: grip centered near z ~0.19, support hand wraps the front of the grip.
+    rightHand: [0.0, -0.09, 0.19],
     rightBack: [0.2, -0.29, 0.32],
-    leftHand: [-0.012, -0.055, 0.15],
+    leftHand: [-0.015, -0.1, 0.16],
     leftBack: [-0.17, -0.3, 0.27],
   },
   smg: {
@@ -80,9 +76,10 @@ const ANCHORS: Record<WeaponId, WeaponGlbAnchors> = {
     leftBack: [-0.2, -0.28, 0.243],
   },
   lmg: {
-    rightHand: [0.02, -0.11, 0.377],
+    // New imported HMG: pistol grip aligned to the old z ~0.377 hold, left hand under the receiver.
+    rightHand: [0.01, -0.125, 0.377],
     rightBack: [0.23, -0.33, 0.567],
-    leftHand: [-0.005, -0.02, -0.143],
+    leftHand: [-0.005, -0.075, -0.155],
     leftBack: [-0.2, -0.3, 0.257],
   },
   // Destiny fallback anchors (not used by GLB path).
@@ -167,14 +164,12 @@ export function preloadWeaponGlbModels(): Promise<void> {
   };
   for (const id of WEAPON_GLB_IDS) {
     if (!templates.has(id)) start(`${id}:base`, URLS[id]!, templates, id);
-    const lodUrl = LOD_URLS[id];
-    if (lodUrl && !lodTemplates.has(id)) start(`${id}:lod`, lodUrl, lodTemplates, id);
   }
   return Promise.all(pending).then(() => undefined);
 }
 
 export function areWeaponGlbModelsReady(): boolean {
-  return WEAPON_GLB_IDS.every((id) => templates.has(id) && (!LOD_URLS[id] || lodTemplates.has(id)));
+  return WEAPON_GLB_IDS.every((id) => templates.has(id));
 }
 
 export function onWeaponGlbModelsReady(cb: () => void): void {
@@ -185,14 +180,13 @@ export function onWeaponGlbModelsReady(cb: () => void): void {
   readyCallbacks.add(cb);
 }
 
-/** Compile the shared weapon GLB materials (including the HMG bot LOD) during loading. */
+/** Compile the shared weapon GLB materials during loading. */
 export async function warmupWeaponGlbModels(
   renderer: THREE.WebGLRenderer,
   camera: THREE.Camera,
 ): Promise<void> {
   const scenes: THREE.Group[] = [];
   for (const tpl of templates.values()) scenes.push(tpl.scene);
-  for (const tpl of lodTemplates.values()) scenes.push(tpl.scene);
   for (const scene of scenes) {
     try {
       await renderer.compileAsync(scene, camera);
@@ -225,8 +219,8 @@ export function getWeaponGlbMeta(weapon: WeaponId): WeaponGlbMeta | null {
 }
 
 /** Clone one preloaded normalized weapon model (shares geometry/textures with the template). */
-export function createWeaponGlbModel(weapon: WeaponId, fp = true): { scene: THREE.Group; meta: WeaponGlbMeta } | null {
-  const tpl = (!fp ? lodTemplates.get(weapon) : undefined) ?? templates.get(weapon);
+export function createWeaponGlbModel(weapon: WeaponId): { scene: THREE.Group; meta: WeaponGlbMeta } | null {
+  const tpl = templates.get(weapon);
   if (!tpl) return null;
   return { scene: tpl.scene.clone(true) as THREE.Group, meta: tpl.meta };
 }

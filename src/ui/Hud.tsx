@@ -461,7 +461,8 @@ export function Hud({
   const sniperScoped = player.alive && player.scoped && weaponType === 'sniper' && player.adsProgress >= 0.999;
   const aiming = player.alive && player.scoped;
   const ads = aiming && weaponType !== 'sniper';
-  const adsOpticWeapon = player.weaponId === 'smg' || player.weaponId === 'lmg';
+  const adsOpticWeapon =
+    player.weaponId === 'smg' || player.weaponId === 'lmg' || player.weaponId === 'pistol';
   const adsOpticActive =
     player.alive &&
     player.scoped &&

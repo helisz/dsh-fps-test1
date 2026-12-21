@@ -58,7 +58,7 @@ interface WeaponView {
   parts: GunParts;
   rest: PartRest;
   opticReticle: THREE.Object3D | null;
-  opticType: 'smg' | 'lmg' | null;
+  opticType: 'smg' | 'lmg' | 'pistol' | null;
 }
 
 interface ReloadMotion {
@@ -146,7 +146,8 @@ const ADS_SUPPORT_OFFSET: Partial<Record<WeaponType, { x: number; y: number; z: 
 /** Per-weapon ADS overrides for models whose sight line differs from the procedural type pose. */
 const WEAPON_ADS_POSES: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
   // Per-model sight-line compensation for the larger hip scales above.
-  pistol: { pos: [0.0, -0.091, -0.56], rot: [0.012, 0.0, 0.0] },
+  // New imported pistol + top-mounted holo: sight line sits ~0.15 above the grip centre at scale 0.688.
+  pistol: { pos: [0.0, -0.15, -0.56], rot: [0.012, 0.0, 0.0] },
   // New imported SMG/HMG GLBs: optic lens sits at a different local height.
   smg: { pos: [0.0, -0.1773, -0.6089], rot: [0.015, 0.0, 0.0] },
   lmg: { pos: [0.0, -0.1551, -0.6862], rot: [0.02, 0.0, 0.0] },
@@ -284,10 +285,12 @@ const FP_HAND_ROLLS: Partial<Record<WeaponId, { left?: number; right?: number }>
 
 const KICK_STRENGTH: Record<WeaponType, number> = { pistol: 0.78, smg: 0.4, autoRifle: 0.62, sniper: 1.35, shotgun: 1.5, lmg: 0.85 };
 const VM_SCALE: Record<WeaponType, number> = { pistol: 0.414, smg: 0.6975, autoRifle: 0.6975, sniper: 0.744, shotgun: 0.744, lmg: 0.713 };
-/** Target screen-pixel sizes for the 3D optic reticles (length for HMG, diameter for SMG). */
-const OPTIC_PIXEL_TARGET: Record<'smg' | 'lmg', { targetPx: number; baseLocal: number }> = {
+/** Target screen-pixel sizes for the 3D optic reticles (length for HMG/pistol holo, diameter for SMG). */
+const OPTIC_PIXEL_TARGET: Record<'smg' | 'lmg' | 'pistol', { targetPx: number; baseLocal: number }> = {
   smg: { targetPx: 5, baseLocal: 0.0032 },
   lmg: { targetPx: 16, baseLocal: 0.021 },
+  // Reuses the HMG holo cross geometry scaled by the 0.34 optic wrap.
+  pistol: { targetPx: 12, baseLocal: 0.021 * 0.34 },
 };
 
 function weaponTypeOf(id: WeaponId): WeaponType {
@@ -505,7 +508,10 @@ export class ViewModel {
       parts,
       rest,
       opticReticle,
-      opticType: id === 'smg' || id === 'lmg' ? (id as 'smg' | 'lmg') : null,
+      opticType:
+        id === 'smg' || id === 'lmg' || id === 'pistol'
+          ? (id as 'smg' | 'lmg' | 'pistol')
+          : null,
     };
   }
 
