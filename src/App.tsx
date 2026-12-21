@@ -297,7 +297,7 @@ export default function App() {
       }
       if (button.classList.contains('toggle')) audioEngine.uiToggle();
       else if (button.classList.contains('settings-tab')) audioEngine.uiTab();
-      else if (button.classList.contains('ui-class-card')) audioEngine.uiSelect();
+      else if (button.classList.contains('ui-class-card') || button.classList.contains('class-select-tab')) audioEngine.uiSelect();
       else if (button.classList.contains('ui-cta') || button.classList.contains('ui-play')) {
         audioEngine.uiStart();
       } else if (button.classList.contains('ui-btn--primary')) audioEngine.uiConfirm();

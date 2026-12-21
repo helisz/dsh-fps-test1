@@ -5128,3 +5128,764 @@ kbd,
 .ui-layer .hud-root .death-overlay {
   cursor: default;
 }
+
+/* ==========================================================================
+   TDM class select redesign: full-bleed class art on the left, 3/5 details
+   panel on the right with class tabs + DEPLOY on the first row.
+   ========================================================================== */
+
+.ui-layer .ui-overlay.class-select {
+  position: fixed !important;
+  inset: 0 !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+  background: #06080a !important;
+  z-index: 45;
+}
+
+.class-select-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.class-select-bg-img {
+  position: absolute;
+  inset: 0;
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  opacity: 0;
+  transform: scale(1.025);
+  transition: opacity 0.32s ease, transform 0.5s ease;
+  will-change: opacity;
+}
+
+.class-select-bg-img.is-active {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.class-select-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.14) 0 1px, transparent 1px 3px),
+    linear-gradient(
+      90deg,
+      rgba(6, 8, 10, 0.1) 0%,
+      rgba(6, 8, 10, 0.02) 30%,
+      rgba(6, 8, 10, 0.62) 46%,
+      rgba(6, 8, 10, 0.9) 57%,
+      rgba(6, 8, 10, 0.95) 100%
+    ),
+    radial-gradient(ellipse at 14% 100%, rgba(0, 0, 0, 0.55), transparent 46%);
+}
+
+.ui-layer .class-select-back {
+  position: absolute;
+  top: calc(18px + env(safe-area-inset-top, 0px));
+  left: calc(18px + env(safe-area-inset-left, 0px));
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border: 1px solid rgba(0, 240, 255, 0.42) !important;
+  background: rgba(8, 11, 15, 0.78) !important;
+  color: var(--cyan) !important;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+
+.ui-layer .class-select-back:hover {
+  border-color: var(--acid) !important;
+  background: var(--acid) !important;
+  color: #0a0c0f !important;
+}
+
+.class-select-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 60%;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) calc(28px + env(safe-area-inset-right, 0px))
+    calc(16px + env(safe-area-inset-bottom, 0px)) 28px;
+  background: linear-gradient(90deg, rgba(8, 10, 13, 0.58), rgba(8, 10, 13, 0.9) 20%, rgba(8, 10, 13, 0.96));
+  border-left: 1px solid rgba(0, 240, 255, 0.26);
+  clip-path: polygon(28px 0, 100% 0, 100% 100%, 0 100%, 0 28px);
+  overflow: hidden;
+}
+
+.class-select-kicker {
+  flex: none;
+  margin: 0;
+  color: var(--cyan);
+  font-family: var(--body);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.class-select-top {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+}
+
+.class-select-tabs {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ui-layer .class-select-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid rgba(190, 205, 218, 0.22) !important;
+  background: rgba(12, 15, 19, 0.82) !important;
+  color: var(--muted) !important;
+  text-align: left;
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.ui-layer .class-select-tab:hover {
+  border-color: rgba(0, 240, 255, 0.55) !important;
+  background: rgba(18, 23, 29, 0.94) !important;
+  color: var(--text) !important;
+}
+
+.ui-layer .class-select-tab.is-active {
+  border-color: var(--cs-accent, var(--acid)) !important;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.06), transparent 65%),
+    rgba(18, 23, 29, 0.96) !important;
+  color: var(--text) !important;
+  box-shadow: inset 3px 0 0 var(--cs-accent, var(--acid)) !important;
+}
+
+.class-select-tab-glyph {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--acid);
+}
+
+.class-select-tab--assault .class-select-tab-glyph {
+  color: var(--acid);
+}
+
+.class-select-tab--support .class-select-tab-glyph {
+  color: var(--cyan);
+}
+
+.class-select-tab--recon .class-select-tab-glyph {
+  color: var(--magenta);
+}
+
+.class-select-tab-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.05;
+}
+
+.class-select-tab-copy strong {
+  display: block;
+  overflow: hidden;
+  color: inherit;
+  font-family: var(--display);
+  font-size: clamp(15px, 1.8vw, 20px);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.class-select-tab-copy em {
+  display: block;
+  overflow: hidden;
+  color: var(--muted-dim);
+  font-family: var(--body);
+  font-size: 8px;
+  font-style: normal;
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.class-select-tab.is-active .class-select-tab-copy em {
+  color: var(--muted);
+}
+
+.ui-layer .class-select-deploy {
+  flex: 0 0 auto;
+  align-self: stretch;
+  min-width: clamp(128px, 15vw, 200px);
+  height: auto !important;
+  min-height: 52px;
+  padding: 0 20px !important;
+  font-family: var(--display) !important;
+  font-size: clamp(15px, 2vmin, 21px) !important;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.class-select-details {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.class-select-details::-webkit-scrollbar {
+  width: 6px;
+}
+
+.class-select-details::-webkit-scrollbar-thumb {
+  background: rgba(0, 240, 255, 0.38);
+}
+
+.class-select-class-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(190, 205, 218, 0.18);
+  background:
+    linear-gradient(90deg, rgba(0, 240, 255, 0.07), transparent 60%),
+    rgba(14, 18, 23, 0.88);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+}
+
+.class-select-class-emblem {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  border: 1px solid var(--cs-accent, var(--acid));
+  background: rgba(8, 11, 15, 0.72);
+  color: var(--cs-accent, var(--acid));
+}
+
+.class-select-class-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.class-select-class-title-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.class-select-class-name {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--display);
+  font-size: clamp(24px, 3.2vw, 36px);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+.class-select-class-tagline {
+  color: var(--cs-accent, var(--acid));
+  font-family: var(--body);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.class-select-class-blurb {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--body);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.class-select-status {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.class-select-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid rgba(190, 205, 218, 0.25);
+  background: rgba(8, 11, 15, 0.72);
+  color: var(--muted);
+  font-family: var(--body);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+.class-select-pill strong {
+  color: var(--cyan);
+  font-family: var(--display);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.class-select-pill--next strong {
+  color: var(--acid);
+}
+
+.class-select-loadout {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cs-weapon,
+.cs-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid rgba(190, 205, 218, 0.16);
+  background:
+    linear-gradient(180deg, rgba(20, 25, 31, 0.94), rgba(11, 14, 18, 0.94));
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+
+.cs-weapon-head,
+.cs-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cs-slot-key {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid rgba(226, 255, 0, 0.5);
+  background: rgba(226, 255, 0, 0.1);
+  color: var(--acid);
+  font-family: var(--display);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.cs-slot-key--pad {
+  padding: 0 6px;
+  font-size: 9px;
+}
+
+.cs-weapon-role,
+.cs-card-label {
+  color: var(--cyan);
+  font-family: var(--body);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.cs-weapon-mode {
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--body);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.cs-weapon-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cs-weapon-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 128px;
+  height: 64px;
+  padding: 4px 6px;
+  border: 1px solid rgba(190, 205, 218, 0.12);
+  background: radial-gradient(ellipse at 50% 60%, rgba(0, 240, 255, 0.12), transparent 70%), #0a0d11;
+}
+
+.cs-weapon-icon img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.cs-weapon-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cs-weapon-name {
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--display);
+  font-size: clamp(15px, 1.6vw, 19px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.05;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.cs-weapon-short {
+  color: var(--muted-dim);
+  font-family: var(--body);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.cs-weapon-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.cs-weapon-stats span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 5px;
+  border: 1px solid rgba(190, 205, 218, 0.14);
+  background: rgba(8, 11, 15, 0.62);
+}
+
+.cs-weapon-stats em {
+  color: var(--muted-dim);
+  font-family: var(--body);
+  font-size: 7px;
+  font-style: normal;
+  letter-spacing: 0.08em;
+}
+
+.cs-weapon-stats b {
+  color: var(--acid);
+  font-family: var(--display);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.cs-weapon-blurb,
+.cs-card-blurb {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--body);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.class-select-support {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  gap: 10px;
+}
+
+.cs-skill-cd {
+  margin-left: auto;
+  padding: 2px 6px;
+  border: 1px solid rgba(226, 255, 0, 0.35);
+  background: rgba(226, 255, 0, 0.08);
+  color: var(--acid);
+  font-family: var(--body);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
+.cs-card-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cs-card-glyph {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(190, 205, 218, 0.16);
+  background: #0a0d11;
+  color: var(--cs-accent, var(--acid));
+}
+
+.cs-card-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cs-card-name {
+  color: var(--text);
+  font-family: var(--display);
+  font-size: clamp(15px, 1.7vw, 20px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.05;
+  text-transform: uppercase;
+}
+
+.cs-card-name span {
+  color: var(--acid);
+  font-family: var(--body);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.cs-skill {
+  border-color: color-mix(in srgb, var(--cs-accent, var(--acid)) 34%, rgba(190, 205, 218, 0.16));
+}
+
+.class-select-foot-note {
+  flex: none;
+  margin: 0;
+  padding-top: 2px;
+  color: var(--muted-dim);
+  font-family: var(--body);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Compact desktop / short landscape windows: keep tabs + deploy on one row. */
+@media (max-height: 640px) {
+  .class-select-panel {
+    gap: 9px;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) calc(18px + env(safe-area-inset-right, 0px))
+      calc(10px + env(safe-area-inset-bottom, 0px)) 18px;
+  }
+
+  .class-select-tab-copy em {
+    display: none;
+  }
+
+  .ui-layer .class-select-tab {
+    padding: 7px 8px;
+  }
+
+  .ui-layer .class-select-deploy {
+    min-height: 44px;
+    min-width: 118px;
+    padding: 0 14px !important;
+  }
+
+  .class-select-details {
+    gap: 8px;
+  }
+
+  .class-select-class-head {
+    padding: 8px 10px;
+  }
+
+  .class-select-class-emblem {
+    width: 42px;
+    height: 42px;
+  }
+
+  .class-select-class-name {
+    font-size: clamp(20px, 3vw, 28px);
+  }
+
+  .cs-weapon,
+  .cs-card {
+    gap: 5px;
+    padding: 8px 9px;
+  }
+
+  .cs-weapon-icon {
+    width: 96px;
+    height: 48px;
+  }
+
+  .cs-weapon-blurb,
+  .cs-card-blurb {
+    font-size: 9px;
+    line-height: 1.32;
+  }
+
+  .cs-card-glyph {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+@media (max-width: 900px) {
+  .class-select-panel {
+    width: 62%;
+    padding-left: 16px;
+    padding-right: calc(14px + env(safe-area-inset-right, 0px));
+  }
+
+  .ui-layer .class-select-back {
+    height: 38px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .class-select-tab-copy em {
+    display: none;
+  }
+
+  .class-select-tab-glyph svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .ui-layer .class-select-tab {
+    gap: 5px;
+    padding: 7px 6px;
+  }
+
+  .class-select-tab-copy strong {
+    font-size: 14px;
+  }
+
+  .ui-layer .class-select-deploy {
+    min-width: 0;
+    padding: 0 10px !important;
+    font-size: 13px !important;
+  }
+
+  .class-select-loadout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cs-weapon-icon {
+    width: 92px;
+    height: 46px;
+  }
+
+  .class-select-support {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .class-select-panel {
+    width: 68%;
+    padding-left: 10px;
+    gap: 7px;
+  }
+
+  .class-select-kicker {
+    font-size: 8px;
+    letter-spacing: 0.12em;
+  }
+
+  .class-select-top {
+    gap: 5px;
+  }
+
+  .class-select-tabs {
+    gap: 3px;
+  }
+
+  .class-select-tab-glyph {
+    display: none;
+  }
+
+  .class-select-tab-copy strong {
+    font-size: 12px;
+  }
+
+  .ui-layer .class-select-deploy {
+    padding: 0 8px !important;
+    font-size: 11px !important;
+  }
+
+  .class-select-class-name {
+    font-size: 20px;
+  }
+
+  .class-select-class-blurb {
+    font-size: 9px;
+  }
+}
