@@ -420,6 +420,7 @@ export class World {
     this.scene.traverse((obj) => {
       const ambient = obj as THREE.AmbientLight;
       const hemi = obj as THREE.HemisphereLight;
+      const dir = obj as THREE.DirectionalLight;
       if (ambient.isAmbientLight) {
         if (ambient.userData.baseIntensity === undefined) {
           ambient.userData.baseIntensity = ambient.intensity;
@@ -430,6 +431,11 @@ export class World {
           hemi.userData.baseIntensity = hemi.intensity;
         }
         hemi.intensity = hemi.userData.baseIntensity * (low ? 1.35 : 1);
+      } else if (dir.isDirectionalLight && !dir.castShadow) {
+        if (dir.userData.baseIntensity === undefined) {
+          dir.userData.baseIntensity = dir.intensity;
+        }
+        dir.intensity = low ? 0 : dir.userData.baseIntensity;
       }
     });
   }

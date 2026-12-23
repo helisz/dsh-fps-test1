@@ -1850,9 +1850,10 @@ export class Game implements ZombieHost, DestinyHost {
     if (changed) this.resize();
   }
 
-  /** Scales the 3D buffer down only under sustained low FPS; DOM HUD stays sharp. */
+  /** Scales the 3D buffer down only under sustained low FPS in Auto mode; DOM HUD stays sharp. */
   private updateAdaptiveResolution(rawDt: number): void {
     if (
+      this.settings.resolutionScale > 0 ||
       this.phase !== 'playing' ||
       !this.matchRunning ||
       this.countdownRemaining > 0 ||
@@ -1866,19 +1867,20 @@ export class Game implements ZombieHost, DestinyHost {
     this.perfWindowTime += rawDt;
     this.perfWindowFrames += 1;
     const now = performance.now();
-    if (this.perfWindowTime < 1.5 || now < this.perfAdjustAt) return;
+    if (this.perfWindowTime < 2.0 || now < this.perfAdjustAt) return;
     const fps = this.perfWindowFrames / this.perfWindowTime;
     this.perfWindowTime = 0;
     this.perfWindowFrames = 0;
     let next = this.dynamicResolutionScale;
-    if (fps < 45 && this.dynamicResolutionScale > 0.72) {
-      next = Math.max(0.72, this.dynamicResolutionScale * 0.86);
+    if (fps < 42 && this.dynamicResolutionScale > 0.65) {
+      next = Math.max(0.65, this.dynamicResolutionScale * 0.85);
     } else if (fps > 57 && this.dynamicResolutionScale < 1) {
       next = Math.min(1, this.dynamicResolutionScale + 0.07);
     }
     if (Math.abs(next - this.dynamicResolutionScale) <= 0.01) return;
     this.dynamicResolutionScale = next;
-    this.perfAdjustAt = now + (next < 1 ? 1800 : 2600);
+    // Longer cooldown avoids reallocating WebGL render targets every 1.5s under load.
+    this.perfAdjustAt = now + (next < 1 ? 4000 : 5000);
     this.resize();
   }
 
@@ -1900,18 +1902,21 @@ export class Game implements ZombieHost, DestinyHost {
     this.canvas.style.height = `${height}px`;
     const scale = Math.max(0.5, this.gfx.resolutionScale * this.dynamicResolutionScale);
     const dpr = window.devicePixelRatio || 1;
-    // Desktop follows device DPR (with up to 2.5x for High 125% on HiDPI screens);
-    // touch keeps a 2x ceiling but scales from DPR instead of using an absolute 0.85x.
+    // Touch devices scale from a 1.5x DPR base (floor 0.5x, cap 2.0x) so every preset
+    // from 50% through 150% produces a distinct resolution and 100% stays crisp without
+    // burning fillrate at 2x-3x DPR. Desktop follows full DPR up to 2.5x.
     const pixelRatio = this.touchMode
-      ? Math.min(2, Math.max(0.7, Math.min(dpr, 2) * scale))
-      : Math.min(2.5, Math.max(0.7, dpr * scale));
+      ? Math.min(2, Math.max(0.5, Math.min(dpr, 1.5) * scale))
+      : Math.min(2.5, Math.max(0.5, dpr * scale));
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.viewModel.setAspect(width / height);
     this.viewModel.setViewHeight(height);
-    this.postFX?.setSize(width, height, pixelRatio);
+    if (this.usePostFX) {
+      this.postFX?.setSize(width, height, pixelRatio);
+    }
     this.holoOutline?.resize(width, height);
   }
 
@@ -1935,11 +1940,12 @@ export class Game implements ZombieHost, DestinyHost {
     this.perfAdjustAt = 0;
     if (next.tier !== prev.tier) this.clearWorldCache();
     setGeometryDetail(next.tier);
-    // Native MSAA is fixed when the WebGL context is created. If the browser/GPU did
-    // not actually grant it, fall back to SMAA through the post pipeline so enabling
-    // anti-aliasing still has a visible effect on PC web.
-    const needsPostAALayer = next.antiAlias && !this.nativeMsaaActive;
-    const needsPostNoAALayer = !next.antiAlias && this.nativeMsaaActive;
+    // Native MSAA is fixed when the WebGL context is created. On desktop / non-Low tiers
+    // fall back to SMAA through the post pipeline when native MSAA isn't available.
+    // On mobile Low tier, never spin up EffectComposer + 3-pass SMAA with post-processing off.
+    const allowFallbackSMAA = !this.touchMode || next.tier !== 'low';
+    const needsPostAALayer = next.antiAlias && !this.nativeMsaaActive && allowFallbackSMAA;
+    const needsPostNoAALayer = !next.antiAlias && this.nativeMsaaActive && allowFallbackSMAA;
     // Post-processing is an explicit player toggle; keep it active on every tier
     // (auto default remains off on Low via resolveGraphicsOptions).
     const postEnabled = next.postProcessing;
