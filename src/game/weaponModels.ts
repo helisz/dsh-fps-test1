@@ -495,6 +495,28 @@ function buildGlbGunGroup(
         parts.magazineSpare = spare;
       }
     }
+    if (weapon === 'smg') {
+      const magazine = model.getObjectByName('smg_magazine');
+      if (magazine) {
+        parts.magazine = magazine;
+        const spare = magazine.clone(true);
+        spare.name = 'smg_magazine_spare';
+        spare.visible = false;
+        group.add(spare);
+        parts.magazineSpare = spare;
+      }
+    }
+    if (weapon === 'sniper') {
+      const magazine = model.getObjectByName('sniper_magazine');
+      if (magazine) {
+        parts.magazine = magazine;
+        const spare = magazine.clone(true);
+        spare.name = 'sniper_magazine_spare';
+        spare.visible = false;
+        group.add(spare);
+        parts.magazineSpare = spare;
+      }
+    }
   }
   const muzzle = new THREE.Object3D();
   muzzle.position.copy(meta.muzzle);

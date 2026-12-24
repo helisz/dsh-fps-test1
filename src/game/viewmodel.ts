@@ -130,7 +130,7 @@ const ADS_POSE: Partial<Record<WeaponType, { pos: [number, number, number]; rot:
   smg: { pos: [0.0, -0.2234, -0.52], rot: [0.015, 0.0, 0.0] },
   autoRifle: { pos: [0.0, -0.1736, -0.455], rot: [0.015, 0.0, 0.0] },
   shotgun: { pos: [0.0, -0.2, -0.54], rot: [0.02, 0.0, 0.0] },
-  lmg: { pos: [0.0, -0.2399, -0.56], rot: [0.02, 0.0, 0.0] },
+  lmg: { pos: [0.0, -0.2759, -0.56], rot: [0.02, 0.0, 0.0] },
   sniper: { pos: [0.0, -0.17, -0.78], rot: [0.012, 0.0, 0.0] },
 };
 
@@ -150,7 +150,7 @@ const WEAPON_ADS_POSES: Partial<Record<WeaponId, { pos: [number, number, number]
   pistol: { pos: [0.0, -0.15, -0.56], rot: [0.012, 0.0, 0.0] },
   // New imported SMG/HMG GLBs: optic lens sits at a different local height.
   smg: { pos: [0.0, -0.1773, -0.6089], rot: [0.015, 0.0, 0.0] },
-  lmg: { pos: [0.0, -0.1551, -0.6862], rot: [0.02, 0.0, 0.0] },
+  lmg: { pos: [0.0, -0.1784, -0.6862], rot: [0.02, 0.0, 0.0] },
   shotgun: { pos: [0.0, -0.2, -0.6315], rot: [0.02, 0.0, 0.0] },
   // Imported Hawkmoon GLB: leveled iron sights stay aligned with the crosshair.
   hawkmoon: { pos: [0.0, -0.1044, -0.56], rot: [0.012, 0.0, 0.0] },
@@ -169,15 +169,15 @@ const WEAPON_ADS_SUPPORT_OFFSETS: Partial<Record<WeaponId, { x: number; y: numbe
  */
 const RELOAD_MOTION: Record<WeaponType, ReloadMotion> = {
   pistol: {
-    // Cant outward/right during the reload; retuned for the taller imported pistol.
-    pose: { x: 0.0, y: 0.08, z: 0.04, rx: 0.1, ry: -0.24, rz: -0.55 },
-    tossOffset: [-0.28, -0.36, -0.1],
-    tossSpin: [-2.6, 2.0, 4.2],
-    swingStart: [-0.24, -0.28, 0.1],
-    swingSpin: [0.75, -0.65, -1.05],
-    reachOffset: [0.06, -0.03, 0.08],
+    // Cant outward/right slightly and slide the real grip magazine cleanly out and back in.
+    pose: { x: 0.0, y: 0.08, z: 0.04, rx: 0.1, ry: -0.24, rz: -0.42 },
+    tossOffset: [0, -0.26, 0.06],
+    tossSpin: [0, 0, 0],
+    swingStart: [0, -0.24, 0.06],
+    swingSpin: [0, 0, 0],
+    reachOffset: [0.04, -0.03, 0.06],
     // Magazine origin sits at the new box-mag center (~[0, -0.157, 0.182]); grab just above it.
-    handOnMag: [0.0, 0.015, 0.0],
+    handOnMag: [0.0, 0.01, 0.0],
     drop: [0.1, 0.34],
     insert: [0.38, 0.6],
     reach: [0.05, 0.16],
@@ -188,14 +188,14 @@ const RELOAD_MOTION: Record<WeaponType, ReloadMotion> = {
     slapImpulse: 0.048,
   },
   smg: {
-    // Cant to the right (ejection side) during the reload, not the old left tilt.
-    pose: { x: -0.06, y: 0.12, z: 0.08, rx: 0.2, ry: -0.34, rz: -0.82 },
-    tossOffset: [-0.38, -0.62, -0.35],
-    tossSpin: [-4.5, 1.8, 3.8],
-    swingStart: [-0.46, -0.48, -0.12],
-    swingSpin: [-1.1, 0.7, -1.5],
-    reachOffset: [-0.02, -0.18, 0.14],
-    handOnMag: [0, -0.2, -0.09],
+    // Slight tilt to show the magwell while the curved magazine pulls straight down and back in.
+    pose: { x: -0.04, y: 0.12, z: 0.06, rx: 0.18, ry: -0.22, rz: -0.42 },
+    tossOffset: [0, -0.3, 0.04],
+    tossSpin: [0, 0, 0],
+    swingStart: [0, -0.28, 0.04],
+    swingSpin: [0, 0, 0],
+    reachOffset: [-0.02, -0.16, 0.08],
+    handOnMag: [-0.02, -0.16, -0.105],
     drop: [0.12, 0.36],
     insert: [0.4, 0.62],
     reach: [0.06, 0.18],
@@ -224,13 +224,14 @@ const RELOAD_MOTION: Record<WeaponType, ReloadMotion> = {
     slapImpulse: 0.058,
   },
   sniper: {
-    pose: { x: 0.0, y: 0.16, z: 0.14, rx: 0.78, ry: -0.24, rz: -0.52 },
-    tossOffset: [-0.32, -0.58, -0.22],
-    tossSpin: [-3.8, 2.1, 4.4],
-    swingStart: [-0.34, -0.52, 0.12],
-    swingSpin: [0.8, -0.6, -1.1],
-    reachOffset: [0.03, -0.1, 0.28],
-    handOnMag: [0, -0.09, -0.04],
+    // Cleanly pull the box magazine straight down out of the well and seat the fresh one back up.
+    pose: { x: -0.02, y: 0.14, z: 0.08, rx: 0.26, ry: -0.16, rz: -0.28 },
+    tossOffset: [0, -0.28, 0.03],
+    tossSpin: [0, 0, 0],
+    swingStart: [0, -0.26, 0.03],
+    swingSpin: [0, 0, 0],
+    reachOffset: [-0.02, -0.12, 0.1],
+    handOnMag: [-0.02, -0.14, -0.2],
     drop: [0.12, 0.34],
     insert: [0.38, 0.6],
     reach: [0.05, 0.16],
@@ -282,6 +283,8 @@ const RELOAD_MOTION: Record<WeaponType, ReloadMotion> = {
 /** Per-weapon arm/hand scale multiplier for the first-person Exigent arms. */
 const FP_ARM_SCALE_MULT: Partial<Record<WeaponId, number>> = {
   pistol: 1.12,
+  sniper: 1.08,
+  lmg: 1.08,
 };
 
 /** Per-weapon wrist roll compensation for the retargeted first-person Exigent arms. */
@@ -290,7 +293,7 @@ const FP_HAND_ROLLS: Partial<Record<WeaponId, { left?: number; right?: number }>
 };
 
 const KICK_STRENGTH: Record<WeaponType, number> = { pistol: 0.78, smg: 0.4, autoRifle: 0.62, sniper: 1.35, shotgun: 1.5, lmg: 0.85 };
-const VM_SCALE: Record<WeaponType, number> = { pistol: 0.414, smg: 0.6975, autoRifle: 0.6975, sniper: 0.744, shotgun: 0.744, lmg: 0.713 };
+const VM_SCALE: Record<WeaponType, number> = { pistol: 0.414, smg: 0.6975, autoRifle: 0.6975, sniper: 0.86, shotgun: 0.744, lmg: 0.82 };
 /** Target screen-pixel sizes for the 3D optic reticles (length for HMG/pistol holo, diameter for SMG). */
 const OPTIC_PIXEL_TARGET: Record<'smg' | 'lmg' | 'pistol', { targetPx: number; baseLocal: number }> = {
   smg: { targetPx: 5, baseLocal: 0.0032 },
@@ -751,12 +754,16 @@ export class ViewModel {
     if (w.parts.magazine && w.rest.magazine && w.parts.magazineSpare && w.rest.magazineSpare) {
       const loaded = w.parts.magazine;
       const spare = w.parts.magazineSpare;
+      const straightPull =
+        type === 'lmg' || type === 'pistol' || type === 'smg' || type === 'sniper';
       if (p < motion.drop[1] - 0.001) {
         loaded.visible = true;
         spare.visible = false;
         loaded.position.copy(w.rest.magazine.position).addScaledVector(toss, dropT);
-        // Little upward pop at the start of the toss so it feels flung, not dropped.
-        loaded.position.y += Math.sin(dropRaw * Math.PI) * 0.085;
+        // Legacy auto-rifle gets a playful upward toss pop; straight-pull mags slide cleanly down.
+        if (!straightPull) {
+          loaded.position.y += Math.sin(dropRaw * Math.PI) * 0.085;
+        }
         loaded.rotation.set(
           w.rest.magazine.rotation.x + motion.tossSpin[0] * dropRaw,
           w.rest.magazine.rotation.y + motion.tossSpin[1] * dropRaw,
@@ -769,9 +776,8 @@ export class ViewModel {
         loaded.visible = false;
         spare.visible = true;
         const remain = 1 - insertT;
-        // Wide sweeping arc as the hand swings the new magazine up into the well.
-        // HMG box mags slide straight up from below instead of swinging in from the side.
-        const arcOut = type === 'lmg' ? 0 : Math.sin(insertT * Math.PI) * 0.14;
+        // Straight-pull magazines slide cleanly up into the well without clipping sideways.
+        const arcOut = straightPull ? 0 : Math.sin(insertT * Math.PI) * 0.14;
         spare.position.copy(w.rest.magazineSpare.position).addScaledVector(swing, remain);
         spare.position.x -= arcOut;
         spare.rotation.set(
