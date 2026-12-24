@@ -2004,11 +2004,13 @@ export class Game implements ZombieHost, DestinyHost {
     const isTdmMap =
       mapId === 'ice-arena' || mapId === 'shipment' || mapId === 'italian-town';
     this.postFX?.setColorGrading(isTdmMap);
-    // The first-person viewmodel always receives the tiny studio environment map:
+    this.viewModel.setEnvironmentTone(mapId);
+    // The first-person viewmodel always receives an environment map:
     // metallic gun surfaces otherwise go nearly black on Low tier / mobile GPUs.
     if (this.roomEnvironmentTexture) {
-      this.viewModel.scene.environment = this.roomEnvironmentTexture;
-      this.viewModel.scene.environmentIntensity = this.graphics === 'low' ? 0.24 : 0.3;
+      const vmHdr = isTdmMap && this.graphics !== 'low' ? this.envTargets.get(mapId)?.texture : null;
+      this.viewModel.scene.environment = vmHdr ?? this.roomEnvironmentTexture;
+      this.viewModel.scene.environmentIntensity = vmHdr ? 0.52 : this.graphics === 'low' ? 0.28 : 0.36;
     }
     if (this.graphics === 'low' || !this.roomEnvironmentTexture) {
       scene.environment = null;
@@ -2045,6 +2047,8 @@ export class Game implements ZombieHost, DestinyHost {
         if (this.world.mapId === mapId && this.graphics !== 'low') {
           this.world.scene.environment = target.texture;
           this.world.scene.environmentIntensity = ENVIRONMENT_INTENSITY[mapId];
+          this.viewModel.scene.environment = target.texture;
+          this.viewModel.scene.environmentIntensity = 0.52;
         }
       })
       .catch(() => {

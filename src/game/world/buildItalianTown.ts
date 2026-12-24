@@ -720,6 +720,43 @@ export function buildItalianTown(
   sky.frustumCulled = false;
   scene.add(sky);
 
+  if (typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      grad.addColorStop(0, 'rgba(255, 240, 210, 0.55)');
+      grad.addColorStop(0.28, 'rgba(255, 218, 168, 0.24)');
+      grad.addColorStop(0.65, 'rgba(255, 200, 145, 0.06)');
+      grad.addColorStop(1, 'rgba(255, 200, 145, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 128, 128);
+      const glowTex = new THREE.CanvasTexture(c);
+      glowTex.colorSpace = THREE.SRGBColorSpace;
+      glowTex.userData.disposeWithWorld = true;
+      const glowMat = track(
+        new THREE.SpriteMaterial({
+          map: glowTex,
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          depthWrite: false,
+          fog: false,
+          opacity: 0.72,
+        }),
+      );
+      const glow = new THREE.Sprite(glowMat);
+      const sunDir = new THREE.Vector3(32, 26, 22).normalize();
+      glow.position.copy(sunDir).multiplyScalar(280);
+      glow.scale.set(160, 160, 1);
+      glow.renderOrder = -99;
+      glow.frustumCulled = false;
+      glow.userData.collisionType = 'VisualOnly';
+      scene.add(glow);
+    }
+  }
+
   const m = createTownMats(track);
 
   const tagLayer = <T extends THREE.Object3D>(obj: T, layer: 'BulletHitbox' | 'VisualOnly' | 'OutOfBounds'): T => {

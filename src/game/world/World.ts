@@ -281,6 +281,7 @@ export class World {
         this.boundaryBoxes,
         (mat) => this.track(mat),
       );
+      this.buildContactShadows();
       this.nav = new NavGrid({
         blockers: this.interiorBoxes,
         groundHeight: shipmentGroundHeightAt,
@@ -307,6 +308,7 @@ export class World {
       this.buildSpawnPads();
       this.buildScenery();
       this.buildSnow();
+      this.buildContactShadows();
       this.tagRemainingIceMeshes();
       this.optimizeIceShadows();
       mergeGroupByMaterial(this.scene);
@@ -453,6 +455,7 @@ export class World {
 
   private buildSky(): void {
     const isShipment = this.mapId === 'shipment';
+    const sunDir = new THREE.Vector3(26, isShipment ? 24 : 22, 28).normalize();
     const geo = new THREE.SphereGeometry(320, 24, 12);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -461,7 +464,7 @@ export class World {
         topColor: { value: new THREE.Color(isShipment ? '#2a3b4e' : '#1e334a') },
         horizonColor: { value: new THREE.Color(isShipment ? '#758899' : '#7f96aa') },
         lowColor: { value: new THREE.Color(isShipment ? '#647686' : '#6c8296') },
-        sunDir: { value: new THREE.Vector3(26, isShipment ? 24 : 22, 28).normalize() },
+        sunDir: { value: sunDir },
         sunColor: { value: new THREE.Color(isShipment ? '#ffe8cf' : '#ffecd2') },
       },
       vertexShader: SKY_VERT,
@@ -472,6 +475,101 @@ export class World {
     sky.frustumCulled = false;
     this.scene.add(sky);
     this.materials.push(mat);
+
+    // Zero-cost atmospheric sun halo sprite for soft Destiny 2 backlighting.
+    if (typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+        grad.addColorStop(0, isShipment ? 'rgba(255, 238, 212, 0.42)' : 'rgba(255, 242, 218, 0.5)');
+        grad.addColorStop(0.3, 'rgba(220, 232, 245, 0.18)');
+        grad.addColorStop(0.68, 'rgba(195, 214, 232, 0.05)');
+        grad.addColorStop(1, 'rgba(195, 214, 232, 0.0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 128, 128);
+        const glowTex = new THREE.CanvasTexture(c);
+        glowTex.colorSpace = THREE.SRGBColorSpace;
+        glowTex.userData.disposeWithWorld = true;
+        const glowMat = this.track(
+          new THREE.SpriteMaterial({
+            map: glowTex,
+            blending: THREE.AdditiveBlending,
+            transparent: true,
+            depthWrite: false,
+            fog: false,
+            opacity: isShipment ? 0.58 : 0.68,
+          }),
+        );
+        const glow = new THREE.Sprite(glowMat);
+        glow.position.copy(sunDir).multiplyScalar(280);
+        glow.scale.set(150, 150, 1);
+        glow.renderOrder = -99;
+        glow.frustumCulled = false;
+        glow.userData.collisionType = 'VisualOnly';
+        this.scene.add(glow);
+      }
+    }
+  }
+
+  /** Grounded contact-shadow AO decals under cover boxes (1 draw call, visible even on Low tier). */
+  private buildContactShadows(): void {
+    if (typeof document === 'undefined' || this.interiorBoxes.length === 0) return;
+    const grounded: Array<{ x: number; z: number; sx: number; sz: number }> = [];
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    for (const box of this.interiorBoxes) {
+      if (box.min.y > 0.18) continue;
+      box.getSize(size);
+      if (size.x < 0.4 || size.z < 0.4 || size.x > 26 || size.z > 26 || size.y < 0.35) continue;
+      box.getCenter(center);
+      grounded.push({ x: center.x, z: center.z, sx: size.x + 1.05, sz: size.z + 1.05 });
+    }
+    if (grounded.length === 0) return;
+
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(10, 16, 24, 0.52)');
+    grad.addColorStop(0.55, 'rgba(10, 16, 24, 0.28)');
+    grad.addColorStop(1, 'rgba(10, 16, 24, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    const aoTex = new THREE.CanvasTexture(c);
+    aoTex.userData.disposeWithWorld = true;
+
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.rotateX(-Math.PI / 2);
+    const mat = this.track(
+      new THREE.MeshBasicMaterial({
+        map: aoTex,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
+    );
+    const mesh = new THREE.InstancedMesh(geo, mat, grounded.length);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < grounded.length; i++) {
+      const g = grounded[i];
+      dummy.position.set(g.x, 0.025, g.z);
+      dummy.scale.set(g.sx, 1, g.sz);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.receiveShadow = false;
+    mesh.castShadow = false;
+    mesh.renderOrder = 1;
+    mesh.userData.collisionType = 'VisualOnly';
+    this.scene.add(mesh);
   }
 
   private buildFloor(): void {

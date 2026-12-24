@@ -107,9 +107,12 @@ function prepareTemplate(weapon: WeaponId, scene: THREE.Group): WeaponGlbTemplat
     for (const raw of mats) {
       const mat = raw as THREE.MeshStandardMaterial;
       if (!mat || !mat.isMeshStandardMaterial) continue;
-      mat.envMapIntensity = 0.9;
-      mat.metalness = Math.min(0.7, mat.metalness ?? 0.5);
-      mat.roughness = Math.min(0.78, Math.max(0.45, mat.roughness ?? 0.5));
+      mat.envMapIntensity = 1.05;
+      mat.metalness = Math.min(0.92, mat.metalness ?? 0.5);
+      mat.roughness = Math.min(0.86, Math.max(0.24, mat.roughness ?? 0.5));
+      if (mat.normalMap) {
+        mat.normalScale.set(1.35, 1.35);
+      }
       mat.color.multiplyScalar(darken);
     }
     mesh.castShadow = false;

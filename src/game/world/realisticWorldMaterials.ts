@@ -576,20 +576,88 @@ function adjustColor(c: THREE.Color, def: CatDef): THREE.Color {
   return new THREE.Color().setHSL(hsl.h, s, l);
 }
 
+function normalTex(
+  key: string,
+  w: number,
+  h: number,
+  drawBump: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  repeat: [number, number],
+  strength: number,
+): THREE.CanvasTexture | null {
+  const ck = `${key}:n`;
+  let t = texCache.get(ck);
+  if (t) return t;
+  const height = tex(`${key}-hsrc`, w, h, drawBump, false, repeat);
+  const srcImg = height.image as HTMLCanvasElement | undefined;
+  if (!srcImg || typeof srcImg.getContext !== 'function') return null;
+  const sctx = srcImg.getContext('2d');
+  if (!sctx) return null;
+  const srcData = sctx.getImageData(0, 0, w, h).data;
+  const normalScale = Math.max(1.2, strength * 55);
+  const convert = (ctx: CanvasRenderingContext2D, cw: number, ch: number) => {
+    const out = ctx.createImageData(cw, ch);
+    const dst = out.data;
+    const hAt = (x: number, y: number): number => {
+      const wx = ((x % cw) + cw) % cw;
+      const wy = ((y % ch) + ch) % ch;
+      return srcData[(wy * cw + wx) * 4] / 255;
+    };
+    for (let y = 0; y < ch; y++) {
+      for (let x = 0; x < cw; x++) {
+        // 3x3 wrap-around Sobel filter for seamless tiling normal maps.
+        const tl = hAt(x - 1, y - 1);
+        const tc = hAt(x, y - 1);
+        const tr = hAt(x + 1, y - 1);
+        const ml = hAt(x - 1, y);
+        const mr = hAt(x + 1, y);
+        const bl = hAt(x - 1, y + 1);
+        const bc = hAt(x, y + 1);
+        const br = hAt(x + 1, y + 1);
+        const dx = (tr + 2 * mr + br - (tl + 2 * ml + bl)) * normalScale;
+        const dy = (bl + 2 * bc + br - (tl + 2 * tc + tr)) * normalScale;
+        let nx = -dx;
+        let ny = -dy;
+        let nz = 1;
+        const inv = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+        nx *= inv;
+        ny *= inv;
+        nz *= inv;
+        const idx = (y * cw + x) * 4;
+        dst[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+        dst[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+        dst[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+        dst[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(out, 0, 0);
+  };
+  t = canvasTexture(w, h, convert, { srgb: false, repeat, anisotropy: 4 });
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.userData.disposeWithWorld = false;
+  t.userData.keep = true;
+  t.needsUpdate = true;
+  texCache.set(ck, t);
+  return t;
+}
+
 function makeWorldMat(cat: Cat, color: THREE.Color): THREE.MeshStandardMaterial {
   const def = CATS[cat];
   const key = `${cat}:${color.getHexString()}`;
   let mat = worldMatCache.get(key);
   if (mat) return mat;
   const albedo = tex(`${cat}-albedo`, 256, 256, def.draw, true, def.repeat);
-  const bumpTex = tex(`${cat}-bump`, 256, 256, def.bump, false, def.repeat);
+  const normal = bumpEnabled('primary')
+    ? normalTex(`${cat}-bump`, 256, 256, def.bump, def.repeat, def.bumpScale)
+    : null;
+  const nStrength = Math.min(1.35, Math.max(0.65, def.bumpScale * 22));
   mat = new THREE.MeshStandardMaterial({
     color: adjustColor(color, def),
     map: albedo,
     roughness: def.roughness,
     metalness: def.metalness,
     envMapIntensity: def.env,
-    ...(bumpEnabled('primary') ? { bumpMap: bumpTex, bumpScale: def.bumpScale } : {}),
+    ...(normal ? { normalMap: normal, normalScale: new THREE.Vector2(nStrength, nStrength) } : {}),
   });
   mat.name = `world-real-${cat}`;
   mat.userData.worldRealistic = true;
