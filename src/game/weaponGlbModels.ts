@@ -98,7 +98,7 @@ const ANCHORS: Record<WeaponId, WeaponGlbAnchors> = {
 
 function prepareTemplate(weapon: WeaponId, scene: THREE.Group): WeaponGlbTemplate {
   scene.updateMatrixWorld(true);
-  const darken = weapon === 'smg' ? 1.0 : weapon === 'pistol' ? 0.8 : weapon === 'shotgun' ? 0.64 : weapon === 'sniper' ? 1.05 : 0.8;
+  const darken = weapon === 'smg' ? 1.0 : weapon === 'pistol' ? 0.8 : weapon === 'shotgun' ? 1.0 : weapon === 'sniper' ? 1.05 : 0.8;
   scene.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
