@@ -357,13 +357,13 @@ export class ViewModel {
 
   constructor(initialTeam: 'blue' | 'red' = 'blue') {
     this.team = initialTeam;
-    this.scene.add(new THREE.AmbientLight('#9fb6cc', 0.24));
-    this.hemiLight = new THREE.HemisphereLight('#a8c4df', '#3a4652', 0.62);
+    this.scene.add(new THREE.AmbientLight('#b5cae0', 0.34));
+    this.hemiLight = new THREE.HemisphereLight('#bfd6ec', '#475664', 0.82);
     this.scene.add(this.hemiLight);
-    this.keyLight = new THREE.DirectionalLight('#fff2dc', 1.75);
+    this.keyLight = new THREE.DirectionalLight('#fff4e2', 2.15);
     this.keyLight.position.set(1.2, 2.4, 1.8);
     this.scene.add(this.keyLight);
-    this.rimLight = new THREE.DirectionalLight('#9fe9ff', 0.52);
+    this.rimLight = new THREE.DirectionalLight('#a8ecff', 0.78);
     this.rimLight.position.set(-1.4, 0.4, -1.2);
     this.scene.add(this.rimLight);
     this.camera.position.set(0, 0, 0);
@@ -599,33 +599,33 @@ export class ViewModel {
   /** Shift first-person key/rim/hemi color temperature to blend guns naturally with the active map. */
   setEnvironmentTone(mapId: MapId): void {
     if (mapId === 'ice-arena') {
-      this.hemiLight.color.set('#a8c8e6');
-      this.hemiLight.groundColor.set('#3b4a58');
-      this.keyLight.color.set('#ffefd6');
-      this.keyLight.intensity = 1.8;
-      this.rimLight.color.set('#8fd8ff');
-      this.rimLight.intensity = 0.58;
-    } else if (mapId === 'shipment') {
-      this.hemiLight.color.set('#aabcc9');
-      this.hemiLight.groundColor.set('#3c464f');
-      this.keyLight.color.set('#ffeed8');
-      this.keyLight.intensity = 1.65;
-      this.rimLight.color.set('#8cb8d4');
-      this.rimLight.intensity = 0.48;
-    } else if (mapId === 'italian-town') {
-      this.hemiLight.color.set('#cfe0ee');
-      this.hemiLight.groundColor.set('#474036');
-      this.keyLight.color.set('#ffe3bc');
-      this.keyLight.intensity = 1.88;
-      this.rimLight.color.set('#c4dff0');
-      this.rimLight.intensity = 0.46;
-    } else {
-      this.hemiLight.color.set('#a8c4df');
-      this.hemiLight.groundColor.set('#3a4652');
+      this.hemiLight.color.set('#b8d6f0');
+      this.hemiLight.groundColor.set('#4c5d6e');
       this.keyLight.color.set('#fff2dc');
-      this.keyLight.intensity = 1.75;
-      this.rimLight.color.set('#9fe9ff');
-      this.rimLight.intensity = 0.52;
+      this.keyLight.intensity = 2.25;
+      this.rimLight.color.set('#9ce0ff');
+      this.rimLight.intensity = 0.84;
+    } else if (mapId === 'shipment') {
+      this.hemiLight.color.set('#bcced9');
+      this.hemiLight.groundColor.set('#4d5863');
+      this.keyLight.color.set('#fff0dc');
+      this.keyLight.intensity = 2.1;
+      this.rimLight.color.set('#9cc6e0');
+      this.rimLight.intensity = 0.75;
+    } else if (mapId === 'italian-town') {
+      this.hemiLight.color.set('#d8e8f5');
+      this.hemiLight.groundColor.set('#584f44');
+      this.keyLight.color.set('#ffe8c6');
+      this.keyLight.intensity = 2.3;
+      this.rimLight.color.set('#cde6f5');
+      this.rimLight.intensity = 0.72;
+    } else {
+      this.hemiLight.color.set('#bfd6ec');
+      this.hemiLight.groundColor.set('#475664');
+      this.keyLight.color.set('#fff4e2');
+      this.keyLight.intensity = 2.15;
+      this.rimLight.color.set('#a8ecff');
+      this.rimLight.intensity = 0.78;
     }
   }
 

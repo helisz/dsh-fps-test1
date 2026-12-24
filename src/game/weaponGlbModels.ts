@@ -107,11 +107,20 @@ function prepareTemplate(weapon: WeaponId, scene: THREE.Group): WeaponGlbTemplat
     for (const raw of mats) {
       const mat = raw as THREE.MeshStandardMaterial;
       if (!mat || !mat.isMeshStandardMaterial) continue;
-      mat.envMapIntensity = 1.05;
-      mat.metalness = Math.min(0.92, mat.metalness ?? 0.5);
+      mat.envMapIntensity = 1.1;
+      mat.metalness = Math.min(0.9, mat.metalness ?? 0.5);
       mat.roughness = Math.min(0.86, Math.max(0.24, mat.roughness ?? 0.5));
       if (mat.normalMap) {
-        mat.normalScale.set(1.35, 1.35);
+        mat.normalScale.set(1.4, 1.4);
+      }
+      // Weapon GLBs load asynchronously after initial smoothSceneTextures(), so
+      // enforce crisp anisotropic filtering directly on every texture slot.
+      for (const tex of [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap]) {
+        if (!tex) continue;
+        tex.anisotropy = 8;
+        tex.magFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.needsUpdate = true;
       }
       mat.color.multiplyScalar(darken);
     }

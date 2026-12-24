@@ -634,11 +634,11 @@ export function buildItalianTown(
   scene.background = new THREE.Color('#b9b5aa');
   scene.fog = new THREE.FogExp2(0xb9b5aa, 0.0062);
 
-  scene.add(new THREE.AmbientLight('#b5c1cc', 0.22));
-  const hemi = new THREE.HemisphereLight('#cfe0ee', '#403c36', 0.62);
+  scene.add(new THREE.AmbientLight('#c2d0dc', 0.36));
+  const hemi = new THREE.HemisphereLight('#dceaf5', '#4e4840', 0.92);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight('#ffe8c7', 1.78);
+  const sun = new THREE.DirectionalLight('#ffebd0', 2.35);
   sun.position.set(32, 26, 22);
   sun.target.position.set(0, 0, 0);
   sun.castShadow = true;

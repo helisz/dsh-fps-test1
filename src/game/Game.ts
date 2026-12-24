@@ -475,7 +475,7 @@ export class Game implements ZombieHost, DestinyHost {
       this.rendererAntialias && typeof samples === 'number' && samples > 1;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.toneMappingExposure = 1.16;
     this.renderer.shadowMap.enabled = true;
     // Three r187 replaced PCFSoftShadowMap with PCFShadowMap (same soft PCF path).
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -2010,7 +2010,7 @@ export class Game implements ZombieHost, DestinyHost {
     if (this.roomEnvironmentTexture) {
       const vmHdr = isTdmMap && this.graphics !== 'low' ? this.envTargets.get(mapId)?.texture : null;
       this.viewModel.scene.environment = vmHdr ?? this.roomEnvironmentTexture;
-      this.viewModel.scene.environmentIntensity = vmHdr ? 0.52 : this.graphics === 'low' ? 0.28 : 0.36;
+      this.viewModel.scene.environmentIntensity = vmHdr ? 0.78 : this.graphics === 'low' ? 0.45 : 0.55;
     }
     if (this.graphics === 'low' || !this.roomEnvironmentTexture) {
       scene.environment = null;
@@ -2032,7 +2032,7 @@ export class Game implements ZombieHost, DestinyHost {
     }
     // Immediate restrained fallback while the outdoor HDRI streams in asynchronously.
     scene.environment = this.roomEnvironmentTexture;
-    scene.environmentIntensity = Math.min(0.55, ENVIRONMENT_INTENSITY[mapId]);
+    scene.environmentIntensity = Math.min(0.68, ENVIRONMENT_INTENSITY[mapId]);
     if (this.envLoading.has(mapId) || this.envDisposed) return;
     this.envLoading.add(mapId);
     void this.environmentLibrary
@@ -2048,7 +2048,7 @@ export class Game implements ZombieHost, DestinyHost {
           this.world.scene.environment = target.texture;
           this.world.scene.environmentIntensity = ENVIRONMENT_INTENSITY[mapId];
           this.viewModel.scene.environment = target.texture;
-          this.viewModel.scene.environmentIntensity = 0.52;
+          this.viewModel.scene.environmentIntensity = 0.78;
         }
       })
       .catch(() => {

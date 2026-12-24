@@ -383,15 +383,15 @@ export class World {
 
   private setupLights(): void {
     const isShipment = this.mapId === 'shipment';
-    // Shipment's tall container stacks get slightly softer overhead fill without blowing out the deck.
-    const ambient = new THREE.AmbientLight('#9cb4ca', isShipment ? 0.28 : 0.22);
+    // Bright airy daylight fill so shadows stay readable on both desktop and mobile Low tier.
+    const ambient = new THREE.AmbientLight('#b0c6dc', isShipment ? 0.44 : 0.36);
     this.scene.add(ambient);
 
-    const hemi = new THREE.HemisphereLight('#a4bed6', isShipment ? '#3f4c58' : '#3d4c59', isShipment ? 0.78 : 0.62);
+    const hemi = new THREE.HemisphereLight('#c0d6eb', isShipment ? '#4c5b69' : '#4b5b6b', isShipment ? 1.05 : 0.9);
     this.scene.add(hemi);
 
-    // Lower ~30 degree warm-white key light for soft directional sculpting without harsh glare.
-    const sun = new THREE.DirectionalLight(isShipment ? '#ffeed8' : '#ffefd6', isShipment ? 1.55 : 1.68);
+    // Lower ~30 degree warm-white key light for clear Destiny 2 daylight sculpting.
+    const sun = new THREE.DirectionalLight(isShipment ? '#fff0dc' : '#fff2dc', isShipment ? 2.15 : 2.25);
     sun.position.set(26, isShipment ? 24 : 22, 28);
     sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
@@ -408,11 +408,11 @@ export class World {
     sun.shadow.normalBias = 0.02;
     this.scene.add(sun, sun.target);
 
-    const fill = new THREE.DirectionalLight('#6e95b8', isShipment ? 0.2 : 0.18);
+    const fill = new THREE.DirectionalLight('#7ea6c9', isShipment ? 0.28 : 0.24);
     fill.position.set(-30, 18, -26);
     this.scene.add(fill);
 
-    const rim = new THREE.DirectionalLight('#63a2c4', isShipment ? 0.2 : 0.18);
+    const rim = new THREE.DirectionalLight('#72b2d4', isShipment ? 0.26 : 0.24);
     rim.position.set(-28, 20, -30);
     this.scene.add(rim);
   }
@@ -427,12 +427,12 @@ export class World {
         if (ambient.userData.baseIntensity === undefined) {
           ambient.userData.baseIntensity = ambient.intensity;
         }
-        ambient.intensity = ambient.userData.baseIntensity * (low ? 1.45 : 1);
+        ambient.intensity = ambient.userData.baseIntensity * (low ? 1.65 : 1);
       } else if (hemi.isHemisphereLight) {
         if (hemi.userData.baseIntensity === undefined) {
           hemi.userData.baseIntensity = hemi.intensity;
         }
-        hemi.intensity = hemi.userData.baseIntensity * (low ? 1.35 : 1);
+        hemi.intensity = hemi.userData.baseIntensity * (low ? 1.5 : 1);
       } else if (dir.isDirectionalLight && !dir.castShadow) {
         if (dir.userData.baseIntensity === undefined) {
           dir.userData.baseIntensity = dir.intensity;
