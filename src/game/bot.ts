@@ -30,6 +30,7 @@ import type {
   WeaponId,
 } from './types';
 import type { BotAnimEvent, BotRig } from './characterModel';
+import type { CharacterVariant } from './exigentCharacter';
 import { createBotRig } from './characterModel';
 
 type BotMode = 'advance' | 'investigate' | 'chase' | 'strafe' | 'hold';
@@ -61,6 +62,7 @@ export class Bot implements Combatant {
   throwableId: ThrowableId;
   skillId: SkillId;
   readonly lane: BotLane;
+  readonly characterVariant: CharacterVariant;
   rig: BotRig;
   readonly vitals: VitalsSystem;
   private homeX: number;
@@ -168,6 +170,8 @@ export class Bot implements Combatant {
     this.def = WEAPONS[weaponId];
     this.classId = classId;
     this.destinyEnemy = destinyEnemy;
+    // de-castle uses the knight armor character; every other mode keeps the standard Exigent model.
+    this.characterVariant = !destinyEnemy && game.world.mapId === 'de-castle' ? 'castle' : 'exigent';
     const classDef = TDM_CLASSES[classId];
     this.throwableId = classDef.throwableId;
     this.throwableCount = destinyEnemy ? 0 : classDef.throwableCount;
@@ -183,7 +187,7 @@ export class Bot implements Combatant {
     this.yaw = yaw;
     this.scanSeed = Math.random() * 10;
     this.zigzagPhase = Math.random() * Math.PI * 2;
-    this.rig = createBotRig(team, weaponId, !destinyEnemy);
+    this.rig = createBotRig(team, weaponId, !destinyEnemy, this.characterVariant);
     this.bindRigEvents();
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;
@@ -219,7 +223,7 @@ export class Bot implements Combatant {
   refreshExigentVisual(): void {
     if (this.destinyEnemy || this.rigHasExigentVisual()) return;
     this.rig.root.parent?.remove(this.rig.root);
-    this.rig = createBotRig(this.team, this.weaponId, true);
+    this.rig = createBotRig(this.team, this.weaponId, true, this.characterVariant);
     this.bindRigEvents();
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;
@@ -310,7 +314,7 @@ export class Bot implements Combatant {
       const mesh = obj as THREE.Mesh;
       if (mesh.geometry && !mesh.geometry.userData?.shared) mesh.geometry.dispose();
     });
-    this.rig = createBotRig(this.team, weaponId, !this.destinyEnemy);
+    this.rig = createBotRig(this.team, weaponId, !this.destinyEnemy, this.characterVariant);
     this.bindRigEvents();
     this.rig.root.position.set(this.x, this.y, this.z);
     this.rig.root.rotation.y = this.yaw;

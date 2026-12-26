@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import exigentUrl from '../assets/models/exigentdestiny_2.glb?url';
+import armorCastleUrl from '../assets/models/armor_castle.glb?url';
 import type { Team } from './types';
 
 /**
@@ -80,6 +81,12 @@ const BONE_TOKENS: Record<BoneKey, string> = {
 const BONE_KEYS = Object.keys(BONE_TOKENS) as BoneKey[];
 const SPINE_KEYS: readonly BoneKey[] = ['spine', 'spine1', 'spine2', 'spine4'];
 
+export type CharacterVariant = 'exigent' | 'castle';
+const CHARACTER_URLS: Record<CharacterVariant, string> = {
+  exigent: exigentUrl,
+  castle: armorCastleUrl,
+};
+
 const TEAM_HIGHLIGHT: Record<Team, string> = { blue: '#3aa8ff', red: '#ff3549' };
 export const EXIGENT_HIGHLIGHT_LAYER = 4;
 const TARGET_HEIGHT = 1.82;
@@ -108,10 +115,13 @@ interface TemplateData {
   armLengths: { r: [number, number]; l: [number, number] };
 }
 
-let template: TemplateData | null = null;
-let loadStarted = false;
-let loadFailed = false;
-const readyCallbacks = new Set<() => void>();
+const templates: Partial<Record<CharacterVariant, TemplateData>> = {};
+const loadStarted: Record<CharacterVariant, boolean> = { exigent: false, castle: false };
+const loadFailed: Record<CharacterVariant, boolean> = { exigent: false, castle: false };
+const readyCallbacks: Record<CharacterVariant, Set<() => void>> = {
+  exigent: new Set(),
+  castle: new Set(),
+};
 
 function findBone(scene: THREE.Object3D, token: string): THREE.Bone | null {
   let found: THREE.Bone | null = null;
@@ -247,18 +257,25 @@ function buildEmissiveMask(source: THREE.Texture): THREE.CanvasTexture | null {
 }
 
 /** Fresnel team-coloured rim glow so dark armour stays readable in shadowed maps. */
-function applyTeamRim(mat: THREE.MeshStandardMaterial, team: Team, color: THREE.Color): void {
+function applyTeamRim(
+  mat: THREE.MeshStandardMaterial,
+  team: Team,
+  color: THREE.Color,
+  strength = 0.42,
+): void {
   const rimUniform = { value: color.clone() };
+  const strengthUniform = { value: strength };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRimColor = rimUniform;
+    shader.uniforms.uRimStrength = strengthUniform;
     shader.fragmentShader =
-      'uniform vec3 uRimColor;\n' +
+      'uniform vec3 uRimColor;\nuniform float uRimStrength;\n' +
       shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
          float exigentNdv = clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0);
          float exigentRim = pow(1.0 - exigentNdv, 2.3);
-         totalEmissiveRadiance += uRimColor * exigentRim * 0.42;`,
+         totalEmissiveRadiance += uRimColor * exigentRim * uRimStrength;`,
       );
   };
   mat.customProgramCacheKey = () => `exigent-team-rim-${team}`;
@@ -306,7 +323,100 @@ function convertMaterials(root: THREE.Object3D): Record<Team, Map<string, THREE.
   return teamMaterials;
 }
 
-function buildTemplate(gltfScene: THREE.Group): TemplateData {
+/** Hue-rotate the authored blue cloth (tabard / cape / plume) to crimson for the Red team. */
+function recolourArmorMap(source: THREE.Texture, team: Team): THREE.CanvasTexture | null {
+  if (team === 'blue') return null;
+  const canvas = drawSourceToCanvas(source);
+  if (!canvas) return null;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = img.data;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 8) continue;
+    const r = data[i] / 255;
+    const g = data[i + 1] / 255;
+    const b = data[i + 2] / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const delta = max - min;
+    if (delta < 1e-5) continue;
+    let hue: number;
+    if (max === r) hue = ((g - b) / delta) % 6;
+    else if (max === g) hue = (b - r) / delta + 2;
+    else hue = (r - g) / delta + 4;
+    hue *= 60;
+    if (hue < 0) hue += 360;
+    const sat = max > 0 ? delta / max : 0;
+    if (hue >= 185 && hue <= 278 && sat > 0.18 && max > 0.07) {
+      const newHue = (((hue - 225) * 0.35 + 350) % 360 + 360) % 360;
+      const newSat = Math.min(1, sat * 1.08);
+      const newVal = Math.min(1, max * 1.12 + 0.02);
+      const c = newVal * newSat;
+      const h6 = newHue / 60;
+      const x = c * (1 - Math.abs((h6 % 2) - 1));
+      const m = newVal - c;
+      let rr = 0;
+      let gg = 0;
+      let bb = 0;
+      if (h6 < 1) { rr = c; gg = x; }
+      else if (h6 < 2) { rr = x; gg = c; }
+      else if (h6 < 3) { gg = c; bb = x; }
+      else if (h6 < 4) { gg = x; bb = c; }
+      else if (h6 < 5) { rr = x; bb = c; }
+      else { rr = c; bb = x; }
+      data[i] = Math.round(Math.min(1, rr + m) * 255);
+      data[i + 1] = Math.round(Math.min(1, gg + m) * 255);
+      data[i + 2] = Math.round(Math.min(1, bb + m) * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return makeCanvasTexture(canvas, source, THREE.SRGBColorSpace);
+}
+
+/** Materials for the de-castle knight armor: baked PBR atlas + team cloth recolour + subtle rim. */
+function convertArmorMaterials(root: THREE.Object3D): Record<Team, Map<string, THREE.Material>> {
+  const teamMaterials: Record<Team, Map<string, THREE.Material>> = {
+    blue: new Map(),
+    red: new Map(),
+  };
+  const seen = new Set<THREE.Material>();
+  root.traverse((obj) => {
+    const mesh = obj as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh && !(obj as THREE.Mesh).isMesh) return;
+    if (mesh.geometry) mesh.geometry.userData.shared = true;
+    const sourceMat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
+    if (!sourceMat) return;
+    const matName = sourceMat.name || 'armor_knight';
+    mesh.userData.exigentMatName = matName;
+    if (seen.has(sourceMat)) return;
+    seen.add(sourceMat);
+    const baseMap = sourceMat.map ?? null;
+    const redMap = baseMap ? recolourArmorMap(baseMap, 'red') : null;
+    for (const team of ['blue', 'red'] as const) {
+      const color = new THREE.Color(TEAM_HIGHLIGHT[team]);
+      const mat = new THREE.MeshStandardMaterial({
+        name: `${matName}_${team}`,
+        map: team === 'blue' ? baseMap : redMap ?? baseMap,
+        normalMap: sourceMat.normalMap ?? null,
+        normalScale: new THREE.Vector2(1, 1),
+        roughnessMap: sourceMat.roughnessMap ?? null,
+        metalnessMap: sourceMat.metalnessMap ?? null,
+        roughness: 0.85,
+        metalness: 0.55,
+        envMapIntensity: 1.05,
+        side: THREE.FrontSide,
+      });
+      mat.emissive.set('#000000');
+      mat.emissiveIntensity = 0;
+      applyTeamRim(mat, team, color, 0.2);
+      teamMaterials[team].set(matName, mat);
+    }
+  });
+  return teamMaterials;
+}
+
+function buildTemplate(gltfScene: THREE.Group, variant: CharacterVariant = 'exigent'): TemplateData {
   gltfScene.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(gltfScene);
   const minY = Number.isFinite(bounds.min.y) ? bounds.min.y : 0;
@@ -388,7 +498,7 @@ function buildTemplate(gltfScene: THREE.Group): TemplateData {
     l: [dist('lUpper', 'lFore'), dist('lFore', 'lHand')] as [number, number],
   };
 
-  const teamMaterials = convertMaterials(gltfScene);
+  const teamMaterials = variant === 'castle' ? convertArmorMaterials(gltfScene) : convertMaterials(gltfScene);
 
   return {
     scene: gltfScene,
@@ -402,47 +512,66 @@ function buildTemplate(gltfScene: THREE.Group): TemplateData {
   };
 }
 
-export function preloadExigentCharacter(onReady?: () => void): void {
+function preloadCharacterVariant(variant: CharacterVariant, onReady?: () => void): void {
   if (onReady) {
-    if (template) {
+    if (templates[variant]) {
       onReady();
       return;
     }
-    if (!loadFailed) readyCallbacks.add(onReady);
+    if (!loadFailed[variant]) readyCallbacks[variant].add(onReady);
   }
-  if (loadStarted || loadFailed || typeof window === 'undefined' || !document.createElement) return;
-  loadStarted = true;
+  if (loadStarted[variant] || loadFailed[variant] || typeof window === 'undefined' || !document.createElement) return;
+  loadStarted[variant] = true;
   const loader = new GLTFLoader();
+  const flush = () => {
+    const callbacks = [...readyCallbacks[variant]];
+    readyCallbacks[variant].clear();
+    for (const cb of callbacks) cb();
+  };
   loader.load(
-    exigentUrl,
+    CHARACTER_URLS[variant],
     (gltf) => {
       try {
-        template = buildTemplate(gltf.scene);
-        const callbacks = [...readyCallbacks];
-        readyCallbacks.clear();
-        for (const cb of callbacks) cb();
+        templates[variant] = buildTemplate(gltf.scene, variant);
+        flush();
       } catch (error) {
-        console.error('Failed to prepare Exigent character model', error);
-        loadFailed = true;
-        readyCallbacks.clear();
+        console.error(`Failed to prepare ${variant} character model`, error);
+        loadFailed[variant] = true;
+        flush();
       }
     },
     undefined,
     (error) => {
-      console.error('Failed to load Exigent character model', error);
-      loadFailed = true;
-      readyCallbacks.clear();
+      console.error(`Failed to load ${variant} character model`, error);
+      loadFailed[variant] = true;
+      flush();
     },
   );
 }
 
-export function isExigentCharacterReady(): boolean {
-  return !!template;
+export function preloadExigentCharacter(onReady?: () => void): void {
+  preloadCharacterVariant('exigent', onReady);
 }
 
-export function createExigentCharacter(team: Team): ExigentCharacterInstance | null {
-  if (!template) return null;
-  const tpl = template;
+/** Lazy-load the de-castle knight armor character (never fetched by other maps). */
+export function preloadCastleCharacter(): Promise<void> {
+  return new Promise((resolve) => preloadCharacterVariant('castle', () => resolve()));
+}
+
+export function isExigentCharacterReady(): boolean {
+  return !!templates.exigent;
+}
+
+export function isCastleCharacterReady(): boolean {
+  return !!templates.castle;
+}
+
+export function createExigentCharacter(
+  team: Team,
+  variant: CharacterVariant = 'exigent',
+): ExigentCharacterInstance | null {
+  const tpl = templates[variant];
+  if (!tpl) return null;
   const root = cloneSkeleton(tpl.scene) as THREE.Group;
   root.position.set(0, 0, 0);
   root.rotation.set(0, 0, 0);
@@ -456,6 +585,12 @@ export function createExigentCharacter(team: Team): ExigentCharacterInstance | n
     const currentMat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.Material | undefined;
     const matName = (mesh.userData.exigentMatName as string | undefined) ?? currentMat?.name;
     if (matName && materials.has(matName)) mesh.material = materials.get(matName)!;
+    if (variant === 'castle' && mesh.name.toLowerCase().includes('fp_arms')) {
+      // First-person arms are exported as a second skinned mesh sharing the skeleton;
+      // full-body bots only draw the complete armor mesh.
+      mesh.visible = false;
+      return;
+    }
     mesh.frustumCulled = false;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -719,9 +854,13 @@ export interface ExigentFirstPersonArms {
 const FP_ARM_TOKEN_KEYS = ['rUpper', 'rFore', 'rHand', 'lUpper', 'lFore', 'lHand'] as const;
 type FpArmKey = (typeof FP_ARM_TOKEN_KEYS)[number];
 
-export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms | null {
-  if (!template) return null;
-  const tpl = template;
+export function createExigentFirstPersonArms(
+  team: Team,
+  variant: CharacterVariant = 'exigent',
+): ExigentFirstPersonArms | null {
+  const tpl = templates[variant];
+  if (!tpl) return null;
+  const isCastle = variant === 'castle';
   const root = cloneSkeleton(tpl.scene) as THREE.Group;
   const materials = tpl.teamMaterials[team];
 
@@ -732,7 +871,10 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
     if (!mesh.isSkinnedMesh) return;
     const currentMat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.Material | undefined;
     const matName = (mesh.userData.exigentMatName as string | undefined) ?? currentMat?.name ?? '';
-    const keep = matName === 'arms' || matName === 'hands';
+    const meshName = mesh.name.toLowerCase();
+    const keep = isCastle
+      ? meshName.includes('fp_arms') || meshName.includes('armor_fp')
+      : matName === 'arms' || matName === 'hands';
     mesh.visible = keep;
     if (!keep) return;
     if (materials.has(matName)) {
@@ -740,11 +882,16 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
       const fpMat = baseMat.clone() as THREE.MeshStandardMaterial;
       fpMat.onBeforeCompile = baseMat.onBeforeCompile;
       fpMat.customProgramCacheKey = baseMat.customProgramCacheKey;
-      fpMat.envMapIntensity = 0.28;
-      fpMat.roughness = 0.82;
-      fpMat.metalness = 0.2;
-      fpMat.emissiveIntensity = 0.75;
-      fpMat.color.multiplyScalar(0.38);
+      fpMat.envMapIntensity = 0.34;
+      if (isCastle) {
+        fpMat.emissiveIntensity = 0;
+        fpMat.color.multiplyScalar(0.68);
+      } else {
+        fpMat.roughness = 0.82;
+        fpMat.metalness = 0.2;
+        fpMat.emissiveIntensity = 0.75;
+        fpMat.color.multiplyScalar(0.38);
+      }
       armMaterialClones.push(fpMat);
       mesh.material = fpMat;
     }
@@ -791,12 +938,31 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
   const flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
   const restQuatView = {} as Record<FpArmKey, THREE.Quaternion>;
   const restDirView = {} as Record<FpArmKey, THREE.Vector3>;
+  // Limb axis in each bone's LOCAL rest space, derived from the actual child bone
+  // position. Exigent's ValveBiped rigs happen to use local +X along the arm; our
+  // Blender-exported armor rig uses a different bone roll, so hard-coding +X would
+  // twist the knight gauntlets. Deriving it works for both skeletons.
+  const rawRestQuat = {} as Record<FpArmKey, THREE.Quaternion>;
   for (const key of FP_ARM_TOKEN_KEYS) {
-    const q = rawQuat(tpl.boneNameByKey[key], new THREE.Quaternion());
+    rawRestQuat[key] = rawQuat(tpl.boneNameByKey[key], new THREE.Quaternion());
+    const q = rawRestQuat[key].clone();
     q.premultiply(flip);
     restQuatView[key] = q;
-    restDirView[key] = new THREE.Vector3(1, 0, 0).applyQuaternion(q).normalize();
   }
+  const limbLocalAxis = (key: FpArmKey, childKey: FpArmKey): THREE.Vector3 => {
+    const from = rawPos(tpl.boneNameByKey[key]);
+    const to = rawPos(tpl.boneNameByKey[childKey]);
+    const worldDir = to.sub(from);
+    if (worldDir.lengthSq() < 1e-10) return new THREE.Vector3(1, 0, 0);
+    worldDir.normalize();
+    return worldDir.applyQuaternion(rawRestQuat[key].clone().invert()).normalize();
+  };
+  restDirView.rUpper = limbLocalAxis('rUpper', 'rFore').applyQuaternion(restQuatView.rUpper).normalize();
+  restDirView.rFore = limbLocalAxis('rFore', 'rHand').applyQuaternion(restQuatView.rFore).normalize();
+  restDirView.lUpper = limbLocalAxis('lUpper', 'lFore').applyQuaternion(restQuatView.lUpper).normalize();
+  restDirView.lFore = limbLocalAxis('lFore', 'lHand').applyQuaternion(restQuatView.lFore).normalize();
+  restDirView.rHand = new THREE.Vector3(1, 0, 0).applyQuaternion(restQuatView.rHand).normalize();
+  restDirView.lHand = new THREE.Vector3(1, 0, 0).applyQuaternion(restQuatView.lHand).normalize();
   const rawUpperR = rawPos(tpl.boneNameByKey.rUpper);
   const rawForeR = rawPos(tpl.boneNameByKey.rFore);
   const rawHandR = rawPos(tpl.boneNameByKey.rHand);
@@ -1025,11 +1191,15 @@ export function createExigentFirstPersonArms(team: Team): ExigentFirstPersonArms
 }
 
 /** Pre-compile Exigent materials/textures while still in the menu so matches do not hitch. */
-export function warmupExigentRenderer(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void {
-  if (!template) return;
+export function warmupExigentRenderer(
+  renderer: THREE.WebGLRenderer,
+  camera: THREE.Camera,
+  variant: CharacterVariant = 'exigent',
+): void {
+  if (!templates[variant]) return;
   const scene = new THREE.Scene();
-  const blue = createExigentCharacter('blue');
-  const red = createExigentCharacter('red');
+  const blue = createExigentCharacter('blue', variant);
+  const red = createExigentCharacter('red', variant);
   if (!blue) return;
   scene.add(blue.root);
   if (red) scene.add(red.root);

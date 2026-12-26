@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { AudioManager, audioEngine } from './audio';
 import { Bot } from './bot';
-import { EXIGENT_HIGHLIGHT_LAYER, preloadExigentCharacter, warmupExigentRenderer } from './exigentCharacter';
+import {
+  EXIGENT_HIGHLIGHT_LAYER,
+  preloadCastleCharacter,
+  preloadExigentCharacter,
+  warmupExigentRenderer,
+} from './exigentCharacter';
 import { HoloOutlineRenderer } from './holoOutline';
 import { gateFrame } from './frameLimit';
 import { setGeometryDetail } from './geometryKit';
@@ -789,6 +794,9 @@ export class Game implements ZombieHost, DestinyHost {
         await this.warmModeRigsForLoading('destiny');
       } else {
         warmupExigentRenderer(this.renderer, this.camera);
+        if (cfg.mapId === 'de-castle') {
+          warmupExigentRenderer(this.renderer, this.camera, 'castle');
+        }
       }
       // Compile the active post-processing pass shaders (AA / bloom / N8AO / grading / output).
       if (this.usePostFX && this.postFX) {
@@ -809,7 +817,11 @@ export class Game implements ZombieHost, DestinyHost {
     if (mapId === 'de-castle') {
       // GLB maps need an async fetch before the synchronous World constructor can clone the scene.
       // The castle-only steampunk SMG variant loads in parallel (other maps never fetch it).
-      await Promise.all([preloadCastleGltf(this.castleVariant()), preloadCastleSmgModel()]);
+      await Promise.all([
+        preloadCastleGltf(this.castleVariant()),
+        preloadCastleSmgModel(),
+        preloadCastleCharacter(),
+      ]);
     }
     this.setMap(mapId);
   }

@@ -11,6 +11,7 @@ import type { SkillId, TdmClassId, Team, WeaponId } from './types';
 import {
   createExigentCharacter,
   preloadExigentCharacter,
+  type CharacterVariant,
   type ExigentCharacterInstance,
 } from './exigentCharacter';
 import { buildGunModel, type GunParts } from './weaponModels';
@@ -390,7 +391,12 @@ preloadExigentCharacter();
 
 const botBoneTemplateCache = new Map<Team, BotBoneTemplates>();
 
-export function createBotRig(team: Team, weaponId: WeaponId, useExigentVisual = false): BotRig {
+export function createBotRig(
+  team: Team,
+  weaponId: WeaponId,
+  useExigentVisual = false,
+  characterVariant: CharacterVariant = 'exigent',
+): BotRig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -414,7 +420,8 @@ export function createBotRig(team: Team, weaponId: WeaponId, useExigentVisual = 
   let armRight: ArticulatedArm;
   let armLeft: ArticulatedArm;
   const exigentVisual: ExigentCharacterInstance | null = useExigentVisual
-    ? createExigentCharacter(team)
+    ? createExigentCharacter(team, characterVariant) ??
+      (characterVariant !== 'exigent' ? createExigentCharacter(team, 'exigent') : null)
     : null;
 
   const cached = botBoneTemplateCache.get(team);

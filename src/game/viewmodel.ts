@@ -602,7 +602,10 @@ export class ViewModel {
       this.firstPersonArms.dispose();
       this.firstPersonArms = null;
     }
-    const firstPersonArms = createExigentFirstPersonArms(team);
+    const variant = this.mapId === 'de-castle' ? 'castle' : 'exigent';
+    const firstPersonArms =
+      createExigentFirstPersonArms(team, variant) ??
+      (variant !== 'exigent' ? createExigentFirstPersonArms(team, 'exigent') : null);
     if (!firstPersonArms) return;
     this.firstPersonArms = firstPersonArms;
     this.scene.add(firstPersonArms.root);
@@ -669,7 +672,10 @@ export class ViewModel {
       this.rimLight.color.set('#a8ecff');
       this.rimLight.intensity = 0.78;
     }
-    if (mapChanged && this.weapons.has('smg')) this.rebuildWeapon('smg');
+    if (mapChanged) {
+      this.syncFirstPersonArms(this.team);
+      if (this.weapons.has('smg')) this.rebuildWeapon('smg');
+    }
   }
 
   /** Keep 3D optic reticles at fixed screen-pixel sizes at any resolution/distance while following the gun model. */
