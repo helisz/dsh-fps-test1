@@ -173,12 +173,47 @@ const SKY_FRAG = /* glsl */ `
   uniform vec3 lowColor;
   uniform vec3 sunDir;
   uniform vec3 sunColor;
+  uniform float cloudAmount;
+  uniform vec3 cloudColor;
   varying vec3 vWorldDir;
+
+  float skyHash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  }
+  float skyNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = skyHash(i);
+    float b = skyHash(i + vec2(1.0, 0.0));
+    float c = skyHash(i + vec2(0.0, 1.0));
+    float d = skyHash(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+  float skyFbm(vec2 p) {
+    float v = 0.56 * skyNoise(p);
+    p = p * 2.03 + vec2(7.1, 3.3);
+    v += 0.29 * skyNoise(p);
+    p = p * 2.11 + vec2(2.7, 5.1);
+    v += 0.15 * skyNoise(p);
+    return v;
+  }
+
   void main() {
     vec3 dir = normalize(vWorldDir);
     float h = dir.y;
     vec3 col = mix(horizonColor, topColor, smoothstep(0.0, 0.58, h));
     col = mix(lowColor, col, smoothstep(-0.22, 0.02, h));
+    if (cloudAmount > 0.001) {
+      vec2 cuv = dir.xz / (max(h, 0.0) + 0.32);
+      float c1 = skyFbm(cuv * 1.15 + vec2(1.7, 4.2));
+      float c2 = skyFbm(cuv * 2.65 + vec2(8.3, 1.1));
+      float cloud = smoothstep(0.5, 0.8, c1 * 0.78 + c2 * 0.22);
+      float band = smoothstep(0.02, 0.24, h) * (1.0 - smoothstep(0.58, 0.92, h));
+      float sunSide = smoothstep(-0.25, 0.75, dot(dir, normalize(sunDir)));
+      vec3 cloudLit = mix(cloudColor * 0.68, cloudColor, sunSide);
+      col = mix(col, cloudLit, cloud * band * cloudAmount * 0.72);
+    }
     // Soft Destiny-style atmospheric sun scattering (wide haze + gentle core halo).
     float sunDot = max(dot(dir, normalize(sunDir)), 0.0);
     float wideGlow = pow(sunDot, 7.0) * 0.16;
@@ -218,6 +253,21 @@ export class World {
   private destinyGateBarrier: THREE.Mesh | null = null;
   private debugGroup: THREE.Group | null = null;
   private elapsed = 0;
+  private castleFlicker: Array<{
+    light: THREE.PointLight;
+    base: number;
+    speed: number;
+    phase: number;
+    sprite: THREE.Sprite;
+    spriteBase: number;
+  }> = [];
+  private castleWindowGlows: Array<{ sprite: THREE.Sprite; base: number; phase: number }> = [];
+  private castleDust: {
+    points: THREE.Points;
+    positions: Float32Array;
+    base: Float32Array;
+    phase: Float32Array;
+  } | null = null;
 
   constructor(mapId: MapId = 'ice-arena', placeholder = false, castleVariant: CastleVariant = 'desktop') {
     this.mapId = mapId;
@@ -287,8 +337,8 @@ export class World {
       });
     } else if (mapId === 'de-castle') {
       this.spawns = CASTLE_TEAM_SPAWNS;
-      this.scene.background = new THREE.Color('#9cb6cc');
-      this.scene.fog = new THREE.FogExp2(0xa9bfd0, 0.0038);
+      this.scene.background = new THREE.Color('#93acc4');
+      this.scene.fog = new THREE.FogExp2(0xb4bfc4, 0.0044);
       this.setupCastleLights();
       this.buildSky();
       this.buildCastleColliders();
@@ -419,45 +469,252 @@ export class World {
     });
   }
 
-  /** Daylight + a few warm point lights matching the authored Blender lighting. */
+  /**
+   * Warm late-afternoon daylight rig for DE Castle: golden key light + cool sky fill,
+   * tighter soft-shadow frustum, flickering torches/forge with additive halos, window
+   * glow and drifting sunlit dust. Only used by de-castle; other maps keep their own rig.
+   */
   private setupCastleLights(): void {
-    const ambient = new THREE.AmbientLight('#c7d6e5', 0.5);
+    const ambient = new THREE.AmbientLight('#8ea6bd', 0.24);
     this.scene.add(ambient);
-    const hemi = new THREE.HemisphereLight('#d4e4f2', '#7d7261', 1.08);
+    const hemi = new THREE.HemisphereLight('#b9d5ef', '#6e5b45', 0.68);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight('#fff1dc', 2.75);
-    sun.position.set(-9, 27, 24);
+
+    const sun = new THREE.DirectionalLight('#ffd3a0', 2.78);
+    sun.position.set(-13, 22, 20);
     sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const cam = sun.shadow.camera;
-    cam.left = -34;
-    cam.right = 34;
-    cam.top = 34;
-    cam.bottom = -34;
+    // Playable castle footprint is 50m; keep the shadow frustum tight for crisp texels.
+    cam.left = -27;
+    cam.right = 27;
+    cam.top = 27;
+    cam.bottom = -27;
     cam.near = 1;
-    cam.far = 120;
-    sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.02;
+    cam.far = 110;
+    // Changing OrthographicCamera bounds does not refresh the projection matrix by itself;
+    // without this the shadow map stays at the default 10m box around the origin.
+    cam.updateProjectionMatrix();
+    sun.shadow.bias = -0.00035;
+    sun.shadow.normalBias = 0.028;
     this.scene.add(sun, sun.target);
-    const fill = new THREE.DirectionalLight('#94b3d0', 0.34);
-    fill.position.set(28, 16, -22);
+
+    const fill = new THREE.DirectionalLight('#7ea6d8', 0.46);
+    fill.position.set(26, 15, -20);
     this.scene.add(fill);
-    const rim = new THREE.DirectionalLight('#a8cce2', 0.26);
-    rim.position.set(20, 18, -28);
+    const rim = new THREE.DirectionalLight('#ffc28f', 0.28);
+    rim.position.set(16, 11, -24);
     this.scene.add(rim);
-    // Warm torch/forge pools (no shadows, short range, mobile friendly).
-    const pointSpecs: Array<[number, number, number, number, number, string]> = [
-      [-9.6, 2.7, 5.6, 7, 13, '#ffad5e'], // B hall east torches
-      [-9.6, 2.7, 11.8, 7, 13, '#ffad5e'],
-      [23.9, 2.0, 7.75, 9, 12, '#ff7a2c'], // Blacksmith forge
-      [0.5, 3.0, -8.9, 5, 11, '#ffad5e'], // Well/Middle arch torches
+
+    // Warm torch/forge pools with flicker + additive glow halos (no shadow cost).
+    const makeGlowTexture = (inner: string, mid: string): THREE.CanvasTexture | null => {
+      if (typeof document === 'undefined') return null;
+      const canvas = document.createElement('canvas');
+      canvas.width = 96;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      const grad = ctx.createRadialGradient(48, 48, 0, 48, 48, 48);
+      grad.addColorStop(0, inner);
+      grad.addColorStop(0.32, mid);
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 96, 96);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.userData.disposeWithWorld = true;
+      return tex;
+    };
+    const torchGlowTex = makeGlowTexture('rgba(255, 214, 156, 0.9)', 'rgba(255, 138, 62, 0.42)');
+    const torchGlowMat = torchGlowTex
+      ? this.track(
+          new THREE.SpriteMaterial({
+            map: torchGlowTex,
+            color: '#ffd7a6',
+            blending: THREE.AdditiveBlending,
+            transparent: true,
+            opacity: 0.52,
+            depthWrite: false,
+            fog: false,
+          }),
+        )
+      : null;
+
+    const pointSpecs: Array<[number, number, number, number, number, string, number, number]> = [
+      // x, y, z, intensity, range, color, halo scale, flicker speed
+      [-9.45, 2.95, 5.6, 9.5, 14, '#ffa352', 2.5, 7.1], // B hall torches
+      [-9.45, 2.95, 11.8, 9.5, 14, '#ffa352', 2.5, 8.3],
+      [23.85, 2.1, 7.75, 13.5, 17, '#ff7228', 4.2, 5.7], // Blacksmith forge
+      [0.5, 3.15, -8.85, 8.5, 12.5, '#ffa859', 2.3, 9.4], // Well / middle arch
+      [1.9, 3.45, 17.55, 7.5, 12, '#ffad5e', 2.2, 8.8], // South gatehouse torches
     ];
-    for (const [x, y, z, intensity, distance, color] of pointSpecs) {
+    let idx = 0;
+    for (const [x, y, z, intensity, distance, color, haloScale, speed] of pointSpecs) {
       const light = new THREE.PointLight(color, intensity, distance, 2);
       light.position.set(x, y, z);
       light.castShadow = false;
       this.scene.add(light);
+      if (!torchGlowMat) continue;
+      const sprite = new THREE.Sprite(torchGlowMat);
+      sprite.position.set(x, y, z);
+      sprite.scale.set(haloScale, haloScale, 1);
+      sprite.renderOrder = 3;
+      sprite.frustumCulled = false;
+      sprite.userData.collisionType = 'VisualOnly';
+      this.scene.add(sprite);
+      this.castleFlicker.push({
+        light,
+        base: intensity,
+        speed,
+        phase: idx * 1.7 + 0.4,
+        sprite,
+        spriteBase: haloScale,
+      });
+      idx++;
+    }
+
+    // Extra torch flame halos (single additive Points draw call) for the remaining wall sconces.
+    if (torchGlowMat) {
+      const extraFlames: Array<[number, number, number, number]> = [
+        [-9.32, 3.15, 5.6, 0.55],
+        [-9.32, 3.15, 11.8, 0.55],
+        [0.8, 3.3, 17.75, 0.5],
+        [3.2, 3.3, 17.75, 0.5],
+        [18.0, 3.15, 1.9, 0.45],
+        [18.0, 3.15, 0.1, 0.45],
+        [14.88, 2.8, -1.1, 0.45],
+        [14.88, 2.8, 1.3, 0.45],
+        [-1.15, 3.65, -17.41, 0.5],
+        [7.6, 3.65, -17.41, 0.5],
+        [-3.6, 3.1, -7.46, 0.45],
+        [4.6, 3.1, -7.46, 0.45],
+        [-1.5, 3.3, 12.76, 0.45],
+        [5.1, 3.3, 12.76, 0.45],
+        [-17.75, 3.25, -12.6, 0.5],
+      ];
+      const geo = new THREE.BufferGeometry();
+      const pos = new Float32Array(extraFlames.length * 3);
+      const col = new Float32Array(extraFlames.length * 3);
+      extraFlames.forEach(([x, y, z, s], i) => {
+        pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+        col[i * 3] = s; col[i * 3 + 1] = s; col[i * 3 + 2] = s;
+      });
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const haloMat = this.track(
+        new THREE.PointsMaterial({
+          map: torchGlowTex,
+          color: '#ffc48a',
+          size: 0.62,
+          sizeAttenuation: true,
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          opacity: 0.5,
+          depthWrite: false,
+          fog: false,
+        }),
+      );
+      const halos = new THREE.Points(geo, haloMat);
+      halos.frustumCulled = false;
+      halos.renderOrder = 3;
+      halos.userData.collisionType = 'VisualOnly';
+      this.scene.add(halos);
+    }
+
+    // Soft window glow (rose & stained glass) to fake bloom on tiers without post-processing.
+    const windowGlowTex = makeGlowTexture('rgba(255, 236, 204, 0.85)', 'rgba(255, 190, 120, 0.34)');
+    if (windowGlowTex) {
+      const windowMat = this.track(
+        new THREE.SpriteMaterial({
+          map: windowGlowTex,
+          color: '#ffe0b4',
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          opacity: 0.3,
+          depthWrite: false,
+          fog: false,
+        }),
+      );
+      const lowDetail = getGeometryDetail() === 'low';
+      const windows: Array<[number, number, number, number]> = [
+        [-12.75, 5.15, 0.62, 3.4], // Rose window (north hall)
+        [-8.85, 5.05, 10.6, 3.0], // Rose window (east chapel)
+        ...(lowDetail
+          ? []
+          : ([
+              [-16.78, 2.35, 6.0, 3.0], // West stained-glass lancets
+              [-16.78, 2.35, 10.0, 3.0],
+              [-16.78, 2.35, 14.5, 3.0],
+            ] as Array<[number, number, number, number]>)),
+      ];
+      let wIdx = 0;
+      for (const [x, y, z, scale] of windows) {
+        const sprite = new THREE.Sprite(windowMat);
+        sprite.position.set(x, y, z);
+        sprite.scale.set(scale, scale, 1);
+        sprite.renderOrder = 2;
+        sprite.frustumCulled = false;
+        sprite.userData.collisionType = 'VisualOnly';
+        this.scene.add(sprite);
+        this.castleWindowGlows.push({ sprite, base: scale, phase: wIdx * 1.3 + 0.2 });
+        wIdx++;
+      }
+    }
+
+    // Drifting dust motes in the sunlit courtyard (one cheap additive Points draw call).
+    if (typeof document !== 'undefined' && getGeometryDetail() !== 'low') {
+      const c = document.createElement('canvas');
+      c.width = 32; c.height = 32;
+      const dctx = c.getContext('2d');
+      if (dctx) {
+        const dg = dctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+        dg.addColorStop(0, 'rgba(255, 240, 214, 0.9)');
+        dg.addColorStop(0.5, 'rgba(255, 224, 180, 0.28)');
+        dg.addColorStop(1, 'rgba(255, 224, 180, 0)');
+        dctx.fillStyle = dg;
+        dctx.fillRect(0, 0, 32, 32);
+        const dustTex = new THREE.CanvasTexture(c);
+        dustTex.colorSpace = THREE.SRGBColorSpace;
+        dustTex.userData.disposeWithWorld = true;
+        const COUNT = 160;
+        const positions = new Float32Array(COUNT * 3);
+        const base = new Float32Array(COUNT * 3);
+        const phase = new Float32Array(COUNT);
+        let seed = 0x1234567;
+        const rand = () => {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+        for (let i = 0; i < COUNT; i++) {
+          const x = (rand() * 2 - 1) * 17;
+          const z = (rand() * 2 - 1) * 16;
+          const y = 0.5 + rand() * 4.2;
+          base[i * 3] = x; base[i * 3 + 1] = y; base[i * 3 + 2] = z;
+          positions[i * 3] = x; positions[i * 3 + 1] = y; positions[i * 3 + 2] = z;
+          phase[i] = rand() * Math.PI * 2;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const mat = this.track(
+          new THREE.PointsMaterial({
+            map: dustTex,
+            color: '#ffe9c8',
+            size: 0.085,
+            sizeAttenuation: true,
+            blending: THREE.AdditiveBlending,
+            transparent: true,
+            opacity: 0.28,
+            depthWrite: false,
+            fog: false,
+          }),
+        );
+        const points = new THREE.Points(geo, mat);
+        points.frustumCulled = false;
+        points.renderOrder = 4;
+        points.userData.collisionType = 'VisualOnly';
+        this.scene.add(points);
+        this.castleDust = { points, positions, base, phase };
+      }
     }
   }
 
@@ -524,6 +781,7 @@ export class World {
 
   /** Compensates the missing IBL on low-tier / untextured environments with extra ambient + hemisphere fill. */
   setLowTierLighting(low: boolean): void {
+    const isCastle = this.mapId === 'de-castle';
     this.scene.traverse((obj) => {
       const ambient = obj as THREE.AmbientLight;
       const hemi = obj as THREE.HemisphereLight;
@@ -532,17 +790,17 @@ export class World {
         if (ambient.userData.baseIntensity === undefined) {
           ambient.userData.baseIntensity = ambient.intensity;
         }
-        ambient.intensity = ambient.userData.baseIntensity * (low ? 1.65 : 1);
+        ambient.intensity = ambient.userData.baseIntensity * (low ? (isCastle ? 1.25 : 1.65) : 1);
       } else if (hemi.isHemisphereLight) {
         if (hemi.userData.baseIntensity === undefined) {
           hemi.userData.baseIntensity = hemi.intensity;
         }
-        hemi.intensity = hemi.userData.baseIntensity * (low ? 1.5 : 1);
+        hemi.intensity = hemi.userData.baseIntensity * (low ? (isCastle ? 1.2 : 1.5) : 1);
       } else if (dir.isDirectionalLight && !dir.castShadow) {
         if (dir.userData.baseIntensity === undefined) {
           dir.userData.baseIntensity = dir.intensity;
         }
-        dir.intensity = low ? 0 : dir.userData.baseIntensity;
+        dir.intensity = low ? dir.userData.baseIntensity * (isCastle ? 0.55 : 0) : dir.userData.baseIntensity;
       }
     });
   }
@@ -561,17 +819,19 @@ export class World {
   private buildSky(): void {
     const isShipment = this.mapId === 'shipment';
     const isCastle = this.mapId === 'de-castle';
-    const sunDir = (isCastle ? new THREE.Vector3(-9, 27, 24) : new THREE.Vector3(26, isShipment ? 24 : 22, 28)).normalize();
+    const sunDir = (isCastle ? new THREE.Vector3(-13, 22, 20) : new THREE.Vector3(26, isShipment ? 24 : 22, 28)).normalize();
     const geo = new THREE.SphereGeometry(320, 24, 12);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color(isCastle ? '#2f5680' : isShipment ? '#2a3b4e' : '#1e334a') },
-        horizonColor: { value: new THREE.Color(isCastle ? '#aac2d6' : isShipment ? '#758899' : '#7f96aa') },
-        lowColor: { value: new THREE.Color(isCastle ? '#9aa9b5' : isShipment ? '#647686' : '#6c8296') },
+        topColor: { value: new THREE.Color(isCastle ? '#22517f' : isShipment ? '#2a3b4e' : '#1e334a') },
+        horizonColor: { value: new THREE.Color(isCastle ? '#c8c0b2' : isShipment ? '#758899' : '#7f96aa') },
+        lowColor: { value: new THREE.Color(isCastle ? '#8d989e' : isShipment ? '#647686' : '#6c8296') },
         sunDir: { value: sunDir },
-        sunColor: { value: new THREE.Color(isCastle ? '#ffe9ca' : isShipment ? '#ffe8cf' : '#ffecd2') },
+        sunColor: { value: new THREE.Color(isCastle ? '#ffcc95' : isShipment ? '#ffe8cf' : '#ffecd2') },
+        cloudAmount: { value: isCastle ? 0.66 : 0 },
+        cloudColor: { value: new THREE.Color(isCastle ? '#f3e7d6' : '#ffffff') },
       },
       vertexShader: SKY_VERT,
       fragmentShader: SKY_FRAG,
@@ -590,9 +850,9 @@ export class World {
       const ctx = c.getContext('2d');
       if (ctx) {
         const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-        grad.addColorStop(0, isCastle ? 'rgba(255, 236, 208, 0.46)' : isShipment ? 'rgba(255, 238, 212, 0.42)' : 'rgba(255, 242, 218, 0.5)');
-        grad.addColorStop(0.3, 'rgba(220, 232, 245, 0.18)');
-        grad.addColorStop(0.68, 'rgba(195, 214, 232, 0.05)');
+        grad.addColorStop(0, isCastle ? 'rgba(255, 228, 186, 0.62)' : isShipment ? 'rgba(255, 238, 212, 0.42)' : 'rgba(255, 242, 218, 0.5)');
+        grad.addColorStop(0.3, isCastle ? 'rgba(255, 208, 162, 0.26)' : 'rgba(220, 232, 245, 0.18)');
+        grad.addColorStop(0.68, isCastle ? 'rgba(255, 190, 140, 0.07)' : 'rgba(195, 214, 232, 0.05)');
         grad.addColorStop(1, 'rgba(195, 214, 232, 0.0)');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, 128, 128);
@@ -606,12 +866,12 @@ export class World {
             transparent: true,
             depthWrite: false,
             fog: false,
-            opacity: isShipment ? 0.58 : 0.68,
+            opacity: isShipment ? 0.58 : isCastle ? 0.82 : 0.68,
           }),
         );
         const glow = new THREE.Sprite(glowMat);
         glow.position.copy(sunDir).multiplyScalar(280);
-        glow.scale.set(150, 150, 1);
+        glow.scale.set(isCastle ? 195 : 150, isCastle ? 195 : 150, 1);
         glow.renderOrder = -99;
         glow.frustumCulled = false;
         glow.userData.collisionType = 'VisualOnly';
@@ -1465,6 +1725,40 @@ export class World {
         const light = this.destinyLights[i];
         light.intensity = 3.8 + Math.sin(t * 8.5 + i * 2.1) * 0.7 + Math.sin(t * 13.2 + i) * 0.35;
       }
+    }
+
+    if (this.castleFlicker.length > 0) {
+      for (let i = 0; i < this.castleFlicker.length; i++) {
+        const f = this.castleFlicker[i];
+        const flick =
+          0.88 +
+          0.08 * Math.sin(t * f.speed + f.phase) +
+          0.05 * Math.sin(t * f.speed * 2.37 + f.phase * 1.9);
+        f.light.intensity = f.base * flick;
+        const s = f.spriteBase * (0.9 + 0.14 * flick);
+        f.sprite.scale.set(s, s, 1);
+      }
+    }
+    if (this.castleWindowGlows.length > 0) {
+      for (let i = 0; i < this.castleWindowGlows.length; i++) {
+        const w = this.castleWindowGlows[i];
+        const s = w.base * (0.96 + 0.06 * Math.sin(t * 1.3 + w.phase));
+        w.sprite.scale.set(s, s, 1);
+      }
+    }
+    if (this.castleDust) {
+      const { points, positions, base, phase } = this.castleDust;
+      const count = phase.length;
+      for (let i = 0; i < count; i++) {
+        const p = phase[i];
+        const bx = base[i * 3];
+        const by = base[i * 3 + 1];
+        const bz = base[i * 3 + 2];
+        positions[i * 3] = bx + Math.sin(t * 0.24 + p) * 0.55 + Math.sin(t * 0.11 + p * 1.7) * 0.35;
+        positions[i * 3 + 1] = by + Math.sin(t * 0.18 + p * 1.3) * 0.35;
+        positions[i * 3 + 2] = bz + Math.cos(t * 0.2 + p * 0.8) * 0.55;
+      }
+      (points.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     }
   }
 

@@ -2006,7 +2006,12 @@ export class Game implements ZombieHost, DestinyHost {
   }
 
   private applyShadowQuality(): void {
-    const wantEnabled = this.gfx.shadows !== 'off';
+    const isCastle = this.world.mapId === 'de-castle';
+    // Castle lighting is built around sculpted daylight; on touch Low default (auto) it keeps
+    // a compact 1024 soft-shadow map instead of dropping shadows entirely. Explicit 'off' is respected.
+    const castleAutoLowShadow =
+      isCastle && this.touchMode && this.gfx.tier === 'low' && this.settings.shadows === 'auto';
+    const wantEnabled = this.gfx.shadows !== 'off' || castleAutoLowShadow;
     const wantType = THREE.PCFShadowMap;
     const shadowChanged =
       this.renderer.shadowMap.enabled !== wantEnabled || this.renderer.shadowMap.type !== wantType;
@@ -2014,7 +2019,14 @@ export class Game implements ZombieHost, DestinyHost {
     this.renderer.shadowMap.enabled = wantEnabled;
     this.renderer.shadowMap.type = wantType;
     if (wantEnabled) {
-      this.world.setShadowMapSize(this.gfx.shadows === 'high' ? 2048 : 1024);
+      const size = isCastle
+        ? this.gfx.tier === 'high'
+          ? 2048
+          : 1024
+        : this.gfx.shadows === 'high'
+          ? 2048
+          : 1024;
+      this.world.setShadowMapSize(size);
     }
     if (shadowChanged) {
       this.renderer.shadowMap.needsUpdate = true;
@@ -2039,16 +2051,27 @@ export class Game implements ZombieHost, DestinyHost {
       mapId === 'shipment' ||
       mapId === 'italian-town' ||
       mapId === 'de-castle';
+    const isCastle = mapId === 'de-castle';
+    // Castle gets IBL even on touch Low: its PBR stone/foliage otherwise renders flat and chalky.
+    const envAllowed = this.graphics !== 'low' || isCastle;
+    this.renderer.toneMappingExposure = isCastle ? 1.02 : 1.16;
+    this.postFX?.setMapStyle(mapId);
     this.postFX?.setColorGrading(isTdmMap);
     this.viewModel.setEnvironmentTone(mapId);
     // The first-person viewmodel always receives an environment map:
     // metallic gun surfaces otherwise go nearly black on Low tier / mobile GPUs.
     if (this.roomEnvironmentTexture) {
-      const vmHdr = isTdmMap && this.graphics !== 'low' ? this.envTargets.get(mapId)?.texture : null;
+      const vmHdr = isTdmMap && envAllowed ? this.envTargets.get(mapId)?.texture : null;
       this.viewModel.scene.environment = vmHdr ?? this.roomEnvironmentTexture;
-      this.viewModel.scene.environmentIntensity = vmHdr ? 0.78 : this.graphics === 'low' ? 0.45 : 0.55;
+      this.viewModel.scene.environmentIntensity = vmHdr
+        ? isCastle
+          ? 0.64
+          : 0.78
+        : this.graphics === 'low'
+          ? 0.45
+          : 0.55;
     }
-    if (this.graphics === 'low' || !this.roomEnvironmentTexture) {
+    if (!envAllowed || !this.roomEnvironmentTexture) {
       scene.environment = null;
       scene.environmentIntensity = 1;
       this.world.setLowTierLighting(true);
@@ -2068,7 +2091,7 @@ export class Game implements ZombieHost, DestinyHost {
     }
     // Immediate restrained fallback while the outdoor HDRI streams in asynchronously.
     scene.environment = this.roomEnvironmentTexture;
-    scene.environmentIntensity = Math.min(0.68, ENVIRONMENT_INTENSITY[mapId]);
+    scene.environmentIntensity = Math.min(isCastle ? 0.72 : 0.68, ENVIRONMENT_INTENSITY[mapId]);
     if (this.envLoading.has(mapId) || this.envDisposed) return;
     this.envLoading.add(mapId);
     void this.environmentLibrary
@@ -2080,11 +2103,11 @@ export class Game implements ZombieHost, DestinyHost {
         const target = pmrem.fromEquirectangular(hdrTexture);
         pmrem.dispose();
         this.envTargets.set(mapId, target);
-        if (this.world.mapId === mapId && this.graphics !== 'low') {
+        if (this.world.mapId === mapId && (this.graphics !== 'low' || mapId === 'de-castle')) {
           this.world.scene.environment = target.texture;
           this.world.scene.environmentIntensity = ENVIRONMENT_INTENSITY[mapId];
           this.viewModel.scene.environment = target.texture;
-          this.viewModel.scene.environmentIntensity = 0.78;
+          this.viewModel.scene.environmentIntensity = mapId === 'de-castle' ? 0.64 : 0.78;
         }
       })
       .catch(() => {

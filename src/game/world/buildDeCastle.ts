@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { getGeometryDetail } from '../geometryKit';
 
 /** Two texture-budget variants of the DE_CASTLE GLB (same geometry/layout, different texture res + foliage LOD). */
 export type CastleVariant = 'mobile' | 'desktop';
@@ -42,7 +41,9 @@ export function preloadCastleGltf(variant: CastleVariant): Promise<GLTF> {
           if (sm && sm.isMeshStandardMaterial) {
             // Keep the authored PBR look; the castle is exempt from the palette override pass.
             sm.userData.authoredCastle = true;
-            sm.envMapIntensity = Math.max(sm.envMapIntensity ?? 1, 0.85);
+            sm.envMapIntensity = Math.max(sm.envMapIntensity ?? 1, 1.0);
+            // Many castle props are double-sided; only front faces need to enter the shadow pass.
+            sm.shadowSide = THREE.FrontSide;
             sm.needsUpdate = true;
           }
         }
@@ -74,11 +75,12 @@ export function addCastleVisuals(scene: THREE.Scene, variant: CastleVariant): bo
   const gltf = getLoadedCastleGltf(variant);
   if (!gltf) return false;
   const root = gltf.scene.clone(true);
-  const castShadows = getGeometryDetail() !== 'low';
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
-    mesh.castShadow = castShadows;
+    // de-castle enables real shadows even on touch Low (castle-only budget), so the map
+    // geometry must cast; emissive flames/windows and water are skipped to save shadow fill.
+    mesh.castShadow = !/(flame|forge_glow|rose_window|stained_glass|water_dark)/.test(mesh.name);
     mesh.receiveShadow = true;
     mesh.frustumCulled = true;
     // Debug wireframes / minimap data come from the generated collider layer, not the GLB meshes.
