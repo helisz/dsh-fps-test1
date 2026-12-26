@@ -59,6 +59,8 @@ interface WeaponView {
   rest: PartRest;
   opticReticle: THREE.Object3D | null;
   opticType: 'smg' | 'lmg' | 'pistol' | null;
+  /** True when this view uses the de-castle steampunk SMG variant. */
+  castleSmg: boolean;
 }
 
 interface ReloadMotion {
@@ -280,6 +282,30 @@ const RELOAD_MOTION: Record<WeaponType, ReloadMotion> = {
   },
 };
 
+/**
+ * de-castle only: the steampunk SMG (smg_castle.glb) is exported in real metres with
+ * midpoint origin and iron sights (no holo optic). These overrides only apply when the
+ * castle variant actually built; every other map keeps the original SMG poses/assets.
+ */
+const CASTLE_SMG_HIP = {
+  pos: [0.19, -0.095, -0.52] as [number, number, number],
+  rot: [0.02, 0.26, 0.04] as [number, number, number],
+  scale: 1.2,
+};
+const CASTLE_SMG_ADS = {
+  pos: [0.0, -0.105, -0.71] as [number, number, number],
+  rot: [0.008, 0.0, 0.0] as [number, number, number],
+};
+const CASTLE_SMG_RELOAD_MOTION: ReloadMotion = {
+  ...RELOAD_MOTION.smg,
+  // Drum magazine hangs below the receiver: drop it straight down with less forward drift,
+  // and grab the drum from its lower side.
+  pose: { x: -0.04, y: 0.12, z: 0.06, rx: 0.18, ry: -0.22, rz: -0.42 },
+  tossOffset: [0, -0.34, 0.02],
+  swingStart: [0, -0.32, 0.02],
+  handOnMag: [-0.03, -0.085, -0.015],
+};
+
 /** Per-weapon arm/hand scale multiplier for the first-person Exigent arms. */
 const FP_ARM_SCALE_MULT: Partial<Record<WeaponId, number>> = {
   pistol: 1.12,
@@ -337,6 +363,7 @@ export class ViewModel {
   readonly camera = new THREE.PerspectiveCamera(58, 1, 0.01, 10);
   private weapons = new Map<WeaponId, WeaponView>();
   private active: WeaponId = 'pistol';
+  private mapId: MapId = 'ice-arena';
   private team: 'blue' | 'red' = 'blue';
   private onScopeFlash: ((info: { color: string; duration: number }) => void) | null = null;
   private throwProps: Record<ThrowableId, { model: ThrowableModel; pinRest: THREE.Vector3; leverRest: THREE.Euler }>;
@@ -472,13 +499,15 @@ export class ViewModel {
 
   private createWeaponView(id: WeaponId, team: 'blue' | 'red'): WeaponView {
     const type = weaponTypeOf(id);
-    const group = buildGunModel(id, { firstPerson: true, team });
+    const group = buildGunModel(id, { firstPerson: true, team, mapId: this.mapId });
+    const castleSmg = group.userData.glbVariant === 'castle';
     const pose = BASE_POSE[type];
     const hip = WEAPON_HIP_OVERRIDES[id];
-    const hipPos = hip?.pos ?? pose.pos;
-    const hipScale = hip?.scale ?? VM_SCALE[type];
+    const hipPos = castleSmg ? CASTLE_SMG_HIP.pos : hip?.pos ?? pose.pos;
+    const hipRot = castleSmg ? CASTLE_SMG_HIP.rot : pose.rot;
+    const hipScale = castleSmg ? CASTLE_SMG_HIP.scale : hip?.scale ?? VM_SCALE[type];
     group.position.set(hipPos[0], hipPos[1], hipPos[2]);
-    group.rotation.set(pose.rot[0], pose.rot[1], pose.rot[2]);
+    group.rotation.set(hipRot[0], hipRot[1], hipRot[2]);
     group.scale.setScalar(hipScale);
     group.visible = false;
 
@@ -514,7 +543,7 @@ export class ViewModel {
     return {
       group,
       basePos: new THREE.Vector3(...hipPos),
-      baseRot: new THREE.Euler(...pose.rot),
+      baseRot: new THREE.Euler(...hipRot),
       muzzleFlash,
       kick: 0,
       kickYaw: 0,
@@ -523,10 +552,12 @@ export class ViewModel {
       parts,
       rest,
       opticReticle,
-      opticType:
-        id === 'smg' || id === 'lmg' || id === 'pistol'
+      opticType: castleSmg
+        ? null
+        : id === 'smg' || id === 'lmg' || id === 'pistol'
           ? (id as 'smg' | 'lmg' | 'pistol')
           : null,
+      castleSmg,
     };
   }
 
@@ -600,6 +631,8 @@ export class ViewModel {
 
   /** Shift first-person key/rim/hemi color temperature to blend guns naturally with the active map. */
   setEnvironmentTone(mapId: MapId): void {
+    const mapChanged = this.mapId !== mapId;
+    this.mapId = mapId;
     if (mapId === 'ice-arena') {
       this.hemiLight.color.set('#b8d6f0');
       this.hemiLight.groundColor.set('#4c5d6e');
@@ -636,6 +669,7 @@ export class ViewModel {
       this.rimLight.color.set('#a8ecff');
       this.rimLight.intensity = 0.78;
     }
+    if (mapChanged && this.weapons.has('smg')) this.rebuildWeapon('smg');
   }
 
   /** Keep 3D optic reticles at fixed screen-pixel sizes at any resolution/distance while following the gun model. */
@@ -717,7 +751,7 @@ export class ViewModel {
     reloadShells = 1,
   ): { slap: number; rack: number } {
     const type = weaponTypeOf(id);
-    const motion = RELOAD_MOTION[type];
+    const motion = w.castleSmg ? CASTLE_SMG_RELOAD_MOTION : RELOAD_MOTION[type];
     const p = clamp01(progress);
 
     if (type === 'shotgun') {
@@ -986,7 +1020,7 @@ export class ViewModel {
       const idle = Math.sin(this.elapsed * 1.55 + w.idleSeed);
       const idle2 = Math.sin(this.elapsed * 0.8 + w.idleSeed * 0.7);
 
-      const adsPose = WEAPON_ADS_POSES[id] ?? ADS_POSE[type];
+      const adsPose = w.castleSmg ? CASTLE_SMG_ADS : WEAPON_ADS_POSES[id] ?? ADS_POSE[type];
       const baseX = adsPose ? THREE.MathUtils.lerp(w.basePos.x, adsPose.pos[0], ads) : w.basePos.x;
       const baseY = adsPose ? THREE.MathUtils.lerp(w.basePos.y, adsPose.pos[1], ads) : w.basePos.y;
       const baseZ = adsPose ? THREE.MathUtils.lerp(w.basePos.z, adsPose.pos[2], ads) : w.basePos.z;
@@ -1039,7 +1073,7 @@ export class ViewModel {
       if (state.reloading) {
         w.pumpTimer = 0;
         const p = clamp01(state.reloadProgress);
-        const motion = RELOAD_MOTION[type];
+        const motion = w.castleSmg ? CASTLE_SMG_RELOAD_MOTION : RELOAD_MOTION[type];
         const inT = smooth(p, 0, 0.14);
         // Shotgun rotates back upright at 0.78..0.86 so the final pump rack happens upright!
         const outT = type === 'shotgun' ? smooth(p, 0.77, 0.86) : smooth(p, 0.84, 1);

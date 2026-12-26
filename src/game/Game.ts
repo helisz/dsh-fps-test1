@@ -28,7 +28,7 @@ import { readDestinyLoadout, writeDestinyLoadout } from './destinyLoadoutPrefs';
 import { createFallenRig } from './destiny/fallenModels';
 import type { FallenKind } from './destiny/fallenData';
 import { createZombieRig } from './zombieModels';
-import { warmupWeaponGlbModels } from './weaponGlbModels';
+import { preloadCastleSmgModel, warmupWeaponGlbModels } from './weaponGlbModels';
 import { DESTINY_GATE, DESTINY_LEVEL_SPAWN } from './world/destinyArenaData';
 import {
   BOT_BODY_LOWER,
@@ -808,7 +808,8 @@ export class Game implements ZombieHost, DestinyHost {
   async prepareMap(mapId: MapId): Promise<void> {
     if (mapId === 'de-castle') {
       // GLB maps need an async fetch before the synchronous World constructor can clone the scene.
-      await preloadCastleGltf(this.castleVariant());
+      // The castle-only steampunk SMG variant loads in parallel (other maps never fetch it).
+      await Promise.all([preloadCastleGltf(this.castleVariant()), preloadCastleSmgModel()]);
     }
     this.setMap(mapId);
   }

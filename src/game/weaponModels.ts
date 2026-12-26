@@ -12,7 +12,7 @@ import { instantiateTemplates, mergeGroupByMaterial, type MergedMeshTemplate } f
 import { createDestinyGunModel } from './destinyGunModels';
 import { createWeaponGlbModel, type WeaponGlbMeta } from './weaponGlbModels';
 import { WEAPONS } from './config';
-import type { Team, WeaponId } from './types';
+import type { MapId, Team, WeaponId } from './types';
 
 interface CachedThirdPersonGun {
   templates: MergedMeshTemplate[];
@@ -241,6 +241,7 @@ function gunMaterials(): GunMaterials {
 export interface GunOptions {
   firstPerson?: boolean;
   team?: Team;
+  mapId?: MapId;
 }
 
 /** Named sub-objects used by the first-person reload and ADS animations. */
@@ -432,6 +433,7 @@ function buildGlbGunGroup(
   meta: WeaponGlbMeta,
   fp: boolean,
   m: GunMaterials,
+  variant: 'base' | 'castle' = 'base',
 ): THREE.Group {
   const group = new THREE.Group();
   group.add(model);
@@ -439,7 +441,7 @@ function buildGlbGunGroup(
   if (fp) {
     parts.rightArm = addArmAnchor(group, meta.anchors.rightHand, meta.anchors.rightBack);
     parts.leftArm = addArmAnchor(group, meta.anchors.leftHand, meta.anchors.leftBack);
-    if (weapon === 'smg') {
+    if (weapon === 'smg' && variant !== 'castle') {
       // The imported SMG already has a built-in optic; keep only the glowing reticle dot
       // inside its lens instead of stacking the old procedural holo housing on top.
       const assets = getFpOpticAssets();
@@ -525,15 +527,16 @@ function buildGlbGunGroup(
   group.userData.muzzle = muzzle;
   group.userData.parts = parts;
   group.userData.glbModel = true;
+  group.userData.glbVariant = variant;
   return group;
 }
 
 export function buildGunModel(weapon: WeaponId, options: GunOptions = {}): THREE.Group {
   const fp = !!options.firstPerson;
   const team = options.team ?? 'blue';
-  const glb = createWeaponGlbModel(weapon);
+  const glb = createWeaponGlbModel(weapon, options.mapId);
   if (glb) {
-    return buildGlbGunGroup(weapon, glb.scene, glb.meta, fp, gunMaterials());
+    return buildGlbGunGroup(weapon, glb.scene, glb.meta, fp, gunMaterials(), glb.variant);
   }
 
   if (!fp) {

@@ -461,8 +461,11 @@ export function Hud({
   const sniperScoped = player.alive && player.scoped && weaponType === 'sniper' && player.adsProgress >= 0.999;
   const aiming = player.alive && player.scoped;
   const ads = aiming && weaponType !== 'sniper';
+  // de-castle SMG uses iron sights (no holo optic), so keep the 2D crosshair while aiming.
+  const ironSightsCastleSmg = snapshot.mapId === 'de-castle' && player.weaponId === 'smg';
   const adsOpticWeapon =
-    player.weaponId === 'smg' || player.weaponId === 'lmg' || player.weaponId === 'pistol';
+    !ironSightsCastleSmg &&
+    (player.weaponId === 'smg' || player.weaponId === 'lmg' || player.weaponId === 'pistol');
   const adsOpticActive =
     player.alive &&
     player.scoped &&
