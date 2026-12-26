@@ -963,11 +963,16 @@ export class ViewModel {
 
       this.resetParts(w);
 
-      const bobStrength =
+      const walkBob =
         state.moveAmount *
         (state.grounded ? 1 : 0.35) *
-        (1 - 0.55 * state.sprintAmount) *
-        (1 - 0.7 * ads);
+        (1 - 0.5 * state.sprintAmount) *
+        (1 - 0.75 * ads);
+      const sprintBob =
+        state.moveAmount *
+        (state.grounded ? 1 : 0.25) *
+        state.sprintAmount *
+        (1 - ads);
       const idle = Math.sin(this.elapsed * 1.55 + w.idleSeed);
       const idle2 = Math.sin(this.elapsed * 0.8 + w.idleSeed * 0.7);
 
@@ -999,11 +1004,16 @@ export class ViewModel {
       x += idle2 * 0.0022 * idleScale;
       y += idle * 0.0045 * idleScale;
 
-      // Walk bob.
+      // Walk & exaggerated sprint figure-8 weapon bob.
       const bobCos = Math.cos(state.bobPhase);
       const bobSin = Math.abs(Math.sin(state.bobPhase));
-      x += bobCos * 0.014 * bobStrength;
-      y += bobSin * 0.012 * bobStrength;
+      const bobDouble = Math.sin(state.bobPhase * 2);
+      x += bobCos * (0.015 * walkBob + 0.052 * sprintBob);
+      y += bobSin * (0.013 * walkBob + 0.044 * sprintBob);
+      z += bobDouble * 0.024 * sprintBob;
+      rx += bobDouble * 0.072 * sprintBob;
+      ry += bobCos * 0.085 * sprintBob;
+      rz += bobCos * 0.145 * sprintBob;
 
       // Lowered sprint pose.
       if (state.sprintAmount > 0.001) {

@@ -418,6 +418,9 @@ export class Game implements ZombieHost, DestinyHost {
   private bloom = 0;
   private recoilPitch = 0;
   private recoilYaw = 0;
+  private hitPunchPitch = 0;
+  private hitPunchYaw = 0;
+  private hitPunchRoll = 0;
   private bobPhase = 0;
   private moveBob = 0;
   private sprintAmount = 0;
@@ -433,6 +436,10 @@ export class Game implements ZombieHost, DestinyHost {
   /** Bot that killed the player, used for the third-person death camera. */
   private playerKiller: Bot | null = null;
   private deathT = 0;
+  /** Battlefield-style respawn drop-in camera progress (0 = 10m overhead, 1 = active first-person). */
+  private respawnDropT = 1;
+  private static readonly RESPAWN_DROP_DURATION = 1.15;
+  private static readonly RESPAWN_DROP_HEIGHT = 10;
   private shotsFired = 0;
   private shotsHit = 0;
   private playerDamage = 0;
@@ -1187,7 +1194,11 @@ export class Game implements ZombieHost, DestinyHost {
     this.footstepDistance = 0;
     this.recoilPitch = 0;
     this.recoilYaw = 0;
+    this.hitPunchPitch = 0;
+    this.hitPunchYaw = 0;
+    this.hitPunchRoll = 0;
     this.deathT = 0;
+    this.respawnDropT = 1;
     this.playerKillerName = '';
     this.playerKillerWeapon = null;
     this.playerKillerHeadshot = false;
@@ -1359,8 +1370,8 @@ export class Game implements ZombieHost, DestinyHost {
       attackerName: source,
       shieldOnly: result.healthDamage === 0 && result.shieldDamage > 0,
     });
-    this.recoilPitch += Math.min(0.035, 0.012 + damage * 0.0007);
-    this.recoilYaw += (Math.random() - 0.5) * 0.025;
+    const shieldOnly = result.healthDamage === 0 && result.shieldDamage > 0;
+    this.applyPlayerHitFlinch(damage, attacker?.x, attacker?.z, shieldOnly);
     if (!lethal) return;
     this.playerKillerName = source;
     this.playerKillerWeapon = null;
@@ -1510,8 +1521,8 @@ export class Game implements ZombieHost, DestinyHost {
       attackerName: source,
       shieldOnly: result.healthDamage === 0 && result.shieldDamage > 0,
     });
-    this.recoilPitch += Math.min(0.035, 0.012 + damage * 0.0007);
-    this.recoilYaw += (Math.random() - 0.5) * 0.025;
+    const shieldOnly = result.healthDamage === 0 && result.shieldDamage > 0;
+    this.applyPlayerHitFlinch(damage, attacker?.x, attacker?.z, shieldOnly);
     if (!lethal) return;
     this.playerKillerName = source;
     this.playerKillerWeapon = null;
@@ -2187,7 +2198,11 @@ export class Game implements ZombieHost, DestinyHost {
     this.footstepDistance = 0;
     this.recoilPitch = 0;
     this.recoilYaw = 0;
+    this.hitPunchPitch = 0;
+    this.hitPunchYaw = 0;
+    this.hitPunchRoll = 0;
     this.deathT = 0;
+    this.respawnDropT = 1;
     this.playerKillerName = '';
     this.playerKillerWeapon = null;
     this.playerKillerHeadshot = false;
@@ -2195,6 +2210,33 @@ export class Game implements ZombieHost, DestinyHost {
     this.playerRespawnAt = 0;
     this.aimAssist.reset();
     this.touchAimAssist.reset();
+  }
+
+  /** Direction-aware camera flinch when the player takes damage. */
+  private applyPlayerHitFlinch(
+    damage: number,
+    fromX?: number,
+    fromZ?: number,
+    shieldOnly = false,
+  ): void {
+    const scale = shieldOnly ? 0.78 : 1.0;
+    const intensity = clamp(0.45 + damage * 0.014, 0.45, 1.35) * scale;
+    let side = (Math.random() - 0.5) * 1.6;
+    if (typeof fromX === 'number' && typeof fromZ === 'number') {
+      const dx = fromX - this.player.x;
+      const dz = fromZ - this.player.z;
+      const len = Math.hypot(dx, dz);
+      if (len > 0.05) {
+        const rightX = Math.cos(this.yaw);
+        const rightZ = -Math.sin(this.yaw);
+        side = clamp((dx / len) * rightX + (dz / len) * rightZ, -1, 1);
+        if (Math.abs(side) < 0.22) side = side >= 0 ? 0.45 : -0.45;
+      }
+    }
+    this.hitPunchPitch = clamp(this.hitPunchPitch + 0.052 * intensity, -0.14, 0.16);
+    this.hitPunchYaw = clamp(this.hitPunchYaw - side * 0.045 * intensity, -0.12, 0.12);
+    this.hitPunchRoll = clamp(this.hitPunchRoll - side * 0.085 * intensity, -0.16, 0.16);
+    this.landKick = Math.max(this.landKick, 0.042 * intensity);
   }
 
   /** TDM only: refill guns and class abilities for a new life. Pending class is applied by the caller. */
@@ -2252,7 +2294,9 @@ export class Game implements ZombieHost, DestinyHost {
     const spawn = this.pickFreeSpawn(this.player.team, this.player.id);
     this.resetPlayerAt(spawn);
     this.resetWeaponState();
-    this.playerProtectionUntil = this.time + SPAWN_PROTECTION_TIME;
+    // Battlefield-style overhead drop-in from ~10m above, pitching up to horizontal first-person.
+    this.respawnDropT = 0;
+    this.playerProtectionUntil = this.time + SPAWN_PROTECTION_TIME + Game.RESPAWN_DROP_DURATION;
     this.input.clear();
     this.viewModel.reset();
     this.camera.fov = this.settings.fov;
@@ -2491,7 +2535,9 @@ export class Game implements ZombieHost, DestinyHost {
       if (this.phase === 'playing') {
         // The camera must be current before firing: shots are traced from the camera.
         this.updateActiveCamera(dt);
-        this.updatePlayerCombat();
+        if (this.respawnDropT >= 1) {
+          this.updatePlayerCombat();
+        }
       }
     } else {
       this.updateDeathCamera(dt);
@@ -2685,9 +2731,15 @@ export class Game implements ZombieHost, DestinyHost {
       ? clamp((this.time - this.reloadStart) / Math.max(0.001, this.reloadEnd - this.reloadStart), 0, 1)
       : 0;
     const state = this.viewState;
+    const dropHideWeapon = this.respawnDropT < 0.82;
+    const dropRaiseLower =
+      this.respawnDropT < 1
+        ? clamp((1 - this.respawnDropT) / 0.18, 0, 1) * 0.85
+        : 0;
     state.visible =
       this.player.alive &&
       this.phase === 'playing' &&
+      !dropHideWeapon &&
       !(this.zombie && this.zombie.stage === 'intermission') &&
       !this.isDestinyOverlayOpen();
     state.weaponId = this.activeWeapon;
@@ -2701,7 +2753,7 @@ export class Game implements ZombieHost, DestinyHost {
     state.reloading = this.reloading;
     state.reloadProgress = reloadProgress;
     state.reloadShells = this.reloadShells;
-    state.switchLower = this.switchLower;
+    state.switchLower = Math.max(this.switchLower, dropRaiseLower);
     state.bobPhase = this.bobPhase;
     state.lookDeltaX = this.lookDeltaX;
     state.lookDeltaY = this.lookDeltaY;
@@ -2719,6 +2771,7 @@ export class Game implements ZombieHost, DestinyHost {
     const showViewModel =
       this.phase === 'playing' &&
       this.player.alive &&
+      this.respawnDropT >= 0.82 &&
       !sniperScoped &&
       !inZombieShop &&
       !this.isDestinyOverlayOpen();
@@ -2749,6 +2802,20 @@ export class Game implements ZombieHost, DestinyHost {
   private updatePlayerMovement(dt: number): void {
     const look = this.input.consumeLook();
     this.wasScoped = this.scoped;
+
+    // Hold movement/look while the Battlefield-style overhead respawn drop-in plays.
+    if (this.respawnDropT < 1) {
+      this.lookDeltaX = 0;
+      this.lookDeltaY = 0;
+      this.velX = 0;
+      this.velZ = 0;
+      this.moveBob = 0;
+      this.sprintAmount = 0;
+      this.hitPunchPitch = damp(this.hitPunchPitch, 0, 11, dt);
+      this.hitPunchYaw = damp(this.hitPunchYaw, 0, 11, dt);
+      this.hitPunchRoll = damp(this.hitPunchRoll, 0, 11, dt);
+      return;
+    }
 
     this.updateWeaponState(dt);
 
@@ -2788,10 +2855,13 @@ export class Game implements ZombieHost, DestinyHost {
     this.pitch += this.lookDeltaY;
     this.pitch = clamp(this.pitch, -1.45, 1.45);
 
-    // Recoil recovery.
+    // Recoil & hit-flinch recovery.
     const def = WEAPONS[this.activeWeapon];
     this.recoilPitch = damp(this.recoilPitch, 0, def.recoilRecovery, dt);
     this.recoilYaw = damp(this.recoilYaw, 0, def.recoilRecovery, dt);
+    this.hitPunchPitch = damp(this.hitPunchPitch, 0, 10.5, dt);
+    this.hitPunchYaw = damp(this.hitPunchYaw, 0, 10.5, dt);
+    this.hitPunchRoll = damp(this.hitPunchRoll, 0, 10.5, dt);
     this.bloom = Math.max(0, this.bloom - def.bloomRecovery * dt);
 
     const axes = this.input.getMoveAxes();
@@ -2888,7 +2958,7 @@ export class Game implements ZombieHost, DestinyHost {
     this.eyeHeight = damp(this.eyeHeight, STANCE_EYE_HEIGHT[this.stance], 12, dt);
     this.landKick *= Math.exp(-12 * dt);
     if (moving) {
-      this.bobPhase += dt * (wantsSprint ? 12.8 : 9.6) * (0.55 + 0.45 * Math.min(1, horizSpeed / PLAYER_WALK_SPEED));
+      this.bobPhase += dt * (wantsSprint ? 13.8 : 9.6) * (0.55 + 0.45 * Math.min(1, horizSpeed / PLAYER_WALK_SPEED));
       this.footstepDistance += horizSpeed * dt;
       const stride = wantsSprint ? 2.45 : 1.9;
       if (this.footstepDistance >= stride) {
@@ -3559,7 +3629,7 @@ export class Game implements ZombieHost, DestinyHost {
         attackerName: owner.isPlayer ? 'Your grenade' : owner.name,
         shieldOnly: result.healthDamage === 0 && result.shieldDamage > 0,
       });
-      this.recoilPitch += Math.min(0.08, 0.02 + damage * 0.0008);
+      this.applyPlayerHitFlinch(damage * 1.4, p.x, p.z, result.healthDamage === 0 && result.shieldDamage > 0);
       if (lethal) {
         const dir = new THREE.Vector3(target.x - p.x, 0, target.z - p.z);
         if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
@@ -3986,23 +4056,58 @@ export class Game implements ZombieHost, DestinyHost {
   }
 
   private updateActiveCamera(dt: number): void {
-    const bobY = Math.sin(this.bobPhase * 2) * 0.022 * this.moveBob;
-    const bobRoll = Math.sin(this.bobPhase) * 0.0065 * this.moveBob;
+    const baseFov = this.settings.fov + this.sprintAmount * 4.5;
+    if (this.respawnDropT < 1) {
+      this.respawnDropT = Math.min(1, this.respawnDropT + dt / Game.RESPAWN_DROP_DURATION);
+      const t = this.respawnDropT;
+      // Phase 1 (0..0.72): descend from 10m overhead to eye height with an ease-out drop.
+      const dropU = clamp(t / 0.72, 0, 1);
+      const dropEase = 1 - Math.pow(1 - dropU, 3);
+      const heightOffset = Game.RESPAWN_DROP_HEIGHT * (1 - dropEase);
+      // Slight backward sweep so the player sees the spawn zone rush beneath them.
+      const fwdX = -Math.sin(this.yaw);
+      const fwdZ = -Math.cos(this.yaw);
+      const backOffset = 2.2 * (1 - dropEase);
+      // Phase 2 (0.48..1.0): pitch up smoothly from looking down (-75 deg) to horizontal first-person.
+      const tiltU = clamp((t - 0.48) / 0.52, 0, 1);
+      const tiltEase = tiltU * tiltU * (3 - 2 * tiltU);
+      const dropPitch = THREE.MathUtils.lerp(-1.32, this.pitch, tiltEase);
+      this.camera.position.set(
+        this.player.x - fwdX * backOffset,
+        this.player.y + this.eyeHeight + heightOffset,
+        this.player.z - fwdZ * backOffset,
+      );
+      this.camera.rotation.set(dropPitch, this.yaw, 0, 'YXZ');
+      this.camera.fov = baseFov + 14 * (1 - dropEase);
+      this.camera.updateProjectionMatrix();
+      return;
+    }
+
+    const sprintBoost = this.sprintAmount * (1 - this.adsProgress);
+    const bobY = Math.sin(this.bobPhase * 2) * (0.022 + 0.048 * sprintBoost) * this.moveBob;
+    const bobX = Math.cos(this.bobPhase) * 0.036 * sprintBoost * this.moveBob;
+    const bobRoll = Math.sin(this.bobPhase) * (0.007 + 0.03 * sprintBoost) * this.moveBob;
+    const bobPitch = Math.cos(this.bobPhase * 2) * 0.015 * sprintBoost * this.moveBob;
     const speed = Math.hypot(this.velX, this.velZ);
-    const strafe = this.velX * Math.cos(this.yaw) - this.velZ * Math.sin(this.yaw);
+    const rightX = Math.cos(this.yaw);
+    const rightZ = -Math.sin(this.yaw);
+    const strafe = this.velX * rightX + this.velZ * rightZ;
     const strafeRoll = clamp(-strafe * 0.0028, -0.02, 0.02);
-    const baseFov = this.settings.fov + this.sprintAmount * 4;
     // Iron-sight ADS keeps a constant 1.125x / 1.154x zoom relative to the chosen base FOV;
     // the sniper scope stays at its fixed narrow FOV.
     const adsFov = this.activeWeaponType === 'sniper'
       ? WEAPONS[this.activeWeapon].scopeFov
       : baseFov * (WEAPONS[this.activeWeapon].scopeFov / 90);
     const targetFov = this.scoped ? adsFov : baseFov;
-    this.camera.position.set(this.player.x, this.player.y + this.eyeHeight + bobY - this.landKick, this.player.z);
+    this.camera.position.set(
+      this.player.x + rightX * bobX,
+      this.player.y + this.eyeHeight + bobY - this.landKick,
+      this.player.z + rightZ * bobX,
+    );
     this.camera.rotation.set(
-      this.pitch + this.recoilPitch,
-      this.yaw + this.recoilYaw,
-      bobRoll + strafeRoll + this.landKick * 0.3,
+      this.pitch + this.recoilPitch + this.hitPunchPitch + bobPitch,
+      this.yaw + this.recoilYaw + this.hitPunchYaw,
+      bobRoll + strafeRoll + this.landKick * 0.3 + this.hitPunchRoll,
       'YXZ',
     );
     if (this.activeWeaponType === 'lmg' || this.activeWeaponType === 'sniper') {
@@ -4109,7 +4214,12 @@ export class Game implements ZombieHost, DestinyHost {
         bot.weaponId === 'sniper'
           ? clamp(targetDistance / 40, 0.45, 0.95)
           : clamp(targetDistance / bot.def.botRangeMax, 0.62, 1.9);
-      const spread = bot.def.botAimErrorDeg * DEG2RAD * this.difficultyDef.aimErrorMult * distanceError;
+      const spread =
+        bot.def.botAimErrorDeg *
+        DEG2RAD *
+        this.difficultyDef.aimErrorMult *
+        distanceError *
+        bot.getSuppressionPenalty();
       const dir = spreadDirection(baseDir, Math.max(0.002, spread));
       const muzzle = bot.getMuzzlePosition();
       const aimPoint = eye.clone().addScaledVector(dir, Math.max(4, targetDistance));
@@ -4140,7 +4250,12 @@ export class Game implements ZombieHost, DestinyHost {
       bot.weaponId === 'sniper'
         ? clamp(targetDistance / 40, 0.45, 0.95)
         : clamp(targetDistance / bot.def.botRangeMax, 0.62, 1.9);
-    const spread = bot.def.botAimErrorDeg * DEG2RAD * this.difficultyDef.aimErrorMult * distanceError;
+    const spread =
+      bot.def.botAimErrorDeg *
+      DEG2RAD *
+      this.difficultyDef.aimErrorMult *
+      distanceError *
+      bot.getSuppressionPenalty();
     const dir = spreadDirection(baseDir, Math.max(0.002, spread));
     const muzzle = bot.getMuzzlePosition();
     const botBaseDamage = bot.def.damage;
@@ -4553,8 +4668,8 @@ export class Game implements ZombieHost, DestinyHost {
         attackerName: shooter.name,
         shieldOnly: result.healthDamage === 0 && result.shieldDamage > 0,
       });
-      this.recoilPitch += Math.min(0.035, 0.012 + finalDamage * 0.0007);
-      this.recoilYaw += (Math.random() - 0.5) * 0.025;
+      const shieldOnly = result.healthDamage === 0 && result.shieldDamage > 0;
+      this.applyPlayerHitFlinch(finalDamage, shooter.x, shooter.z, shieldOnly);
     } else {
       const botActor = actor as Bot;
       if (result.healthDamage === 0 && result.shieldDamage > 0) {

@@ -902,11 +902,11 @@ export function createBotRig(team: Team, weaponId: WeaponId, useExigentVisual = 
 
     triggerFlinch(headshot = false, side = 0, front = 1, strength = 1) {
       flinchHead = headshot;
-      flinchDuration = (headshot ? 0.3 : 0.22) * (0.85 + 0.25 * Math.min(1.6, strength));
+      flinchDuration = (headshot ? 0.38 : 0.28) * (0.88 + 0.24 * Math.min(1.8, strength));
       flinchT = flinchDuration;
       flinchSide = Math.max(-1, Math.min(1, side));
       flinchFront = Math.max(-1, Math.min(1, front));
-      flinchStrength = Math.max(0.4, Math.min(1.8, strength));
+      flinchStrength = Math.max(0.55, Math.min(2.2, strength * 1.35));
     },
 
     triggerSkill(skillId: SkillId) {
@@ -920,17 +920,17 @@ export function createBotRig(team: Team, weaponId: WeaponId, useExigentVisual = 
     },
 
     triggerShieldHit(side = 0, front = 1) {
-      shieldFlashT = 0.18;
+      shieldFlashT = 0.22;
       setShieldFlash(true);
-      shieldShockT = 0.28;
+      shieldShockT = 0.34;
       shieldShockSide = Math.max(-1, Math.min(1, side));
       shieldShockFront = Math.max(-1, Math.min(1, front));
       flinchHead = false;
-      flinchDuration = 0.24;
+      flinchDuration = 0.28;
       flinchT = flinchDuration;
       flinchSide = shieldShockSide;
       flinchFront = shieldShockFront;
-      flinchStrength = 0.85;
+      flinchStrength = 1.15;
     },
 
     triggerLand(strength = 0.5) {
@@ -1266,11 +1266,11 @@ export function createBotRig(team: Team, weaponId: WeaponId, useExigentVisual = 
       // Directional hit flinch envelope.
       const flinchAmt =
         (flinchT > 0 ? Math.sin((1 - flinchT / flinchDuration) * Math.PI) : 0) * flinchStrength;
-      const flinchPitch = flinchFront * flinchAmt * (flinchHead ? 0.34 : 0.18);
-      const flinchRoll = -flinchSide * flinchAmt * (flinchHead ? 0.3 : 0.16);
-      const flinchYaw = flinchSide * flinchAmt * 0.16;
+      const flinchPitch = flinchFront * flinchAmt * (flinchHead ? 0.52 : 0.3);
+      const flinchRoll = -flinchSide * flinchAmt * (flinchHead ? 0.44 : 0.26);
+      const flinchYaw = flinchSide * flinchAmt * 0.26;
       const shieldShock =
-        shieldShockT > 0 ? Math.sin((1 - shieldShockT / 0.28) * Math.PI) : 0;
+        shieldShockT > 0 ? Math.sin((1 - shieldShockT / 0.34) * Math.PI) : 0;
       const lowBreath =
         Math.sin(elapsed * (3.1 + lowHealthBlend * 2.2) + idleSeed) * lowHealthBlend;
 
@@ -1317,7 +1317,7 @@ export function createBotRig(team: Team, weaponId: WeaponId, useExigentVisual = 
         windupAmt * 0.11 +
         lowHealthBlend * 0.03 +
         lowBreath * 0.02 -
-        shieldShockFront * 0.11 * shieldShock;
+        shieldShockFront * 0.16 * shieldShock;
       const strafeRoll =
         -moveStrafe * 0.11 * Math.min(1, strideBlend) * (1 - airBlend) +
         Math.sin(phase) * 0.022 * strideBlend * forwardWeight * (1 - airBlend) -
@@ -1328,7 +1328,7 @@ export function createBotRig(team: Team, weaponId: WeaponId, useExigentVisual = 
         landSquash * 0.04 +
         skillRoll +
         throwArc * 0.06 -
-        shieldShockSide * 0.13 * shieldShock +
+        shieldShockSide * 0.18 * shieldShock +
         Math.sin(blindStaggerPhase) * 0.09 * blindBlend +
         lowHealthBlend * 0.015;
       const torsoYaw =
@@ -1340,9 +1340,9 @@ export function createBotRig(team: Team, weaponId: WeaponId, useExigentVisual = 
         recoilYawPos * 0.04 -
         turnDir * turnBlend * 0.06 +
         (skillKind === 'mark' ? 0.12 * skillArc : 0) +
-        shieldShockSide * 0.08 * shieldShock;
+        shieldShockSide * 0.12 * shieldShock;
 
-      torso.position.y = WAIST_Y + idleBreath * 0.45 - landSquash * 0.04;
+      torso.position.y = WAIST_Y + idleBreath * 0.45 - landSquash * 0.04 - Math.min(0.065, flinchAmt * 0.032);
       torso.rotation.set(forwardLean, torsoYaw, strafeRoll);
 
       // ---- 3. Head: aim lead, idle scan, flinch and blind wobble ----
@@ -1354,19 +1354,19 @@ export function createBotRig(team: Team, weaponId: WeaponId, useExigentVisual = 
         (1 + 0.35 * lowHealthBlend);
       head.rotation.set(
         aimPitchSmooth * 0.62 * aimBlend +
-          flinchPitch * 0.55 -
+          flinchPitch * 0.78 -
           forwardLean * 0.45 +
           landSquash * 0.12 -
           blindPitch * 0.5 +
           lowBreath * 0.03 +
-          shieldShockFront * 0.08 * shieldShock,
+          shieldShockFront * 0.11 * shieldShock,
         -torsoYaw * 0.65 +
           scanYaw +
           aimYawSmooth * 0.4 * aimBlend * stance.headLead +
-          flinchRoll * 0.3 +
+          flinchRoll * 0.42 +
           turnDir * turnBlend * 0.16 +
-          shieldShockSide * 0.07 * shieldShock,
-        -strafeRoll * 0.45 + flinchRoll * 0.5 + blindSway * 0.08 - shieldShockSide * 0.14 * shieldShock,
+          shieldShockSide * 0.1 * shieldShock,
+        -strafeRoll * 0.45 + flinchRoll * 0.68 + blindSway * 0.08 - shieldShockSide * 0.18 * shieldShock,
       );
 
       if (tail) {

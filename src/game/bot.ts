@@ -109,6 +109,11 @@ export class Bot implements Combatant {
   private reactionUntil = 0;
   private burstRemaining = 0;
   private burstPauseUntil = 0;
+  /** Sustained-fire suppression (0..1): builds on consecutive hits and degrades bot accuracy. */
+  private suppression = 0;
+  private suppressionHoldUntil = 0;
+  private recentHitCount = 0;
+  private lastHitAt = -999;
 
   // Target state.
   private targetActor: Combatant | null = null;
@@ -361,6 +366,10 @@ export class Bot implements Combatant {
     this.jumpWindupAt = 0;
     this.rigAccum = 0;
     this.nextPathRefreshAt = 0;
+    this.suppression = 0;
+    this.suppressionHoldUntil = 0;
+    this.recentHitCount = 0;
+    this.lastHitAt = -999;
     this.rig.reset();
     this.rig.root.visible = true;
     this.rig.root.position.set(this.x, this.y, this.z);
@@ -368,9 +377,33 @@ export class Bot implements Combatant {
     this.scheduleClassAction(this.game.time);
   }
 
+  /** Spread multiplier applied in fireBotShot: rises sharply when taking consecutive hits. */
+  getSuppressionPenalty(): number {
+    return 1 + this.suppression * 1.9;
+  }
+
+  private recordSuppression(headshot: boolean, strength = 1): void {
+    const now = this.game.time;
+    if (now - this.lastHitAt < 1.35) {
+      this.recentHitCount = Math.min(6, this.recentHitCount + 1);
+    } else {
+      this.recentHitCount = 1;
+    }
+    this.lastHitAt = now;
+    const baseGain = (headshot ? 0.42 : 0.22) * Math.max(0.7, Math.min(1.5, strength));
+    const comboGain = Math.max(0, this.recentHitCount - 1) * 0.11;
+    this.suppression = Math.min(1, this.suppression + baseGain + comboGain);
+    this.suppressionHoldUntil = Math.max(this.suppressionHoldUntil, now + 0.7);
+    // Brief aim disruption on consecutive hits so sustained fire suppresses return shots.
+    if (this.recentHitCount >= 2 || headshot) {
+      this.nextShotAt = Math.max(this.nextShotAt, now + (headshot ? 0.14 : 0.07));
+    }
+  }
+
   /** Plays a direction-aware hit flinch when struck by non-lethal damage. */
   flinch(headshot = false, fromDirection?: { x: number; z: number }, strength = 1): void {
     if (!this.alive) return;
+    this.recordSuppression(headshot, strength);
     let side = 0;
     let front = 1;
     if (fromDirection) {
@@ -391,6 +424,7 @@ export class Bot implements Combatant {
   /** Direction-aware shield hit reaction: white flash + shoulder shock + braces. */
   shieldHit(fromDirection?: { x: number; z: number }): void {
     if (!this.alive) return;
+    this.recordSuppression(false, 0.85);
     let side = 0;
     let front = 1;
     if (fromDirection) {
@@ -420,6 +454,9 @@ export class Bot implements Combatant {
     this.targetVisible = false;
     this.burstRemaining = 0;
     this.blindUntil = 0;
+    this.suppression = 0;
+    this.suppressionHoldUntil = 0;
+    this.recentHitCount = 0;
     this.classActionKind = null;
     this.classActionAt = 0;
     this.jumpWindupKind = null;
@@ -944,6 +981,12 @@ export class Bot implements Combatant {
       return;
     }
     this.vitals.update(dt);
+    if (this.suppression > 0 && now > this.suppressionHoldUntil) {
+      this.suppression = Math.max(0, this.suppression - dt * 0.52);
+    }
+    if (this.recentHitCount > 0 && now - this.lastHitAt > 1.5) {
+      this.recentHitCount = 0;
+    }
     const prevYaw = this.yaw;
 
     if (!this.destinyEnemy && this.classActionKind && now >= this.classActionAt) {
