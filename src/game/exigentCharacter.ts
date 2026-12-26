@@ -805,6 +805,23 @@ export function createExigentCharacter(
         if (parentWorld) {
           tmpMat.copy(parentWorld).invert().multiply(target);
           tmpMat.decompose(bone.position, bone.quaternion, bone.scale);
+        } else {
+          // Driven root bone (e.g. armor rig's Pelvis is a direct child of the armature
+          // node instead of a root-joint bone). Apply the target against its local parent
+          // chain, otherwise the whole skeleton stays at raw bind pose (half-size/backwards).
+          tmpMat.identity();
+          const chain: THREE.Object3D[] = [];
+          let parentObj: THREE.Object3D | null = bone.parent;
+          while (parentObj && parentObj !== root) {
+            chain.push(parentObj);
+            parentObj = parentObj.parent;
+          }
+          for (let c = chain.length - 1; c >= 0; c--) {
+            chain[c].updateMatrix();
+            tmpMat.multiply(chain[c].matrix);
+          }
+          tmpMat.invert().multiply(target);
+          tmpMat.decompose(bone.position, bone.quaternion, bone.scale);
         }
         desiredWorld[i].copy(target);
       } else if (parentWorld) {
