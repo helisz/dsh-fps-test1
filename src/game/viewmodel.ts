@@ -936,9 +936,10 @@ export class ViewModel {
     const activeType = weaponTypeOf(state.weaponId);
     const ads = clamp01(state.adsProgress);
 
-    const swayTargetX = THREE.MathUtils.clamp(state.lookDeltaX * 4.5, -1.2, 1.2);
-    const swayTargetY = THREE.MathUtils.clamp(state.lookDeltaY * 4.5, -1.2, 1.2);
-    const swayLambda = 10;
+    const safeDt = Math.max(dt, 1 / 144);
+    const swayTargetX = THREE.MathUtils.clamp((state.lookDeltaX / safeDt) * 0.24, -1.25, 1.25);
+    const swayTargetY = THREE.MathUtils.clamp((state.lookDeltaY / safeDt) * 0.24, -1.25, 1.25);
+    const swayLambda = 8.5;
     this.swayX += (swayTargetX - this.swayX) * (1 - Math.exp(-swayLambda * dt));
     this.swayY += (swayTargetY - this.swayY) * (1 - Math.exp(-swayLambda * dt));
 
@@ -1081,12 +1082,14 @@ export class ViewModel {
       ry += w.kickYaw * 0.04;
       rz += w.kickYaw * 0.022;
 
-      // Mouse-look sway (subtle, keeps the gun feeling attached to the hands).
-      const swayScale = (1 - 0.65 * state.sprintAmount) * (1 - 0.65 * ads);
-      x -= this.swayX * 0.006 * swayScale;
-      y += this.swayY * 0.0045 * swayScale;
-      ry += this.swayX * 0.028 * swayScale;
-      rx -= this.swayY * 0.022 * swayScale;
+      // Look-inertia sway: weapon lags naturally behind camera turns/pitch for tactile weight.
+      const swayScale = (1 - 0.35 * state.sprintAmount) * (1 - 0.72 * ads);
+      x += this.swayX * 0.032 * swayScale;
+      y -= this.swayY * 0.026 * swayScale;
+      z += Math.abs(this.swayX) * 0.008 * swayScale;
+      ry -= this.swayX * 0.072 * swayScale;
+      rz -= this.swayX * 0.062 * swayScale;
+      rx -= this.swayY * 0.065 * swayScale;
 
       w.group.position.set(x, y, z);
       w.group.rotation.set(rx, ry, rz);

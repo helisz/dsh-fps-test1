@@ -4084,10 +4084,10 @@ export class Game implements ZombieHost, DestinyHost {
     }
 
     const sprintBoost = this.sprintAmount * (1 - this.adsProgress);
-    const bobY = Math.sin(this.bobPhase * 2) * (0.022 + 0.048 * sprintBoost) * this.moveBob;
-    const bobX = Math.cos(this.bobPhase) * 0.036 * sprintBoost * this.moveBob;
-    const bobRoll = Math.sin(this.bobPhase) * (0.007 + 0.03 * sprintBoost) * this.moveBob;
-    const bobPitch = Math.cos(this.bobPhase * 2) * 0.015 * sprintBoost * this.moveBob;
+    const bobY = Math.sin(this.bobPhase * 2) * (0.02 + 0.028 * sprintBoost) * this.moveBob;
+    const bobX = Math.cos(this.bobPhase) * 0.02 * sprintBoost * this.moveBob;
+    const bobRoll = Math.sin(this.bobPhase) * (0.0065 + 0.016 * sprintBoost) * this.moveBob;
+    const bobPitch = Math.cos(this.bobPhase * 2) * 0.0085 * sprintBoost * this.moveBob;
     const speed = Math.hypot(this.velX, this.velZ);
     const rightX = Math.cos(this.yaw);
     const rightZ = -Math.sin(this.yaw);
