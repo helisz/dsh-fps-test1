@@ -467,7 +467,7 @@ export default function App() {
                 if (!assetsReadyRef.current) await ensureAssets();
                 const g = gameRef.current;
                 if (!g) return;
-                if (g.needsMapLoad(config.mapId)) g.prepareMap(config.mapId);
+                await g.prepareMap(config.mapId);
                 // Compile shaders/textures for this mode while the loading curtain can paint.
                 setMapLoading({ name, ready: false, stage: 'compiling' });
                 await new Promise<void>((resolve) => {

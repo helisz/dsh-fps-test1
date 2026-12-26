@@ -1,0 +1,5 @@
+wall_closeup
+well_courtyard
+trees_north
+blacksmith
+overview_sw

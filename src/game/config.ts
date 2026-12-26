@@ -56,6 +56,14 @@ export const MAPS: readonly MapMeta[] = [
     mode: 'tdm',
   },
   {
+    id: 'de-castle',
+    name: 'Castle Defense',
+    tag: 'Asymmetric · Castle',
+    blurb: 'A dry-moated stone castle links a vaulted B hall to a well courtyard and A-site ramparts.',
+    size: '50×50m',
+    mode: 'tdm',
+  },
+  {
     id: 'spooky-house',
     name: 'Spooky House',
     tag: 'Zombie survival · Solo',
@@ -1039,6 +1047,7 @@ export function sanitizeConfig(input: Partial<MatchConfig> | null | undefined): 
   const mapId: MapId =
     raw.mapId === 'shipment' ||
     raw.mapId === 'italian-town' ||
+    raw.mapId === 'de-castle' ||
     raw.mapId === 'spooky-house' ||
     raw.mapId === 'destiny-arena'
       ? raw.mapId

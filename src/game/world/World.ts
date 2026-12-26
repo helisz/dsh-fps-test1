@@ -71,6 +71,21 @@ import {
 } from './destinyArenaData';
 import { buildShipment } from './buildShipment';
 import {
+  CASTLE_HALF,
+  CASTLE_MOAT_Y,
+  CASTLE_NAV_CELL,
+  CASTLE_NAV_HALF,
+  CASTLE_TEAM_SPAWNS,
+  castleBotGoalRect,
+  castleClearOfTowerCircles,
+  castleGroundHeightAt,
+  castleNavExtraBlocked,
+  castleSpawnYaw,
+  resolveCastleTowerCircles,
+} from './castleData';
+import { CASTLE_COLLIDERS } from './castleColliders';
+import { addCastleVisuals, type CastleVariant } from './buildDeCastle';
+import {
   createShipmentDeckTextures,
   createShipmentPanelTextures,
 } from '../proceduralTextures';
@@ -204,7 +219,7 @@ export class World {
   private debugGroup: THREE.Group | null = null;
   private elapsed = 0;
 
-  constructor(mapId: MapId = 'ice-arena', placeholder = false) {
+  constructor(mapId: MapId = 'ice-arena', placeholder = false, castleVariant: CastleVariant = 'desktop') {
     this.mapId = mapId;
     this.isPlaceholder = placeholder;
     this.jumpableCover = mapId !== 'italian-town' && mapId !== 'shipment';
@@ -269,6 +284,29 @@ export class World {
         blockers: this.interiorBoxes,
         groundHeight: destinyGroundHeightAt,
         extraBlocked: (x, z) => !destinyIsOnMap(x, z),
+      });
+    } else if (mapId === 'de-castle') {
+      this.spawns = CASTLE_TEAM_SPAWNS;
+      this.scene.background = new THREE.Color('#9cb6cc');
+      this.scene.fog = new THREE.FogExp2(0xa9bfd0, 0.0038);
+      this.setupCastleLights();
+      this.buildSky();
+      this.buildCastleColliders();
+      this.buildCastleBoundary();
+      addCastleVisuals(this.scene, castleVariant);
+      this.nav = new NavGrid({
+        // NavGrid checks XZ blockers without Y: only keep ground-level solids so overhead
+        // merlons/parapets never seal off gate passages for bots.
+        blockers: this.interiorBoxes.filter((box) => box.min.y < 2.0),
+        groundHeight: castleGroundHeightAt,
+        extraBlocked: castleNavExtraBlocked,
+        bounds: {
+          xMin: -CASTLE_NAV_HALF,
+          zMin: -CASTLE_NAV_HALF,
+          xMax: CASTLE_NAV_HALF,
+          zMax: CASTLE_NAV_HALF,
+          cell: CASTLE_NAV_CELL,
+        },
       });
     } else if (mapId === 'shipment') {
       this.spawns = SHIPMENT_SPAWNS;
@@ -381,6 +419,73 @@ export class World {
     });
   }
 
+  /** Daylight + a few warm point lights matching the authored Blender lighting. */
+  private setupCastleLights(): void {
+    const ambient = new THREE.AmbientLight('#c7d6e5', 0.5);
+    this.scene.add(ambient);
+    const hemi = new THREE.HemisphereLight('#d4e4f2', '#7d7261', 1.08);
+    this.scene.add(hemi);
+    const sun = new THREE.DirectionalLight('#fff1dc', 2.75);
+    sun.position.set(-9, 27, 24);
+    sun.target.position.set(0, 0, 0);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const cam = sun.shadow.camera;
+    cam.left = -34;
+    cam.right = 34;
+    cam.top = 34;
+    cam.bottom = -34;
+    cam.near = 1;
+    cam.far = 120;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.02;
+    this.scene.add(sun, sun.target);
+    const fill = new THREE.DirectionalLight('#94b3d0', 0.34);
+    fill.position.set(28, 16, -22);
+    this.scene.add(fill);
+    const rim = new THREE.DirectionalLight('#a8cce2', 0.26);
+    rim.position.set(20, 18, -28);
+    this.scene.add(rim);
+    // Warm torch/forge pools (no shadows, short range, mobile friendly).
+    const pointSpecs: Array<[number, number, number, number, number, string]> = [
+      [-9.6, 2.7, 5.6, 7, 13, '#ffad5e'], // B hall east torches
+      [-9.6, 2.7, 11.8, 7, 13, '#ffad5e'],
+      [23.9, 2.0, 7.75, 9, 12, '#ff7a2c'], // Blacksmith forge
+      [0.5, 3.0, -8.9, 5, 11, '#ffad5e'], // Well/Middle arch torches
+    ];
+    for (const [x, y, z, intensity, distance, color] of pointSpecs) {
+      const light = new THREE.PointLight(color, intensity, distance, 2);
+      light.position.set(x, y, z);
+      light.castShadow = false;
+      this.scene.add(light);
+    }
+  }
+
+  /** Build interior/ray colliders from the generated Blender collision layer. */
+  private buildCastleColliders(): void {
+    for (const c of CASTLE_COLLIDERS) {
+      const box = makeBox(c.minX, c.maxX, c.minY, c.maxY, c.minZ, c.maxZ);
+      if (c.mode === 'solid') this.interiorBoxes.push(box);
+      this.raySolids.push({ box, kind: c.kind });
+    }
+  }
+
+  /** Invisible perimeter backstops outside the playable clamp (debug + bullet ray limit). */
+  private buildCastleBoundary(): void {
+    const h = 25;
+    const t = 0.6;
+    const boxes = [
+      makeBox(-h, -h + t, 0, 9, -h, h),
+      makeBox(h - t, h, 0, 9, -h, h),
+      makeBox(-h, h, 0, 9, -h, -h + t),
+      makeBox(-h, h, 0, 9, h - t, h),
+    ];
+    for (const box of boxes) {
+      this.boundaryBoxes.push(box);
+      this.raySolids.push({ box, kind: 'wall' });
+    }
+  }
+
   private setupLights(): void {
     const isShipment = this.mapId === 'shipment';
     // Bright airy daylight fill so shadows stay readable on both desktop and mobile Low tier.
@@ -455,17 +560,18 @@ export class World {
 
   private buildSky(): void {
     const isShipment = this.mapId === 'shipment';
-    const sunDir = new THREE.Vector3(26, isShipment ? 24 : 22, 28).normalize();
+    const isCastle = this.mapId === 'de-castle';
+    const sunDir = (isCastle ? new THREE.Vector3(-9, 27, 24) : new THREE.Vector3(26, isShipment ? 24 : 22, 28)).normalize();
     const geo = new THREE.SphereGeometry(320, 24, 12);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color(isShipment ? '#2a3b4e' : '#1e334a') },
-        horizonColor: { value: new THREE.Color(isShipment ? '#758899' : '#7f96aa') },
-        lowColor: { value: new THREE.Color(isShipment ? '#647686' : '#6c8296') },
+        topColor: { value: new THREE.Color(isCastle ? '#2f5680' : isShipment ? '#2a3b4e' : '#1e334a') },
+        horizonColor: { value: new THREE.Color(isCastle ? '#aac2d6' : isShipment ? '#758899' : '#7f96aa') },
+        lowColor: { value: new THREE.Color(isCastle ? '#9aa9b5' : isShipment ? '#647686' : '#6c8296') },
         sunDir: { value: sunDir },
-        sunColor: { value: new THREE.Color(isShipment ? '#ffe8cf' : '#ffecd2') },
+        sunColor: { value: new THREE.Color(isCastle ? '#ffe9ca' : isShipment ? '#ffe8cf' : '#ffecd2') },
       },
       vertexShader: SKY_VERT,
       fragmentShader: SKY_FRAG,
@@ -484,7 +590,7 @@ export class World {
       const ctx = c.getContext('2d');
       if (ctx) {
         const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-        grad.addColorStop(0, isShipment ? 'rgba(255, 238, 212, 0.42)' : 'rgba(255, 242, 218, 0.5)');
+        grad.addColorStop(0, isCastle ? 'rgba(255, 236, 208, 0.46)' : isShipment ? 'rgba(255, 238, 212, 0.42)' : 'rgba(255, 242, 218, 0.5)');
         grad.addColorStop(0.3, 'rgba(220, 232, 245, 0.18)');
         grad.addColorStop(0.68, 'rgba(195, 214, 232, 0.05)');
         grad.addColorStop(1, 'rgba(195, 214, 232, 0.0)');
@@ -1417,6 +1523,7 @@ export class World {
   spawnYaw(team: Team): number {
     if (this.mapId === 'shipment') return shipmentSpawnYaw(team);
     if (this.mapId === 'italian-town') return italianSpawnYaw(team);
+    if (this.mapId === 'de-castle') return castleSpawnYaw(team);
     if (this.mapId === 'spooky-house') return 0;
     if (this.mapId === 'destiny-arena') return 0;
     return iceSpawnYaw(team);
@@ -1427,6 +1534,14 @@ export class World {
    * using the game's forward convention `(-sin(yaw), -cos(yaw))`.
    */
   spawnFacingYaw(team: Team, spawn: { x: number; z: number }): number {
+    if (this.mapId === 'de-castle') {
+      // Look along the spawn terrace toward the team's bridge corridor instead of staring
+      // into the nearby shadowed corner tower / enemy-spawn centroid.
+      const target = team === 'blue' ? { x: -22.2, z: -12.8 } : { x: 21.7, z: 2.0 };
+      const dx = target.x - spawn.x;
+      const dz = target.z - spawn.z;
+      if (Math.hypot(dx, dz) > 0.1) return Math.atan2(-dx, -dz);
+    }
     const enemySpawns = this.spawns[team === 'blue' ? 'red' : 'blue'];
     if (!enemySpawns || enemySpawns.length === 0) return this.spawnYaw(team);
     let sx = 0;
@@ -1464,6 +1579,9 @@ export class World {
     if (this.mapId === 'italian-town') {
       return italianBotGoalRect(team, lane, isSniper);
     }
+    if (this.mapId === 'de-castle') {
+      return castleBotGoalRect(team, lane, isSniper);
+    }
     if (this.mapId === 'destiny-arena') {
       return destinyBotGoalRect(team, lane, isSniper);
     }
@@ -1496,7 +1614,9 @@ export class World {
           ? spookyGroundHeightAt(x, z)
           : this.mapId === 'destiny-arena'
             ? destinyGroundHeightAt(x, z)
-            : groundHeightAt(x, z);
+            : this.mapId === 'de-castle'
+              ? castleGroundHeightAt(x, z)
+              : groundHeightAt(x, z);
     if (!this.jumpableCover || feetY === undefined) return best;
     const limit = feetY + JUMPABLE_COVER_STEP_TOLERANCE + 0.001;
     const eps = 0.001;
@@ -1526,7 +1646,12 @@ export class World {
       this.jumpableCover && feetY !== undefined
         ? feetY + JUMPABLE_COVER_STEP_TOLERANCE + 0.001
         : undefined;
-    const resolved = resolveCircleXZ({ x, z }, radius, this.interiorBoxes, collisionY);
+    const boxResolved = resolveCircleXZ({ x, z }, radius, this.interiorBoxes, collisionY);
+    const resolved =
+      this.mapId === 'de-castle'
+        ? resolveCastleTowerCircles(boxResolved.x, boxResolved.z, radius, feetY ?? 0)
+        : boxResolved;
+    const circlePushed = resolved.x !== boxResolved.x || resolved.z !== boxResolved.z;
     const clamped =
       this.mapId === 'shipment'
         ? {
@@ -1538,9 +1663,14 @@ export class World {
               x: Math.max(-ITALIAN_HALF_X + radius, Math.min(ITALIAN_HALF_X - radius, resolved.x)),
               z: Math.max(-ITALIAN_HALF_Z + radius, Math.min(ITALIAN_HALF_Z - radius, resolved.z)),
             }
+        : this.mapId === 'de-castle'
+          ? {
+              x: Math.max(-CASTLE_HALF + radius, Math.min(CASTLE_HALF - radius, resolved.x)),
+              z: Math.max(-CASTLE_HALF + radius, Math.min(CASTLE_HALF - radius, resolved.z)),
+            }
         : clampToArena(resolved.x, resolved.z, radius);
     const moved = Math.hypot(clamped.x - x, clamped.z - z) > 1e-5;
-    return { x: clamped.x, z: clamped.z, moved: moved || resolved.collided };
+    return { x: clamped.x, z: clamped.z, moved: moved || boxResolved.collided || circlePushed };
   }
 
   /**
@@ -1565,7 +1695,10 @@ export class World {
     let surface: SoundSurface =
       this.mapId === 'spooky-house'
         ? 'wood'
-        : this.mapId === 'italian-town' || this.mapId === 'destiny-arena' || this.mapId === 'shipment'
+        : this.mapId === 'italian-town' ||
+            this.mapId === 'destiny-arena' ||
+            this.mapId === 'shipment' ||
+            this.mapId === 'de-castle'
           ? 'stone'
           : 'ice';
     if (feetY === undefined || this.surfaceBoxes.length === 0) return surface;
@@ -1588,15 +1721,21 @@ export class World {
         ? SHIPMENT_HALF_X - clearance
         : this.mapId === 'italian-town'
           ? ITALIAN_HALF_X - clearance
-          : 29.62;
+          : this.mapId === 'de-castle'
+            ? CASTLE_HALF - clearance
+            : 29.62;
     const limZ =
       this.mapId === 'shipment'
         ? SHIPMENT_HALF_Z - clearance
         : this.mapId === 'italian-town'
           ? ITALIAN_HALF_Z - clearance
-          : 19.2;
+          : this.mapId === 'de-castle'
+            ? CASTLE_HALF - clearance
+            : 19.2;
     if (Math.abs(x) > limX || Math.abs(z) > limZ) return false;
-    return isClearOfBoxes(x, z, clearance, this.interiorBoxes);
+    if (!isClearOfBoxes(x, z, clearance, this.interiorBoxes)) return false;
+    if (this.mapId === 'de-castle') return castleClearOfTowerCircles(x, z, clearance);
+    return true;
   }
 
   raycast(origin: THREE.Vector3, direction: THREE.Vector3, maxDistance = 220): WorldRayHit | null {
@@ -1625,6 +1764,10 @@ export class World {
           : this.mapId === 'italian-town'
             ? Math.abs(floorHit.point.x) <= ITALIAN_HALF_X + 0.2 &&
               Math.abs(floorHit.point.z) <= ITALIAN_HALF_Z + 0.2
+          : this.mapId === 'de-castle'
+            ? Math.abs(floorHit.point.x) <= CASTLE_HALF + 0.2 &&
+              Math.abs(floorHit.point.z) <= CASTLE_HALF + 0.2 &&
+              castleGroundHeightAt(floorHit.point.x, floorHit.point.z) > -0.05
           : Math.abs(floorHit.point.x) <= ARENA_HALF_X + 0.2 &&
             Math.abs(floorHit.point.z) <= ARENA_HALF_Z + 0.2);
     if (floorHit && floorInBounds) {
@@ -1632,6 +1775,20 @@ export class World {
     }
 
     if (this.mapId === 'shipment') return best;
+
+    if (this.mapId === 'de-castle') {
+      // Dry moat floor sits below the y=0 ground plane; ramps/stairs are visual-only surfaces.
+      const moatHit = rayPlaneY(origin, direction, CASTLE_MOAT_Y, maxDistance);
+      if (
+        moatHit &&
+        Math.abs(moatHit.point.x) <= CASTLE_HALF + 0.2 &&
+        Math.abs(moatHit.point.z) <= CASTLE_HALF + 0.2 &&
+        castleGroundHeightAt(moatHit.point.x, moatHit.point.z) <= -1.5
+      ) {
+        consider(moatHit, 'floor');
+      }
+      return best;
+    }
 
     if (this.mapId === 'spooky-house') {
       const stair = SPOOKY_STAIR;

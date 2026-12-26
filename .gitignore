@@ -4,3 +4,5 @@ dist/
 qa/
 *.log
 .DS_Store
+__pycache__/
+*.blend1

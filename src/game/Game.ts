@@ -108,6 +108,7 @@ import { applyTierToObject, setRenderFlags } from './meshBatch';
 import { PostFX } from './postfx';
 import { ENVIRONMENT_INTENSITY, EnvironmentLibrary } from './environment';
 import { smoothSceneTextures } from './artKit';
+import { castleVariantFor, preloadCastleGltf, type CastleVariant } from './world/buildDeCastle';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createFlashbang, createFragGrenade, type ThrowableModel } from './throwableModels.js';
 import { buildWeaponSlots, GameStore } from './store';
@@ -683,7 +684,7 @@ export class Game implements ZombieHost, DestinyHost {
       this.worldCache.set(key, next);
     } else {
       setGeometryDetail(this.gfx.tier);
-      next = new World(mapId);
+      next = new World(mapId, false, this.castleVariant());
       smoothSceneTextures(next.scene, this.renderer.capabilities.getMaxAnisotropy());
     }
     this.world = next;
@@ -776,7 +777,7 @@ export class Game implements ZombieHost, DestinyHost {
     const cfg = sanitizeConfig(config);
     try {
       if (this.world.isPlaceholder || this.world.mapId !== cfg.mapId) {
-        this.prepareMap(cfg.mapId);
+        await this.prepareMap(cfg.mapId);
       }
       await this.compileSceneForLoading(this.world.scene);
       await this.viewModel.prewarmAsync(this.renderer);
@@ -804,8 +805,16 @@ export class Game implements ZombieHost, DestinyHost {
   }
 
   /** Builds/caches the world behind the loading curtain without starting a match. */
-  prepareMap(mapId: MapId): void {
+  async prepareMap(mapId: MapId): Promise<void> {
+    if (mapId === 'de-castle') {
+      // GLB maps need an async fetch before the synchronous World constructor can clone the scene.
+      await preloadCastleGltf(this.castleVariant());
+    }
     this.setMap(mapId);
+  }
+
+  private castleVariant(): CastleVariant {
+    return castleVariantFor(this.gfx.tier, this.touchMode);
   }
 
   /** True when starting a match for `mapId` requires a synchronous full map build. */
@@ -818,7 +827,8 @@ export class Game implements ZombieHost, DestinyHost {
   }
 
   private worldCacheKey(mapId: MapId): string {
-    return `${this.gfx.tier}:${mapId}`;
+    const variant = mapId === 'de-castle' ? `:${this.castleVariant()}` : '';
+    return `${this.gfx.tier}:${mapId}${variant}`;
   }
 
   private storeCachedWorld(key: string, world: World): void {
@@ -2012,7 +2022,10 @@ export class Game implements ZombieHost, DestinyHost {
     const scene = this.world.scene;
     const mapId = this.world.mapId;
     const isTdmMap =
-      mapId === 'ice-arena' || mapId === 'shipment' || mapId === 'italian-town';
+      mapId === 'ice-arena' ||
+      mapId === 'shipment' ||
+      mapId === 'italian-town' ||
+      mapId === 'de-castle';
     this.postFX?.setColorGrading(isTdmMap);
     this.viewModel.setEnvironmentTone(mapId);
     // The first-person viewmodel always receives an environment map:

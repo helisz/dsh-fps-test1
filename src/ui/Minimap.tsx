@@ -24,6 +24,7 @@ import {
   SHIPMENT_HALF_Z,
   SHIPMENT_NE_ANNEX,
 } from '../game/world/shipmentData';
+import { CASTLE_MINIMAP, CASTLE_SITES } from '../game/world/castleData';
 import type { MapId, RadarBlip } from '../game/types';
 
 interface MinimapProps {
@@ -40,9 +41,21 @@ export function Minimap({ mapId, blips }: MinimapProps) {
   const cx = player?.x ?? 0;
   const cz = player?.z ?? 0;
   const halfX =
-    mapId === 'shipment' ? SHIPMENT_HALF_X : mapId === 'italian-town' ? ITALIAN_HALF_X : ARENA_HALF_X;
+    mapId === 'shipment'
+      ? SHIPMENT_HALF_X
+      : mapId === 'italian-town'
+        ? ITALIAN_HALF_X
+        : mapId === 'de-castle'
+          ? CASTLE_MINIMAP.half
+          : ARENA_HALF_X;
   const halfZ =
-    mapId === 'shipment' ? SHIPMENT_HALF_Z : mapId === 'italian-town' ? ITALIAN_HALF_Z : ARENA_HALF_Z;
+    mapId === 'shipment'
+      ? SHIPMENT_HALF_Z
+      : mapId === 'italian-town'
+        ? ITALIAN_HALF_Z
+        : mapId === 'de-castle'
+          ? CASTLE_MINIMAP.half
+          : ARENA_HALF_Z;
 
   return (
     <div className="hud-minimap" aria-label="Radar minimap">
@@ -143,6 +156,48 @@ export function Minimap({ mapId, blips }: MinimapProps) {
                     className="minimap-cover"
                   />
                 ))}
+              </>
+            ) : mapId === 'de-castle' ? (
+              <>
+                {/* Dry moat ring & bridges */}
+                {CASTLE_MINIMAP.moat.map((r, idx) => (
+                  <rect key={`moat-${idx}`} x={r.x - r.w / 2} y={r.z - r.d / 2} width={r.w} height={r.d} className="minimap-water" />
+                ))}
+                {CASTLE_MINIMAP.zones.map((r, idx) => (
+                  <rect key={`zone-${idx}`} x={r.x - r.w / 2} y={r.z - r.d / 2} width={r.w} height={r.d} className="minimap-zone" />
+                ))}
+                {CASTLE_MINIMAP.platforms.map((r, idx) => (
+                  <rect key={`plat-${idx}`} x={r.x - r.w / 2} y={r.z - r.d / 2} width={r.w} height={r.d} className="minimap-ramp" />
+                ))}
+                {CASTLE_MINIMAP.bridges.map((r, idx) => (
+                  <rect key={`bridge-${idx}`} x={r.x - r.w / 2} y={r.z - r.d / 2} width={r.w} height={r.d} className="minimap-ramp" />
+                ))}
+                {CASTLE_MINIMAP.circles.map((c, idx) => (
+                  <circle key={`well-${idx}`} cx={c.x} cy={c.z} r={c.r} className="minimap-cover" />
+                ))}
+                {CASTLE_MINIMAP.walls.map((r, idx) => (
+                  <rect key={`wall-${idx}`} x={r.x - r.w / 2} y={r.z - r.d / 2} width={r.w} height={r.d} className="minimap-building" />
+                ))}
+                {CASTLE_MINIMAP.towers.map((c, idx) => (
+                  <circle key={`tower-${idx}`} cx={c.x} cy={c.z} r={c.r} className="minimap-building" />
+                ))}
+                {/* Bombsite landmarks */}
+                {(['A', 'B'] as const).map((label) => {
+                  const site = label === 'A' ? CASTLE_SITES.a : CASTLE_SITES.b;
+                  return (
+                    <text
+                      key={`site-${label}`}
+                      x={site.x}
+                      y={site.z + 0.85}
+                      textAnchor="middle"
+                      fontSize={2.6}
+                      fontWeight={700}
+                      fill="rgba(255, 222, 150, 0.85)"
+                    >
+                      {label}
+                    </text>
+                  );
+                })}
               </>
             ) : mapId === 'italian-town' ? (
               <>

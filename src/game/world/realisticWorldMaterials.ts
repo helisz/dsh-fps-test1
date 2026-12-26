@@ -777,6 +777,9 @@ function classify(mat: THREE.MeshStandardMaterial, mapId: MapId): Cat {
 
 /** Replace flat/untextured map materials with textured PBR materials, preserving palette & existing custom maps. */
 export function applyRealisticWorldMaterials(scene: THREE.Object3D, mapId: MapId): void {
+  // DE Castle ships authored PBR textures, emissive stained glass and heraldry from Blender;
+  // keep the GLB materials exactly as authored instead of recoloring flat materials.
+  if (mapId === 'de-castle') return;
   const replaced = new Map<THREE.Material, THREE.Material>();
   const all: THREE.Mesh[] = [];
   scene.traverse((obj) => {

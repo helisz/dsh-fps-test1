@@ -621,6 +621,13 @@ export class ViewModel {
       this.keyLight.intensity = 2.3;
       this.rimLight.color.set('#cde6f5');
       this.rimLight.intensity = 0.72;
+    } else if (mapId === 'de-castle') {
+      this.hemiLight.color.set('#d6e4f0');
+      this.hemiLight.groundColor.set('#5a5346');
+      this.keyLight.color.set('#ffe9c8');
+      this.keyLight.intensity = 2.35;
+      this.rimLight.color.set('#bcd8ec');
+      this.rimLight.intensity = 0.72;
     } else {
       this.hemiLight.color.set('#bfd6ec');
       this.hemiLight.groundColor.set('#475664');
