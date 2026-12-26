@@ -93,11 +93,11 @@ interface ReloadMotion {
  */
 const BASE_POSE: Record<WeaponType, { pos: [number, number, number]; rot: [number, number, number] }> = {
   pistol: { pos: [0.247, -0.249, -0.62], rot: [0.015, 0.08, 0.03] },
-  smg: { pos: [0.219, -0.275, -0.6], rot: [0.012, 0.095, 0.035] },
-  autoRifle: { pos: [0.193, -0.197, -0.59], rot: [0.012, 0.09, 0.032] },
-  sniper: { pos: [0.266, -0.204, -0.54], rot: [0.01, 0.08, 0.03] },
-  shotgun: { pos: [0.236, -0.184, -0.62], rot: [0.012, 0.08, 0.03] },
-  lmg: { pos: [0.267, -0.28, -0.64], rot: [0.015, 0.07, 0.025] },
+  smg: { pos: [0.219, -0.275, -0.54], rot: [0.012, 0.095, 0.035] },
+  autoRifle: { pos: [0.193, -0.197, -0.53], rot: [0.012, 0.09, 0.032] },
+  sniper: { pos: [0.266, -0.204, -0.48], rot: [0.01, 0.08, 0.03] },
+  shotgun: { pos: [0.236, -0.184, -0.56], rot: [0.012, 0.08, 0.03] },
+  lmg: { pos: [0.267, -0.28, -0.58], rot: [0.015, 0.07, 0.025] },
 };
 
 /** Per-model hip framing refinements for silhouettes that differ from their type pose. */
@@ -105,15 +105,15 @@ const WEAPON_HIP_OVERRIDES: Partial<
   Record<WeaponId, { pos?: [number, number, number]; scale?: number }>
 > = {
   pistol: { pos: [0.191, -0.212, -0.62], scale: 0.6877 },
-  smg: { pos: [0.219, -0.275, -0.6889] },
+  smg: { pos: [0.219, -0.275, -0.625] },
   theLastWord: { pos: [0.243, -0.215, -0.62] },
-  zhaloSupercell: { pos: [0.2625, -0.2284, -0.6], scale: 0.8325 },
-  necrochasm: { pos: [0.197, -0.252, -0.59] },
-  sniper: { pos: [0.278, -0.24, -0.7085] },
-  blackSpindle: { pos: [0.265, -0.204, -0.54] },
-  shotgun: { pos: [0.237, -0.195, -0.7115] },
-  lmg: { pos: [0.267, -0.28, -0.7662] },
-  thunderlord: { pos: [0.28, -0.225, -0.64], scale: 0.82 },
+  zhaloSupercell: { pos: [0.2625, -0.2284, -0.54], scale: 0.9574 },
+  necrochasm: { pos: [0.197, -0.252, -0.53] },
+  sniper: { pos: [0.278, -0.24, -0.645] },
+  blackSpindle: { pos: [0.265, -0.204, -0.48] },
+  shotgun: { pos: [0.237, -0.195, -0.648] },
+  lmg: { pos: [0.267, -0.28, -0.7] },
+  thunderlord: { pos: [0.28, -0.225, -0.58], scale: 0.943 },
 };
 
 /**
@@ -125,13 +125,13 @@ const ADS_POSE: Partial<Record<WeaponType, { pos: [number, number, number]; rot:
   // The top of these guns/sights sits on or just below the crosshair line, never above it.
   // Y offsets scale up with the larger Marathon-benchmarked hip model scale so
   // iron sights and mounted optics still land on screen center while aiming.
-  pistol: { pos: [0.0, -0.0702, -0.56], rot: [0.012, 0.0, 0.0] },
+  pistol: { pos: [0.0, -0.0702, -0.505], rot: [0.012, 0.0, 0.0] },
   // SMG / HMG are lowered slightly so the mounted optic glass sits at screen center.
-  smg: { pos: [0.0, -0.2234, -0.52], rot: [0.015, 0.0, 0.0] },
-  autoRifle: { pos: [0.0, -0.1736, -0.455], rot: [0.015, 0.0, 0.0] },
-  shotgun: { pos: [0.0, -0.2, -0.54], rot: [0.02, 0.0, 0.0] },
-  lmg: { pos: [0.0, -0.2759, -0.56], rot: [0.02, 0.0, 0.0] },
-  sniper: { pos: [0.0, -0.17, -0.78], rot: [0.012, 0.0, 0.0] },
+  smg: { pos: [0.0, -0.2569, -0.465], rot: [0.015, 0.0, 0.0] },
+  autoRifle: { pos: [0.0, -0.1996, -0.405], rot: [0.015, 0.0, 0.0] },
+  shotgun: { pos: [0.0, -0.23, -0.485], rot: [0.02, 0.0, 0.0] },
+  lmg: { pos: [0.0, -0.3173, -0.505], rot: [0.02, 0.0, 0.0] },
+  sniper: { pos: [0.0, -0.1955, -0.72], rot: [0.012, 0.0, 0.0] },
 };
 
 /** ADS support-hand offsets from the hip pose: pistol wraps the magazine, SMG stays on the foregrip. */
@@ -147,15 +147,15 @@ const ADS_SUPPORT_OFFSET: Partial<Record<WeaponType, { x: number; y: number; z: 
 const WEAPON_ADS_POSES: Partial<Record<WeaponId, { pos: [number, number, number]; rot: [number, number, number] }>> = {
   // Per-model sight-line compensation for the larger hip scales above.
   // New imported pistol + top-mounted holo: sight line sits ~0.15 above the grip centre at scale 0.688.
-  pistol: { pos: [0.0, -0.15, -0.56], rot: [0.012, 0.0, 0.0] },
+  pistol: { pos: [0.0, -0.15, -0.505], rot: [0.012, 0.0, 0.0] },
   // New imported SMG/HMG GLBs: optic lens sits at a different local height.
-  smg: { pos: [0.0, -0.1773, -0.6089], rot: [0.015, 0.0, 0.0] },
-  lmg: { pos: [0.0, -0.1784, -0.6862], rot: [0.02, 0.0, 0.0] },
-  shotgun: { pos: [0.0, -0.2, -0.6315], rot: [0.02, 0.0, 0.0] },
+  smg: { pos: [0.0, -0.2039, -0.55], rot: [0.015, 0.0, 0.0] },
+  lmg: { pos: [0.0, -0.1793, -0.625], rot: [0.02, 0.0, 0.0] },
+  shotgun: { pos: [0.0, -0.23, -0.575], rot: [0.02, 0.0, 0.0] },
   // Imported Hawkmoon GLB: leveled iron sights stay aligned with the crosshair.
-  hawkmoon: { pos: [0.0, -0.1044, -0.56], rot: [0.012, 0.0, 0.0] },
-  zhaloSupercell: { pos: [0.0, -0.2666, -0.52], rot: [0.015, 0.0, 0.0] },
-  thunderlord: { pos: [0.0, -0.276, -0.56], rot: [0.02, 0.0, 0.0] },
+  hawkmoon: { pos: [0.0, -0.1044, -0.505], rot: [0.012, 0.0, 0.0] },
+  zhaloSupercell: { pos: [0.0, -0.3066, -0.465], rot: [0.015, 0.0, 0.0] },
+  thunderlord: { pos: [0.0, -0.3174, -0.505], rot: [0.02, 0.0, 0.0] },
 };
 
 const WEAPON_ADS_SUPPORT_OFFSETS: Partial<Record<WeaponId, { x: number; y: number; z: number }>> = {
@@ -283,8 +283,10 @@ const RELOAD_MOTION: Record<WeaponType, ReloadMotion> = {
 /** Per-weapon arm/hand scale multiplier for the first-person Exigent arms. */
 const FP_ARM_SCALE_MULT: Partial<Record<WeaponId, number>> = {
   pistol: 1.12,
-  sniper: 1.08,
-  lmg: 1.08,
+  smg: 1.08,
+  shotgun: 1.08,
+  sniper: 1.15,
+  lmg: 1.15,
 };
 
 /** Per-weapon wrist roll compensation for the retargeted first-person Exigent arms. */
@@ -293,11 +295,11 @@ const FP_HAND_ROLLS: Partial<Record<WeaponId, { left?: number; right?: number }>
 };
 
 const KICK_STRENGTH: Record<WeaponType, number> = { pistol: 0.78, smg: 0.4, autoRifle: 0.62, sniper: 1.35, shotgun: 1.5, lmg: 0.85 };
-const VM_SCALE: Record<WeaponType, number> = { pistol: 0.414, smg: 0.6975, autoRifle: 0.6975, sniper: 0.86, shotgun: 0.744, lmg: 0.82 };
+const VM_SCALE: Record<WeaponType, number> = { pistol: 0.414, smg: 0.8021, autoRifle: 0.8021, sniper: 0.989, shotgun: 0.8556, lmg: 0.943 };
 /** Target screen-pixel sizes for the 3D optic reticles (length for HMG/pistol holo, diameter for SMG). */
 const OPTIC_PIXEL_TARGET: Record<'smg' | 'lmg' | 'pistol', { targetPx: number; baseLocal: number }> = {
   smg: { targetPx: 5, baseLocal: 0.0032 },
-  lmg: { targetPx: 16, baseLocal: 0.021 },
+  lmg: { targetPx: 12, baseLocal: 0.021 * 0.65 },
   // Reuses the HMG holo cross geometry scaled by the 0.34 optic wrap.
   pistol: { targetPx: 12, baseLocal: 0.021 * 0.34 },
 };
@@ -1082,14 +1084,14 @@ export class ViewModel {
       ry += w.kickYaw * 0.04;
       rz += w.kickYaw * 0.022;
 
-      // Look-inertia sway: weapon lags naturally behind camera turns/pitch for tactile weight.
+      // Look-inertia sway: weapon lags naturally behind camera turns/pitch for tactile weight (+30%).
       const swayScale = (1 - 0.35 * state.sprintAmount) * (1 - 0.72 * ads);
-      x += this.swayX * 0.032 * swayScale;
-      y -= this.swayY * 0.026 * swayScale;
-      z += Math.abs(this.swayX) * 0.008 * swayScale;
-      ry -= this.swayX * 0.072 * swayScale;
-      rz -= this.swayX * 0.062 * swayScale;
-      rx -= this.swayY * 0.065 * swayScale;
+      x += this.swayX * 0.0416 * swayScale;
+      y -= this.swayY * 0.0338 * swayScale;
+      z += Math.abs(this.swayX) * 0.0104 * swayScale;
+      ry -= this.swayX * 0.0936 * swayScale;
+      rz -= this.swayX * 0.0806 * swayScale;
+      rx -= this.swayY * 0.0845 * swayScale;
 
       w.group.position.set(x, y, z);
       w.group.rotation.set(rx, ry, rz);

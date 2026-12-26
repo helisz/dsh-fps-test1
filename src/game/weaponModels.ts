@@ -455,8 +455,9 @@ function buildGlbGunGroup(
     } else if (weapon === 'lmg') {
       const opticWrap = new THREE.Group();
       const mountY = 0.25;
-      const opticScale = 0.92;
-      const wrapY = meta.bounds.max.y - mountY;
+      const opticScale = 0.598;
+      // Keep the mount base seated cleanly at the same rail height after shrinking the optic by 35%.
+      const wrapY = meta.bounds.max.y - 0.02 - mountY * opticScale;
       opticWrap.position.set(0, wrapY, 0.1706);
       opticWrap.scale.setScalar(opticScale);
       attachFirstPersonOptic(opticWrap, weapon, m);

@@ -4093,11 +4093,11 @@ export class Game implements ZombieHost, DestinyHost {
     const rightZ = -Math.sin(this.yaw);
     const strafe = this.velX * rightX + this.velZ * rightZ;
     const strafeRoll = clamp(-strafe * 0.0028, -0.02, 0.02);
-    // Iron-sight ADS keeps a constant 1.125x / 1.154x zoom relative to the chosen base FOV;
-    // the sniper scope stays at its fixed narrow FOV.
-    const adsFov = this.activeWeaponType === 'sniper'
+    // ADS magnification boosted +20% (FOV / 1.2) across iron sights, optics, and sniper scope.
+    const rawAdsFov = this.activeWeaponType === 'sniper'
       ? WEAPONS[this.activeWeapon].scopeFov
       : baseFov * (WEAPONS[this.activeWeapon].scopeFov / 90);
+    const adsFov = rawAdsFov / 1.2;
     const targetFov = this.scoped ? adsFov : baseFov;
     this.camera.position.set(
       this.player.x + rightX * bobX,
