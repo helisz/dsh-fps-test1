@@ -1913,11 +1913,10 @@ export class Game implements ZombieHost, DestinyHost {
     this.canvas.style.height = `${height}px`;
     const scale = Math.max(0.5, this.gfx.resolutionScale * this.dynamicResolutionScale);
     const dpr = window.devicePixelRatio || 1;
-    // Touch devices scale from a 1.5x DPR base (floor 0.5x, cap 2.0x) so every preset
-    // from 50% through 150% produces a distinct resolution and 100% stays crisp without
-    // burning fillrate at 2x-3x DPR. Desktop follows full DPR up to 2.5x.
+    // Touch devices scale from a 2.0x DPR base (floor 0.5x, cap 2.25x) so Retina screens
+    // render crisp weapon edges at Auto/100% while 50%/65% presets still give big FPS gains.
     const pixelRatio = this.touchMode
-      ? Math.min(2, Math.max(0.5, Math.min(dpr, 1.5) * scale))
+      ? Math.min(2.25, Math.max(0.5, Math.min(dpr, 2) * scale))
       : Math.min(2.5, Math.max(0.5, dpr * scale));
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);

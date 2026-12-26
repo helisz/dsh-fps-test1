@@ -78,6 +78,50 @@ const COLOR_GRADE_SHADER = {
   `,
 };
 
+/**
+ * Ultra-light 5-tap Contrast Adaptive Sharpening (CAS) in sRGB space:
+ * restores crisp weapon silhouettes and texture micro-detail without ringing halos.
+ */
+const SHARPEN_SHADER = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uTexelSize: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
+    uSharpness: { value: 0.42 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform vec2 uTexelSize;
+    uniform float uSharpness;
+    varying vec2 vUv;
+
+    void main() {
+      vec4 center = texture2D(tDiffuse, vUv);
+      vec3 c = center.rgb;
+      vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, uTexelSize.y)).rgb;
+      vec3 s = texture2D(tDiffuse, vUv - vec2(0.0, uTexelSize.y)).rgb;
+      vec3 e = texture2D(tDiffuse, vUv + vec2(uTexelSize.x, 0.0)).rgb;
+      vec3 w = texture2D(tDiffuse, vUv - vec2(uTexelSize.x, 0.0)).rgb;
+
+      vec3 mn = min(c, min(min(n, s), min(e, w)));
+      vec3 mx = max(c, max(max(n, s), max(e, w)));
+      // Contrast-adaptive weight: dampens sharpening on high-contrast edges to avoid halos.
+      vec3 amp = clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0);
+      amp = sqrt(amp);
+      vec3 weight = -amp * (0.14 * uSharpness);
+      vec3 sharpened = (c + (n + s + e + w) * weight) / (1.0 + 4.0 * weight);
+
+      gl_FragColor = vec4(clamp(sharpened, 0.0, 1.0), center.a);
+    }
+  `,
+};
+
 /** Draws the first-person weapon scene over the world buffer after the depth buffer has been cleared. */
 class ViewModelPass extends Pass {
   constructor(
@@ -103,9 +147,9 @@ class ViewModelPass extends Pass {
 }
 
 /**
- * Post-processing pipeline supporting half-resolution N8AO + UnrealBloom (Post-processing toggle),
- * crisp post-bloom first-person viewmodel, optional Destiny-style color grading, and live SMAA,
- * finished with OutputPass ACES tone mapping.
+ * Post-processing pipeline supporting WebGL2 4x MSAA, half-resolution N8AO + UnrealBloom,
+ * crisp post-bloom first-person viewmodel, optional Destiny-style color grading, OutputPass
+ * ACES tone mapping, sRGB fallback SMAA, and lightweight CAS sharpening.
  */
 export class PostFX {
   private readonly composer: EffectComposer;
@@ -114,8 +158,10 @@ export class PostFX {
   private readonly bloomPass: UnrealBloomPass;
   private readonly viewModelPass: ViewModelPass;
   private readonly colorGradePass: ShaderPass;
-  private readonly smaaPass: SMAAPass;
   private readonly outputPass: OutputPass;
+  private readonly smaaPass: SMAAPass;
+  private readonly sharpenPass: ShaderPass;
+  private readonly msaaActive: boolean;
   private postProcessingEnabled = false;
   private gradingEnabled = false;
 
@@ -126,7 +172,13 @@ export class PostFX {
     viewModelScene: THREE.Scene,
     viewModelCamera: THREE.Camera,
   ) {
-    this.composer = new EffectComposer(renderer);
+    const isWebGL2 = renderer.capabilities.isWebGL2;
+    this.msaaActive = isWebGL2;
+    const renderTarget = new THREE.WebGLRenderTarget(1, 1, {
+      type: THREE.HalfFloatType,
+      samples: isWebGL2 ? 4 : 0,
+    });
+    this.composer = new EffectComposer(renderer, renderTarget);
     this.renderPass = new RenderPass(worldScene, camera);
     this.renderPass.enabled = false;
     this.aoPass = new N8AOPass(worldScene, camera, 1, 1);
@@ -143,8 +195,10 @@ export class PostFX {
     this.viewModelPass = new ViewModelPass(viewModelScene, viewModelCamera);
     this.colorGradePass = new ShaderPass(COLOR_GRADE_SHADER);
     this.colorGradePass.enabled = false;
-    this.smaaPass = new SMAAPass();
     this.outputPass = new OutputPass();
+    this.smaaPass = new SMAAPass();
+    this.sharpenPass = new ShaderPass(SHARPEN_SHADER);
+    this.sharpenPass.enabled = false;
 
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.aoPass);
@@ -152,8 +206,10 @@ export class PostFX {
     // Draw the first-person weapon after world bloom so optics and receivers stay sharp.
     this.composer.addPass(this.viewModelPass);
     this.composer.addPass(this.colorGradePass);
-    this.composer.addPass(this.smaaPass);
     this.composer.addPass(this.outputPass);
+    // Fallback SMAA runs after OutputPass in perceptual sRGB space when WebGL2 MSAA is unavailable.
+    this.composer.addPass(this.smaaPass);
+    this.composer.addPass(this.sharpenPass);
   }
 
   setWorld(scene: THREE.Scene): void {
@@ -172,12 +228,17 @@ export class PostFX {
     this.aoPass.enabled = opts.postProcessing;
     this.bloomPass.enabled = opts.postProcessing;
     this.colorGradePass.enabled = opts.postProcessing && this.gradingEnabled;
-    this.smaaPass.enabled = opts.antiAlias;
+    // Hardware 4x MSAA keeps silhouettes crisp without SMAA's slight softening; fall back to SMAA on WebGL1.
+    this.smaaPass.enabled = opts.antiAlias && !this.msaaActive;
+    this.sharpenPass.enabled = opts.postProcessing;
   }
 
   setSize(width: number, height: number, pixelRatio: number): void {
     this.composer.setPixelRatio(pixelRatio);
     this.composer.setSize(width, height);
+    const pw = Math.max(1, width * pixelRatio);
+    const ph = Math.max(1, height * pixelRatio);
+    (this.sharpenPass.uniforms.uTexelSize.value as THREE.Vector2).set(1 / pw, 1 / ph);
   }
 
   render(showViewModel: boolean): void {
